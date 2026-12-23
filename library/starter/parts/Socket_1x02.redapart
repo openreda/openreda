@@ -1,0 +1,10 @@
+{
+  "format": 4,
+  "part": {"uuid":"73fcfd38-18b1-4ff4-aff9-662d7bccba99","name":"Socket_1x02","component_type":"standard","in_bom":true,"in_cpl":true,"symbol":"0d12434e-5c88-4016-a415-e4bec26351fe"},
+  "footprints": [
+    "34805675-75a8-4a17-8bb8-62b1961d1d43",
+    "bcc4f5e1-715a-43ab-ba4d-6e313f9a3268"
+  ],
+  "fields": {"value":"Socket 1x2","description":"1 × 2 socket, 2.54 or 1.27 mm pitch","keywords":"J connector socket"},
+  "pin_map": {}
+}

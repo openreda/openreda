@@ -1,0 +1,23 @@
+{
+  "format": 4,
+  "footprint": {"uuid":"638110c3-5661-4ecf-ae38-b1969913715a","name":"INDC3225X65N","description":"Chip inductor, 1210 (3225 metric), IPC-7351 Nominal","height":650000},
+  "generator": {"command":"library.footprint.generate.chip","params":{"class":"inductor","description":"Chip inductor, 1210 (3225 metric), IPC-7351 Nominal","dimensions":{"height":650000,"length":{"max":3400000,"min":3000000},"terminal":{"max":750000,"min":250000},"width":{"max":2700000,"min":2300000}},"goals":{"density":"nominal","fillet":{"heel":0,"side":0,"toe":350000}},"library":"5a7e0000-0000-4000-8000-000000000001","name":"INDC3225X65N","outputs":{"assembly":true,"assembly_width":100000,"courtyard":true,"courtyard_width":50000,"silkscreen":true,"silkscreen_width":150000},"pads":{"corner_ratio":25000,"length":1150000,"max_corner_radius":250000,"paste_coverage":50,"shape":"rounded_rect","spacing":2950000,"trim":true,"width":2700000},"polarity_mark":false,"standoff":0,"tolerances":{"component":{"inner":812404,"span":400000,"width":400000},"courtyard_excess":250000,"fabrication":100000,"placement":50000,"round_off":{"place":50000,"size":50000}}}},
+  "pads": [
+    {"uuid":"8a95631c-9e65-4ee2-9b50-2533c86df066","number":"1","kind":"smd","shape":"rounded_rect","at":{"x":-1475000,"y":0},"rotation":0,"width":1150000,"height":2700000,"corner_ratio":25000},
+    {"uuid":"d88c6c41-d706-476e-9903-34e2078c537b","number":"2","kind":"smd","shape":"rounded_rect","at":{"x":1475000,"y":0},"rotation":0,"width":1150000,"height":2700000,"corner_ratio":25000}
+  ],
+  "graphics": [
+    {"uuid":"8a83cb2e-2029-4afd-a518-54e0e6e37395","layer":"assembly_top","shape":{"kind":"rect","start":{"x":-1600000,"y":-1250000},"end":{"x":1600000,"y":1250000}},"width":100000},
+    {"uuid":"fff5c4f9-fe29-4643-b4e1-2257607b9e31","layer":"courtyard_top","shape":{"kind":"rect","start":{"x":-2300000,"y":-1600000},"end":{"x":2300000,"y":1600000}},"width":50000}
+  ],
+  "texts": [
+    {"uuid":"57f51df3-7784-4319-b78a-f73e4006ea4c","field":"Designator","at":{"x":0,"y":0},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":1000000,"thickness":150000,"justify":{"h":"center","v":"center"}},"layer":"assembly_top"},
+    {"uuid":"6a1d0a03-d44f-4bab-a5be-fb0cef6f19e6","field":"Designator","at":{"x":0,"y":2300000},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":1000000,"thickness":150000,"justify":{"h":"center","v":"center"}},"layer":"silkscreen_top"},
+    {"uuid":"746e5481-b7c1-41f8-8153-8d00e0af31d8","field":"Value","at":{"x":0,"y":-2300000},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":1000000,"thickness":150000,"justify":{"h":"center","v":"center"}},"layer":"assembly_top"}
+  ],
+  "bodies": [
+    {"kind":"extruded","uuid":"4153530d-41de-402f-83d7-be77f5368745","outline":{"kind":"polygon","points":[{"x":-1100000,"y":-1250000},{"x":1100000,"y":-1250000},{"x":1100000,"y":1250000},{"x":-1100000,"y":1250000}]},"bottom":0,"top":650000,"material":"black_plastic"},
+    {"kind":"extruded","uuid":"2a9bb70d-a425-4416-9e31-a9206deb0d42","outline":{"kind":"polygon","points":[{"x":-1600000,"y":-1250000},{"x":-1100000,"y":-1250000},{"x":-1100000,"y":1250000},{"x":-1600000,"y":1250000}]},"bottom":0,"top":650000,"material":"tin"},
+    {"kind":"extruded","uuid":"72321d01-18c8-4af2-859c-7cfdfd58e17a","outline":{"kind":"polygon","points":[{"x":1100000,"y":-1250000},{"x":1600000,"y":-1250000},{"x":1600000,"y":1250000},{"x":1100000,"y":1250000}]},"bottom":0,"top":650000,"material":"tin"}
+  ]
+}

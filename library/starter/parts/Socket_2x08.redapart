@@ -1,0 +1,10 @@
+{
+  "format": 4,
+  "part": {"uuid":"47242472-af11-46cd-a5ab-4aa6bc943c70","name":"Socket_2x08","component_type":"standard","in_bom":true,"in_cpl":true,"symbol":"7cc318a2-d5ea-496e-b208-4249759acc92"},
+  "footprints": [
+    "a1ba4f4a-580b-469f-aea9-6995cda3c9e0",
+    "d0d54e76-ca37-44ba-8239-3389a25b46ba"
+  ],
+  "fields": {"value":"Socket 2x8","description":"2 × 8 socket, 2.54 or 1.27 mm pitch","keywords":"J connector socket"},
+  "pin_map": {}
+}

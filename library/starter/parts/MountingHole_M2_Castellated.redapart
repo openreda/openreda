@@ -1,0 +1,9 @@
+{
+  "format": 4,
+  "part": {"uuid":"1acaac5c-522c-4fc8-b805-c5c45cc6f904","name":"MountingHole_M2_Castellated","component_type":"mechanical","in_bom":false,"in_cpl":false},
+  "footprints": [
+    "ac2e8f5f-a3e8-40a7-91bb-42fb9de9bae3"
+  ],
+  "fields": {"value":"M2","description":"Castellated half-moon for an M.2 card's M2 screw, 3.5 mm plated hole, 5.5 mm land on top and 6.0 mm below","keywords":"H mounting hole screw castellated half-moon M.2 mechanical"},
+  "pin_map": {}
+}

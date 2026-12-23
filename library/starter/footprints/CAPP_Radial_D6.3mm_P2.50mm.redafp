@@ -1,0 +1,23 @@
+{
+  "format": 4,
+  "footprint": {"uuid":"1f399e5c-50d0-4d9c-bb9f-153e8a201cae","name":"CAPP_Radial_D6.3mm_P2.50mm","description":"Radial electrolytic capacitor, 6.3 mm across, leads 2.5 mm apart","height":11000000},
+  "pads": [
+    {"uuid":"28b97bb9-ebc0-43bc-8ad5-1d79e471e4a4","number":"2","kind":"plated_through_hole","shape":"circle","at":{"x":1250000,"y":0},"rotation":0,"width":1600000,"height":1600000,"hole":{"width":800000,"height":800000}},
+    {"uuid":"debe3d32-1a2e-4c40-b268-cd9c37030fac","number":"1","kind":"plated_through_hole","shape":"rect","at":{"x":-1250000,"y":0},"rotation":0,"width":1600000,"height":1600000,"hole":{"width":800000,"height":800000}}
+  ],
+  "graphics": [
+    {"uuid":"1b60135b-5af7-4a8c-aceb-8367f05a1121","layer":"silkscreen_top","shape":{"kind":"line","start":{"x":-1250000,"y":1150000},"end":{"x":-1250000,"y":1950000}},"width":150000},
+    {"uuid":"65768991-8ecd-44ed-aede-a64a8f0d2bd9","layer":"silkscreen_top","shape":{"kind":"circle","center":{"x":0,"y":0},"radius":3270000},"width":150000},
+    {"uuid":"a0f1b39a-5f51-4533-9cb5-73e892254263","layer":"courtyard_top","shape":{"kind":"rect","start":{"x":-3400000,"y":-3400000},"end":{"x":3400000,"y":3400000}},"width":50000},
+    {"uuid":"a3d03fe9-18ba-4604-bcf4-3b7cbfa64299","layer":"assembly_top","shape":{"kind":"circle","center":{"x":0,"y":0},"radius":3150000},"width":100000},
+    {"uuid":"cbdc52bd-5eed-4319-8edb-187cc232f21f","layer":"silkscreen_top","shape":{"kind":"line","start":{"x":-1650000,"y":1550000},"end":{"x":-850000,"y":1550000}},"width":150000}
+  ],
+  "texts": [
+    {"uuid":"2bcaec19-4ad7-4e2e-b851-23d067cdbec0","field":"Designator","at":{"x":0,"y":4200000},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":1000000,"thickness":150000,"justify":{"h":"center","v":"center"}},"layer":"silkscreen_top"},
+    {"uuid":"e16e9843-d1b1-41cc-8548-314e7fe26d3b","field":"Designator","at":{"x":0,"y":0},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":1000000,"thickness":150000,"justify":{"h":"center","v":"center"}},"layer":"assembly_top"},
+    {"uuid":"fdfaa117-0175-43a3-a9ae-aafd7820f6a2","field":"Value","at":{"x":0,"y":-4100000},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":1000000,"thickness":150000,"justify":{"h":"center","v":"center"}},"layer":"assembly_top"}
+  ],
+  "bodies": [
+    {"kind":"extruded","uuid":"3d0a0eeb-2321-428a-84de-2a5c60e312d6","outline":{"kind":"polygon","points":[{"x":-3400000,"y":-3400000},{"x":3400000,"y":-3400000},{"x":3400000,"y":3400000},{"x":-3400000,"y":3400000}]},"bottom":0,"top":11000000,"material":"black_plastic"}
+  ]
+}

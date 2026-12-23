@@ -1,0 +1,19 @@
+{
+  "format": 4,
+  "footprint": {"uuid":"4147e6dc-4826-4af3-8aaf-99a7accd9bbd","name":"Fiducial_1mm_Mask2mm","description":"Fiducial mark, 1 mm copper in a 2 mm mask opening","height":35000},
+  "pads": [
+    {"uuid":"be19c584-9350-4171-95c9-c3717c606f4b","number":"","kind":"smd","shape":"circle","at":{"x":0,"y":0},"rotation":0,"width":1000000,"height":1000000,"mask":{"top":{"expansion":500000}},"paste":"none"}
+  ],
+  "graphics": [
+    {"uuid":"83e14916-371b-4fdb-aad7-667ce7073251","layer":"assembly_top","shape":{"kind":"circle","center":{"x":0,"y":0},"radius":500000},"width":100000},
+    {"uuid":"f504df24-adb9-48a8-bcef-ca23bd04be9f","layer":"courtyard_top","shape":{"kind":"circle","center":{"x":0,"y":0},"radius":1250000},"width":50000}
+  ],
+  "texts": [
+    {"uuid":"0c79f3d1-10e6-42c2-a645-7d1a72c13010","field":"Designator","at":{"x":0,"y":2050000},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":1000000,"thickness":150000,"justify":{"h":"center","v":"center"}},"layer":"silkscreen_top"},
+    {"uuid":"4f17084a-3c6f-4582-9bed-7b2a6d82abb0","field":"Designator","at":{"x":0,"y":0},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":500000,"thickness":75000,"justify":{"h":"center","v":"center"}},"layer":"assembly_top"},
+    {"uuid":"da255ad9-bdee-4306-b31d-47ea31dd1ec3","field":"Value","at":{"x":0,"y":-1700000},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":500000,"thickness":75000,"justify":{"h":"center","v":"center"}},"layer":"assembly_top"}
+  ],
+  "bodies": [
+    {"kind":"extruded","uuid":"63ddf75e-88a4-4752-906a-2eea8b87d636","outline":{"kind":"circle","center":{"x":0,"y":0},"radius":1250000},"bottom":0,"top":35000,"material":"black_plastic"}
+  ]
+}

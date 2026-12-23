@@ -1,0 +1,24 @@
+{
+  "format": 4,
+  "footprint": {"uuid":"dc181a05-7861-4a1b-b740-ff448eb58ad6","name":"LEDC1608X80N","description":"Chip LED, 1608 metric, IPC-7351 Nominal","height":800000},
+  "generator": {"command":"library.footprint.generate.chip","params":{"class":"capacitor","description":"Chip LED, 1608 metric, IPC-7351 Nominal","dimensions":{"height":800000,"length":{"max":1700000,"min":1500000},"terminal":{"max":400000,"min":200000},"width":{"max":900000,"min":700000}},"goals":{"density":"nominal","fillet":{"heel":0,"side":0,"toe":350000}},"library":"5a7e0000-0000-4000-8000-000000000001","name":"LEDC1608X80N","outputs":{"assembly":true,"assembly_width":100000,"courtyard":true,"courtyard_width":50000,"silkscreen":true,"silkscreen_width":150000},"pads":{"corner_ratio":25000,"length":825000,"max_corner_radius":250000,"paste_coverage":50,"shape":"rounded_rect","spacing":1625000,"trim":true,"width":950000},"polarity_mark":true,"standoff":0,"tolerances":{"component":{"inner":346410,"span":200000,"width":200000},"courtyard_excess":250000,"fabrication":100000,"placement":50000,"round_off":{"place":50000,"size":50000}}}},
+  "pads": [
+    {"uuid":"1e89d7b9-eb92-4f8a-89f7-76cee37a3fc7","number":"2","kind":"smd","shape":"rounded_rect","at":{"x":812500,"y":0},"rotation":0,"width":825000,"height":950000,"corner_ratio":25000},
+    {"uuid":"b034cab0-2c1e-489e-9521-1346c8e2152b","number":"1","kind":"smd","shape":"rounded_rect","at":{"x":-812500,"y":0},"rotation":0,"width":825000,"height":950000,"corner_ratio":25000}
+  ],
+  "graphics": [
+    {"uuid":"21fd2982-c15f-4ec3-ad3c-af15a6130fb9","layer":"assembly_top","shape":{"kind":"rect","start":{"x":-800000,"y":-400000},"end":{"x":800000,"y":400000}},"width":100000},
+    {"uuid":"2ab07252-ab3d-4a95-9ee7-87caa212790c","layer":"courtyard_top","shape":{"kind":"rect","start":{"x":-1500000,"y":-750000},"end":{"x":1500000,"y":750000}},"width":50000},
+    {"uuid":"97e0fd39-2f51-4d23-98ba-6e9bb646d80e","layer":"silkscreen_top","shape":{"kind":"line","start":{"x":-1500000,"y":550000},"end":{"x":-1500000,"y":-550000}},"width":150000}
+  ],
+  "texts": [
+    {"uuid":"3cb82ba6-ff6c-4132-b12c-8dd7fb9851a0","field":"Designator","at":{"x":0,"y":1450000},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":1000000,"thickness":150000,"justify":{"h":"center","v":"center"}},"layer":"silkscreen_top"},
+    {"uuid":"68127592-062c-43f9-9f7f-15c75d5bc9c0","field":"Value","at":{"x":0,"y":-1150000},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":400000,"thickness":60000,"justify":{"h":"center","v":"center"}},"layer":"assembly_top"},
+    {"uuid":"fc5a1da4-a477-4e33-a0c3-e21a2e8ca40b","field":"Designator","at":{"x":0,"y":0},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":400000,"thickness":60000,"justify":{"h":"center","v":"center"}},"layer":"assembly_top"}
+  ],
+  "bodies": [
+    {"kind":"extruded","uuid":"87e8dd9b-30cb-4cf8-8184-dbb8e74393a8","outline":{"kind":"polygon","points":[{"x":-500000,"y":-400000},{"x":500000,"y":-400000},{"x":500000,"y":400000},{"x":-500000,"y":400000}]},"bottom":0,"top":800000,"material":"ceramic"},
+    {"kind":"extruded","uuid":"d0ffeb6c-a4eb-4f99-9be4-ba8c64ded7fb","outline":{"kind":"polygon","points":[{"x":-800000,"y":-400000},{"x":-500000,"y":-400000},{"x":-500000,"y":400000},{"x":-800000,"y":400000}]},"bottom":0,"top":800000,"material":"tin"},
+    {"kind":"extruded","uuid":"c5259446-8549-4625-b96e-78d315a811bb","outline":{"kind":"polygon","points":[{"x":500000,"y":-400000},{"x":800000,"y":-400000},{"x":800000,"y":400000},{"x":500000,"y":400000}]},"bottom":0,"top":800000,"material":"tin"}
+  ]
+}

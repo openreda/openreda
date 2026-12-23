@@ -1,0 +1,9 @@
+{
+  "format": 4,
+  "part": {"uuid":"293f5af2-521c-42c9-b80e-228264c25e9f","name":"PNP_TO-92","component_type":"standard","in_bom":true,"in_cpl":true,"symbol":"fdb702da-85e5-4425-9155-369e83063697"},
+  "footprints": [
+    "163fae4f-3930-40a9-96ae-7630ccb29298"
+  ],
+  "fields": {"value":"2N3906","description":"PNP bipolar transistor, TO-92 with E-B-C leads","keywords":"Q transistor BJT bipolar"},
+  "pin_map": {"pins":[{"pin":"1","pads":["2"]},{"pin":"2","pads":["1"]}]}
+}

@@ -1,0 +1,18 @@
+[package]
+name = "reda-3d"
+description = "The 3D Scene of a board: meshes of the board, its outer copper, mask, finish and silkscreen, and each Footprint's Body, built from the design data and the board's 2D Scene."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+i_triangle.workspace = true
+reda-model = { path = "../reda-model" }
+reda-render = { path = "../reda-render" }
+reda-step = { path = "../reda-step" }
+
+[lints]
+workspace = true

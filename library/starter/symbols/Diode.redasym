@@ -1,0 +1,15 @@
+{
+  "format": 4,
+  "symbol": {"uuid":"4b324015-989b-4479-95fe-83588e1620c6","name":"Diode","designator_prefix":"D","description":"Diode"},
+  "units": [
+    {"uuid":"0267a7a6-55ea-44f8-96a4-4bbce172401d","name":"A"}
+  ],
+  "pins": [
+    {"uuid":"12a0a417-b783-4507-bc19-4b86b0ee75ba","unit":"0267a7a6-55ea-44f8-96a4-4bbce172401d","name":"K","number":"1","electrical_type":"passive","at":{"x":0,"y":-3810000},"rotation":90000,"length":2540000,"name_visible":false,"number_visible":false},
+    {"uuid":"b8981f8b-f72c-4a9e-b457-f1c86563dfaa","unit":"0267a7a6-55ea-44f8-96a4-4bbce172401d","name":"A","number":"2","electrical_type":"passive","at":{"x":0,"y":3810000},"rotation":270000,"length":2540000,"name_visible":false,"number_visible":false}
+  ],
+  "graphics": [
+    {"uuid":"3fb8b8d6-f5e3-4efe-99bd-8e732e44b06a","unit":"0267a7a6-55ea-44f8-96a4-4bbce172401d","shape":{"kind":"line","start":{"x":-1270000,"y":-1270000},"end":{"x":1270000,"y":-1270000}},"width":254000},
+    {"uuid":"98e5b6aa-6e4d-426e-ae27-7bb9526edabc","unit":"0267a7a6-55ea-44f8-96a4-4bbce172401d","shape":{"kind":"polygon","points":[{"x":-1270000,"y":1270000},{"x":1270000,"y":1270000},{"x":0,"y":-1270000}]},"width":254000}
+  ]
+}

@@ -1,0 +1,97 @@
+//! Disk writes. Every file REDA writes goes through a temp file and a rename, at once
+//! ([`write_atomic`]) or, for the files it keeps for itself, by the front end's
+//! [`FileWriter`](reda_command::FileWriter) ([`write`], read back with [`read`]).
+
+use std::io::Write;
+use std::path::Path;
+
+use reda_command::Files;
+
+/// Writes `bytes` to `path` by writing a temp file beside it and renaming it into place,
+/// so a crash never leaves a half-written file. The temp file is removed on failure.
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let name = path
+        .file_name()
+        .ok_or_else(|| std::io::Error::other(format!("{} has no file name", path.display())))?;
+    let mut temp_name = std::ffi::OsString::from(".");
+    temp_name.push(name);
+    temp_name.push(format!(".{}.tmp", process_id()));
+    let temp = path.with_file_name(temp_name);
+
+    let result = (|| {
+        let mut file = std::fs::File::create(&temp)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&temp, path)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temp);
+    }
+    result
+}
+
+/// Writes `bytes` to `path`, creating its folder: handed to the writer in `files` when there
+/// is one, which reports a failure itself, else done with [`write_atomic`] on return.
+pub fn write(files: &Files, path: &Path, bytes: Vec<u8>) -> std::io::Result<()> {
+    match files.writer() {
+        Some(writer) => {
+            writer.write(path, bytes);
+            Ok(())
+        }
+        None => write_in_folder(path, &bytes),
+    }
+}
+
+/// [`write_atomic`], creating the folder first.
+pub fn write_in_folder(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    write_atomic(path, bytes)
+}
+
+/// The newest content of `path`: what the writer in `files` has yet to write, else the file.
+pub fn read(files: &Files, path: &Path) -> std::io::Result<Vec<u8>> {
+    match files.writer().and_then(|w| w.unwritten(path)) {
+        Some(bytes) => Ok(bytes.to_vec()),
+        None => std::fs::read(path),
+    }
+}
+
+/// [`read`] for a text file.
+pub fn read_to_string(files: &Files, path: &Path) -> std::io::Result<String> {
+    String::from_utf8(read(files, path)?)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+}
+
+/// This process's id, for temp file names; 0 on wasm32, whose `std` has no process ids.
+pub(crate) fn process_id() -> u32 {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        std::process::id()
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        0
+    }
+}
+
+/// A path as the user should read it: Windows' verbatim prefix (`\\?\C:\…`, which
+/// `std::fs::canonicalize` returns there and which lets paths past the legacy 260-character
+/// limit through) is dropped, so `\\?\C:\Work\Demo` shows as `C:\Work\Demo` and
+/// `\\?\UNC\server\share\Demo` as `\\server\share\Demo`. Other paths show as they are.
+pub fn display_path(path: &Path) -> String {
+    display_text(&path.display().to_string())
+}
+
+fn display_text(text: &str) -> String {
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{rest}");
+    }
+    match text.strip_prefix(r"\\?\") {
+        // Only a drive path: other verbatim forms (`\\?\Volume{…}`) have no plain spelling.
+        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => rest.to_owned(),
+        _ => text.to_owned(),
+    }
+}

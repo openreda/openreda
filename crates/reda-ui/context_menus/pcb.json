@@ -1,0 +1,123 @@
+{
+  "sections": [
+    {
+      "id": "violation",
+      "items": [
+        { "id": "context.waive", "command": "drc.waive", "params": { "violations": ["$violation"] }, "title": "context-waive" },
+        {
+          "id": "context.set_severity",
+          "title": "context-set-severity",
+          "items": [
+            { "id": "context.severity.error", "command": "drc.set_severity", "params": { "check": "$check", "severity": "error" }, "title": "severity-error" },
+            { "id": "context.severity.warning", "command": "drc.set_severity", "params": { "check": "$check", "severity": "warning" }, "title": "severity-warning" },
+            { "id": "context.severity.off", "command": "drc.set_severity", "params": { "check": "$check", "severity": "off" }, "title": "severity-off" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "object",
+      "items": [
+        { "id": "context.object.rotate", "command": "tool.rotate", "title": "pcb-rotate" },
+        { "id": "context.object.flip", "command": "tool.flip_side", "title": "pcb-flip" },
+        { "id": "context.object.lock", "command": "pcb.lock", "params": { "objects": "$selection", "locked": true }, "title": "pcb-lock" },
+        { "id": "context.object.unlock", "command": "pcb.lock", "params": { "objects": "$selection", "locked": false }, "title": "pcb-unlock" }
+      ],
+      "kinds": {
+        "footprint_instance": [
+          { "id": "context.object.unroute_footprints", "command": "pcb.route.unroute", "params": { "footprints": "$selection" }, "title": "menu-route-unroute-footprints" },
+          { "id": "context.object.rule_area_from_footprints", "command": "pcb.rule_area.add_from_footprints", "params": { "footprints": "$selection" } },
+          { "id": "context.object.fanout", "command": "pcb.fanout.window", "params": { "targets": "$fanout_targets" } },
+          { "id": "context.object.remove_fanout", "command": "pcb.fanout.remove", "params": { "targets": "$fanout_targets" } }
+        ],
+        "pad": [
+          { "id": "context.pad.fanout", "command": "pcb.fanout.window", "params": { "targets": "$fanout_targets" } },
+          { "id": "context.pad.remove_fanout", "command": "pcb.fanout.remove", "params": { "targets": "$fanout_targets" } }
+        ],
+        "track": [
+          { "id": "context.object.cleanup", "command": "pcb.track.cleanup", "title": "menu-route-cleanup" },
+          { "id": "context.object.smooth", "command": "pcb.track.smooth", "params": { "tracks": "$selected_tracks", "pad_entry_stability": "$pad_entry_stability" }, "title": "menu-route-smooth" },
+          { "id": "context.object.round_corners", "command": "pcb.track.set_corners", "params": { "tracks": "$selected_tracks", "style": "arc", "radius": "$arc_radius" }, "title": "context-round-corners" },
+          { "id": "context.object.straighten_corners", "command": "pcb.track.set_corners", "params": { "tracks": "$selected_tracks", "style": "straight" }, "title": "context-straighten-corners" },
+          { "id": "context.object.retrace_nets", "command": "pcb.track.retrace", "params": { "nets": "$selected_nets" }, "title": "menu-retrace-nets" },
+          { "id": "context.object.retrace_pairs", "command": "pcb.diff_pair.retrace", "params": { "pairs": "$selected_pairs" }, "title": "navigator-retrace-pair" }
+        ],
+        "pcb_graphic": [
+          { "id": "context.object.outline_from_selection", "command": "pcb.board_outline.add_from_graphics", "params": { "graphics": "$selection" }, "title": "pcb-outline-from-selection" },
+          { "id": "context.object.board_cutout_from_selection", "command": "pcb.board_cutout.add_from_graphics", "params": { "graphics": "$selection" } },
+          { "id": "context.object.zone_from_selection", "command": "pcb.zone.add_from_graphics", "params": { "graphics": "$selection", "layer": "$active_layer", "net": "$highlighted_net" } },
+          { "id": "context.object.zone_cutout_from_selection", "command": "pcb.zone_cutout.add_from_graphics", "params": { "graphics": "$selection", "layer": "$active_layer" } },
+          { "id": "context.object.keepout_from_selection", "command": "pcb.keepout.add_from_graphics", "params": { "graphics": "$selection" } },
+          { "id": "context.object.rule_area_from_selection", "command": "pcb.rule_area.add_from_graphics", "params": { "graphics": "$selection" } }
+        ]
+      }
+    },
+    {
+      "id": "document",
+      "items": [
+        { "id": "context.document_properties", "command": "panel.show:properties", "title": "context-document-properties" }
+      ]
+    },
+    {
+      "id": "edit",
+      "items": [
+        { "id": "context.copy", "command": "pcb.copy", "params": { "objects": "$selection" }, "title": "menu-edit-copy" },
+        { "id": "context.paste", "command": "pcb.paste", "params": { "clipboard": "$clipboard" }, "title": "menu-edit-paste" },
+        { "id": "context.delete", "command": "pcb.copper.delete", "params": { "objects": "$selection" }, "title": "menu-edit-delete" }
+      ]
+    },
+    {
+      "id": "select",
+      "title": "context-select",
+      "items": [
+        { "id": "context.select.similar", "command": "selection.similar.window", "params": { "objects": "$selection" }, "title": "context-select-similar" },
+        { "id": "context.select.connected", "command": "pcb.selection.connected", "title": "context-select-connected" },
+        { "id": "context.select.all_on_layer", "command": "pcb.selection.on_layer", "params": { "layer": "$active_layer" }, "title": "context-select-all-on-layer" }
+      ]
+    },
+    {
+      "id": "align",
+      "title": "context-align",
+      "items": [
+        { "id": "context.align.left", "command": "pcb.align", "params": { "objects": "$selection", "key": "$selection_key", "to": "left" } },
+        { "id": "context.align.right", "command": "pcb.align", "params": { "objects": "$selection", "key": "$selection_key", "to": "right" } },
+        { "id": "context.align.top", "command": "pcb.align", "params": { "objects": "$selection", "key": "$selection_key", "to": "top" } },
+        { "id": "context.align.bottom", "command": "pcb.align", "params": { "objects": "$selection", "key": "$selection_key", "to": "bottom" } },
+        { "id": "context.align.center_x", "command": "pcb.align", "params": { "objects": "$selection", "key": "$selection_key", "to": "center_x" } },
+        { "id": "context.align.center_y", "command": "pcb.align", "params": { "objects": "$selection", "key": "$selection_key", "to": "center_y" } }
+      ]
+    },
+    {
+      "id": "net",
+      "items": [
+        { "id": "context.highlight_net", "command": "view.highlight.net_of", "params": { "objects": "$selection" }, "title": "context-highlight-net" },
+        { "id": "context.clear_highlight", "command": "view.highlight.clear" },
+        { "id": "context.cross_probe", "command": "view.cross_probe", "params": { "objects": "$selection" }, "title": "context-cross-probe" },
+        { "id": "context.cross_probe_jump", "command": "view.cross_probe", "params": { "objects": "$selection", "jump": true }, "title": "context-cross-probe-jump" },
+        { "id": "context.applicable_rules", "command": "view.properties.rules", "title": "context-applicable-rules" }
+      ]
+    },
+    {
+      "id": "place",
+      "title": "context-place",
+      "items": [
+        { "id": "context.place.route", "command": "tool.activate:route" },
+        { "id": "context.place.via", "command": "tool.activate:via" },
+        { "id": "context.place.zone", "command": "tool.activate:zone" },
+        { "id": "context.place.keepout", "command": "tool.activate:keepout" },
+        "separator",
+        { "id": "context.place.text", "command": "tool.activate:text" },
+        { "id": "context.place.line", "command": "tool.activate:line" },
+        { "id": "context.place.arc", "command": "tool.activate:arc" },
+        { "id": "context.place.rect", "command": "tool.activate:rect" },
+        { "id": "context.place.free_pad", "command": "tool.activate:free_pad" }
+      ]
+    },
+    {
+      "id": "properties",
+      "items": [
+        { "id": "context.properties", "command": "panel.show:properties", "title": "context-properties" }
+      ]
+    }
+  ]
+}

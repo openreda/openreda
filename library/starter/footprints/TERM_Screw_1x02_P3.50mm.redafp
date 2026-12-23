@@ -1,0 +1,21 @@
+{
+  "format": 4,
+  "footprint": {"uuid":"df89425e-24b7-466d-a207-2644c9443b67","name":"TERM_Screw_1x02_P3.50mm","description":"Screw terminal block, 2 positions, 3.5 mm pitch. Per Würth Elektronik 691214110002 datasheet","height":8500000},
+  "pads": [
+    {"uuid":"2928f8e3-5d42-4aee-b758-827095b66f92","number":"1","kind":"plated_through_hole","shape":"rect","at":{"x":-1750000,"y":300000},"rotation":0,"width":2300000,"height":2300000,"hole":{"width":1300000,"height":1300000}},
+    {"uuid":"6d3c83d9-9433-477a-adda-2ccbf0d9e5eb","number":"2","kind":"plated_through_hole","shape":"circle","at":{"x":1750000,"y":300000},"rotation":0,"width":2300000,"height":2300000,"hole":{"width":1300000,"height":1300000}}
+  ],
+  "graphics": [
+    {"uuid":"60db1f23-e7e5-4f33-a596-20ccfdbe420b","layer":"courtyard_top","shape":{"kind":"rect","start":{"x":-3895000,"y":-4070000},"end":{"x":3895000,"y":4070000}},"width":50000},
+    {"uuid":"eef01647-856f-4b85-9033-07cfef567aad","layer":"assembly_top","shape":{"kind":"rect","start":{"x":-3525000,"y":-3700000},"end":{"x":3525000,"y":3700000}},"width":100000},
+    {"uuid":"faf5df47-a81c-400b-ae95-565d0799b8de","layer":"silkscreen_top","shape":{"kind":"rect","start":{"x":-3585000,"y":-3760000},"end":{"x":3585000,"y":3760000}},"width":150000}
+  ],
+  "texts": [
+    {"uuid":"060ec9cd-360a-44c5-ac31-8a8be6041010","field":"Designator","at":{"x":0,"y":4870000},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":1000000,"thickness":150000,"justify":{"h":"center","v":"center"}},"layer":"silkscreen_top"},
+    {"uuid":"0b08eee6-830b-4bb9-b417-fb0b6f334c39","field":"Designator","at":{"x":0,"y":0},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":1000000,"thickness":150000,"justify":{"h":"center","v":"center"}},"layer":"assembly_top"},
+    {"uuid":"8146d47b-be82-4659-8a05-689c7763e82d","field":"Value","at":{"x":0,"y":-4770000},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":1000000,"thickness":150000,"justify":{"h":"center","v":"center"}},"layer":"assembly_top"}
+  ],
+  "bodies": [
+    {"kind":"extruded","uuid":"ea14449e-efd0-478a-a2e2-8c6b55c22f2d","outline":{"kind":"polygon","points":[{"x":-3895000,"y":-4070000},{"x":3895000,"y":-4070000},{"x":3895000,"y":4070000},{"x":-3895000,"y":4070000}]},"bottom":0,"top":8500000,"material":"black_plastic"}
+  ]
+}

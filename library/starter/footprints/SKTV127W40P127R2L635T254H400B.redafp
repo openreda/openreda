@@ -1,0 +1,43 @@
+{
+  "format": 4,
+  "footprint": {"uuid":"60838c2a-ee1e-4050-9c35-db5a1227b503","name":"SKTV127W40P127R2L635T254H400B","description":"Socket, 2 × 5, 1.27 mm pitch","height":4000000},
+  "generator": {"command":"library.footprint.generate.header","params":{"absent_pins":[],"chamfer":true,"description":"Socket, 2 × 5, 1.27 mm pitch","dimensions":{"body_height":4000000,"body_length":6350000,"body_width":2540000,"height":4000000},"library":"5a7e0000-0000-4000-8000-000000000001","name":"SKTV127W40P127R2L635T254H400B","outputs":{"assembly":true,"assembly_width":100000,"courtyard":true,"courtyard_width":50000,"silkscreen":true,"silkscreen_width":150000},"pads":{"diameter":1000000,"hole":800000},"pins_per_row":5,"pitch":"1.27","rows":2,"socket":true,"standoff":0,"tolerances":{"courtyard_excess":250000}}},
+  "pads": [
+    {"uuid":"1f573502-5cf1-4d00-9522-10b3dbc9bed4","number":"9","kind":"plated_through_hole","shape":"circle","at":{"x":-635000,"y":-2540000},"rotation":0,"width":1000000,"height":1000000,"hole":{"width":800000,"height":800000}},
+    {"uuid":"544fb376-52f7-4657-949b-d56a19f38e67","number":"4","kind":"plated_through_hole","shape":"circle","at":{"x":635000,"y":1270000},"rotation":0,"width":1000000,"height":1000000,"hole":{"width":800000,"height":800000}},
+    {"uuid":"59f0678a-7681-4dc7-98bb-df05cbe73447","number":"7","kind":"plated_through_hole","shape":"circle","at":{"x":-635000,"y":-1270000},"rotation":0,"width":1000000,"height":1000000,"hole":{"width":800000,"height":800000}},
+    {"uuid":"6a5679ad-b406-441e-a4fa-cec52164514d","number":"3","kind":"plated_through_hole","shape":"circle","at":{"x":-635000,"y":1270000},"rotation":0,"width":1000000,"height":1000000,"hole":{"width":800000,"height":800000}},
+    {"uuid":"7416181c-9b0d-4753-a8f6-e6fde3272e1e","number":"1","kind":"plated_through_hole","shape":"rect","at":{"x":-635000,"y":2540000},"rotation":0,"width":1000000,"height":1000000,"hole":{"width":800000,"height":800000}},
+    {"uuid":"accf40fa-e72d-474f-ac4e-38a0734b78fe","number":"8","kind":"plated_through_hole","shape":"circle","at":{"x":635000,"y":-1270000},"rotation":0,"width":1000000,"height":1000000,"hole":{"width":800000,"height":800000}},
+    {"uuid":"b03730dc-a631-4438-b7cf-fb324f41d3b3","number":"10","kind":"plated_through_hole","shape":"circle","at":{"x":635000,"y":-2540000},"rotation":0,"width":1000000,"height":1000000,"hole":{"width":800000,"height":800000}},
+    {"uuid":"c336da56-7a3d-4a19-804a-44b20bca1979","number":"2","kind":"plated_through_hole","shape":"circle","at":{"x":635000,"y":2540000},"rotation":0,"width":1000000,"height":1000000,"hole":{"width":800000,"height":800000}},
+    {"uuid":"edae7c0d-9361-4b1c-ab20-196e318111ec","number":"5","kind":"plated_through_hole","shape":"circle","at":{"x":-635000,"y":0},"rotation":0,"width":1000000,"height":1000000,"hole":{"width":800000,"height":800000}},
+    {"uuid":"eea53f69-2d7c-4bfe-8e60-d5f7ee4972c2","number":"6","kind":"plated_through_hole","shape":"circle","at":{"x":635000,"y":0},"rotation":0,"width":1000000,"height":1000000,"hole":{"width":800000,"height":800000}}
+  ],
+  "graphics": [
+    {"uuid":"69805881-0c18-47dc-9c31-b1d50fa58f6d","layer":"silkscreen_top","shape":{"kind":"line","start":{"x":-1410000,"y":-3315000},"end":{"x":1410000,"y":-3315000}},"width":150000},
+    {"uuid":"6f0c2b76-e1c1-4839-a7b5-75bb0764304a","layer":"silkscreen_top","shape":{"kind":"line","start":{"x":-1410000,"y":-3315000},"end":{"x":-1410000,"y":3315000}},"width":150000},
+    {"uuid":"cec09b33-7008-47d2-9e8c-c7bbc532a910","layer":"assembly_top","shape":{"kind":"polygon","points":[{"x":-635000,"y":3175000},{"x":1270000,"y":3175000},{"x":1270000,"y":-3175000},{"x":-1270000,"y":-3175000},{"x":-1270000,"y":2540000}]},"width":100000},
+    {"uuid":"d99756f7-fbe6-4604-8064-9d9c15a6c9f8","layer":"courtyard_top","shape":{"kind":"rect","start":{"x":-1550000,"y":-3450000},"end":{"x":1550000,"y":3450000}},"width":50000},
+    {"uuid":"e0d60774-60e8-4eb2-8259-05e3da933bd2","layer":"silkscreen_top","shape":{"kind":"line","start":{"x":1410000,"y":-3315000},"end":{"x":1410000,"y":3315000}},"width":150000},
+    {"uuid":"fecdc466-55a9-4864-b4ee-028fd649ad6e","layer":"silkscreen_top","shape":{"kind":"line","start":{"x":-1410000,"y":3315000},"end":{"x":1410000,"y":3315000}},"width":150000}
+  ],
+  "texts": [
+    {"uuid":"96e85568-25aa-41da-a80d-099deab0750f","field":"Designator","at":{"x":0,"y":4150000},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":1000000,"thickness":150000,"justify":{"h":"center","v":"center"}},"layer":"silkscreen_top"},
+    {"uuid":"af7227c1-6b8c-410e-9dd9-910dc358a60b","field":"Value","at":{"x":0,"y":-4150000},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":1000000,"thickness":150000,"justify":{"h":"center","v":"center"}},"layer":"assembly_top"},
+    {"uuid":"d1d7b28d-55a5-4c43-9a02-1d7d34a525d5","field":"Designator","at":{"x":0,"y":0},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":1000000,"thickness":150000,"justify":{"h":"center","v":"center"}},"layer":"assembly_top"}
+  ],
+  "bodies": [
+    {"kind":"extruded","uuid":"b73f98e4-ff86-4aa5-922d-42d8f8b64ecf","outline":{"kind":"polygon","points":[{"x":-1270000,"y":-3175000},{"x":1270000,"y":-3175000},{"x":1270000,"y":3175000},{"x":-1270000,"y":3175000}]},"bottom":0,"top":4000000,"material":"black_plastic"},
+    {"kind":"extruded","uuid":"fbcf1495-317c-4bde-80db-35ce04d8b23a","outline":{"kind":"polygon","points":[{"x":-835000,"y":2340000},{"x":-435000,"y":2340000},{"x":-435000,"y":2740000},{"x":-835000,"y":2740000}]},"bottom":-3000000,"top":0,"material":"gold"},
+    {"kind":"extruded","uuid":"a1b4d4e2-c16e-4b34-9760-42472d423803","outline":{"kind":"polygon","points":[{"x":435000,"y":2340000},{"x":835000,"y":2340000},{"x":835000,"y":2740000},{"x":435000,"y":2740000}]},"bottom":-3000000,"top":0,"material":"gold"},
+    {"kind":"extruded","uuid":"1574cae1-a58a-4c43-a02a-d5bc7a2fe393","outline":{"kind":"polygon","points":[{"x":-835000,"y":1070000},{"x":-435000,"y":1070000},{"x":-435000,"y":1470000},{"x":-835000,"y":1470000}]},"bottom":-3000000,"top":0,"material":"gold"},
+    {"kind":"extruded","uuid":"a0f73161-51f5-4792-b7d0-602ab624c172","outline":{"kind":"polygon","points":[{"x":435000,"y":1070000},{"x":835000,"y":1070000},{"x":835000,"y":1470000},{"x":435000,"y":1470000}]},"bottom":-3000000,"top":0,"material":"gold"},
+    {"kind":"extruded","uuid":"3c8cb695-cd19-48cc-9fd6-ec83b30c2e32","outline":{"kind":"polygon","points":[{"x":-835000,"y":-200000},{"x":-435000,"y":-200000},{"x":-435000,"y":200000},{"x":-835000,"y":200000}]},"bottom":-3000000,"top":0,"material":"gold"},
+    {"kind":"extruded","uuid":"f88d107a-ad51-42ae-ad2f-9c3a69ddb51f","outline":{"kind":"polygon","points":[{"x":435000,"y":-200000},{"x":835000,"y":-200000},{"x":835000,"y":200000},{"x":435000,"y":200000}]},"bottom":-3000000,"top":0,"material":"gold"},
+    {"kind":"extruded","uuid":"abc064a3-804a-4c8c-a2b7-1270ba64d005","outline":{"kind":"polygon","points":[{"x":-835000,"y":-1470000},{"x":-435000,"y":-1470000},{"x":-435000,"y":-1070000},{"x":-835000,"y":-1070000}]},"bottom":-3000000,"top":0,"material":"gold"},
+    {"kind":"extruded","uuid":"acbac925-cb52-4a4d-8a60-d7b9d09ec570","outline":{"kind":"polygon","points":[{"x":435000,"y":-1470000},{"x":835000,"y":-1470000},{"x":835000,"y":-1070000},{"x":435000,"y":-1070000}]},"bottom":-3000000,"top":0,"material":"gold"},
+    {"kind":"extruded","uuid":"a3a25b9d-46e3-4194-9bec-8c46df0d4224","outline":{"kind":"polygon","points":[{"x":-835000,"y":-2740000},{"x":-435000,"y":-2740000},{"x":-435000,"y":-2340000},{"x":-835000,"y":-2340000}]},"bottom":-3000000,"top":0,"material":"gold"},
+    {"kind":"extruded","uuid":"a8b4d76f-699e-4426-943b-dba506347f06","outline":{"kind":"polygon","points":[{"x":435000,"y":-2740000},{"x":835000,"y":-2740000},{"x":835000,"y":-2340000},{"x":435000,"y":-2340000}]},"bottom":-3000000,"top":0,"material":"gold"}
+  ]
+}

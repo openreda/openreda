@@ -1,0 +1,11 @@
+{
+  "format": 4,
+  "part": {"uuid":"dc650dde-c418-44bc-83df-b8a8444dc423","name":"Fuse","component_type":"standard","in_bom":true,"in_cpl":true,"symbol":"51328428-3f15-4566-9894-e834d0fb7d0d"},
+  "footprints": [
+    "e80f4a40-24ca-407b-844c-e5cab9631e1c",
+    "71936419-d9da-4a2b-8429-13c6a21ecace",
+    "0691e5e7-9eb6-49f3-9f3e-d4159258693e"
+  ],
+  "fields": {"value":"500mA","description":"Fuse","keywords":"F fuse polyfuse PTC"},
+  "pin_map": {}
+}

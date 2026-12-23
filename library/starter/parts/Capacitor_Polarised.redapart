@@ -1,0 +1,12 @@
+{
+  "format": 4,
+  "part": {"uuid":"8bac4a84-9009-4fde-bf59-3c6e47a39ae6","name":"Capacitor_Polarised","component_type":"standard","in_bom":true,"in_cpl":true,"symbol":"69a098aa-4952-4c5a-9ee5-5d47a7acfdbe"},
+  "footprints": [
+    "ccb154ef-2442-491a-b1d0-d39c9fb13e8e",
+    "2adccc08-5d68-4c21-a620-92fb92ec9033",
+    "7d6a13a1-5426-4600-ade9-fa7b906918e8",
+    "1f399e5c-50d0-4d9c-bb9f-153e8a201cae"
+  ],
+  "fields": {"value":"10u","description":"Polarised capacitor (tantalum or electrolytic)","keywords":"C capacitor polarised electrolytic tantalum"},
+  "pin_map": {}
+}

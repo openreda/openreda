@@ -1,0 +1,11 @@
+{
+  "format": 4,
+  "part": {"uuid":"c729afff-d6ce-4ba9-a667-17eb4b5e4df3","name":"OpAmp_Dual","component_type":"standard","in_bom":true,"in_cpl":true,"symbol":"c2fd8c06-bc8a-46e4-b90b-b70d09bcd7d9"},
+  "footprints": [
+    "7afee21e-6914-4820-8f71-a396e8dd3ac1",
+    "1eee5576-e7a8-4341-988c-d5ee460361b9",
+    "a3c5aa5c-0015-43fb-8fe0-b72305a1157d"
+  ],
+  "fields": {"value":"LM358","description":"Dual operational amplifier","keywords":"U op-amp opamp operational amplifier dual"},
+  "pin_map": {}
+}

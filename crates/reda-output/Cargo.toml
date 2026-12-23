@@ -1,0 +1,23 @@
+[package]
+name = "reda-output"
+description = "Manufacturing outputs: the shipped Fab Presets, Output Jobs and the Gerber and Excellon writers."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+reda-3d = { path = "../reda-3d" }
+reda-command = { path = "../reda-command" }
+reda-model = { path = "../reda-model" }
+reda-pcb = { path = "../reda-pcb" }
+reda-step = { path = "../reda-step" }
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+zip.workspace = true
+
+[lints]
+workspace = true

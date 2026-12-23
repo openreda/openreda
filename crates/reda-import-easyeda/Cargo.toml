@@ -1,0 +1,20 @@
+[package]
+name = "reda-import-easyeda"
+description = "Import part from EasyEDA/LCSC files: an in-house reader of EasyEDA's own formats that makes REDA Library elements and places the user's STEP Model as EasyEDA does."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+reda-library = { path = "../reda-library" }
+reda-model = { path = "../reda-model" }
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+zip.workspace = true
+
+[lints]
+workspace = true

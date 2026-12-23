@@ -1,0 +1,20 @@
+{
+  "format": 4,
+  "footprint": {"uuid":"fa52c198-bd89-43fa-8c5c-25cd76d48bdf","name":"MountingHole_M2","description":"Mounting hole for M2, 2.2 mm, not plated. Hole per ISO 273 fine, head per ISO 4762","height":2000000},
+  "pads": [
+    {"uuid":"1a944a2b-0983-4ac8-90e0-b576c2c41f44","number":"","kind":"non_plated","shape":"circle","at":{"x":0,"y":0},"rotation":0,"width":2200000,"height":2200000,"hole":{"width":2200000,"height":2200000}}
+  ],
+  "graphics": [
+    {"uuid":"3e27e2d4-3538-4eaa-bf30-367501613866","layer":"assembly_top","shape":{"kind":"circle","center":{"x":0,"y":0},"radius":1900000},"width":100000},
+    {"uuid":"bd02590a-9c7a-433d-bf42-47bd8d9cdbb8","layer":"silkscreen_top","shape":{"kind":"circle","center":{"x":0,"y":0},"radius":2220000},"width":150000},
+    {"uuid":"f213fe62-e052-4067-b104-083a882e5aa1","layer":"courtyard_top","shape":{"kind":"circle","center":{"x":0,"y":0},"radius":2400000},"width":50000}
+  ],
+  "texts": [
+    {"uuid":"847068a0-7dab-44a1-9e91-7b14a59b19b3","field":"Designator","at":{"x":0,"y":0},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":1000000,"thickness":150000,"justify":{"h":"center","v":"center"}},"layer":"assembly_top"},
+    {"uuid":"9b437beb-4ef9-4fb2-a605-7af8f085b23b","field":"Designator","at":{"x":0,"y":3200000},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":1000000,"thickness":150000,"justify":{"h":"center","v":"center"}},"layer":"silkscreen_top"},
+    {"uuid":"f893fe43-ee4e-4802-956e-a06d76158c74","field":"Value","at":{"x":0,"y":-3100000},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":1000000,"thickness":150000,"justify":{"h":"center","v":"center"}},"layer":"assembly_top"}
+  ],
+  "bodies": [
+    {"kind":"extruded","uuid":"b279e917-7128-4a7c-a215-f3844372c7e7","outline":{"kind":"circle","center":{"x":0,"y":0},"radius":2400000},"bottom":0,"top":2000000,"material":"black_plastic"}
+  ]
+}

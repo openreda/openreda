@@ -1,0 +1,2043 @@
+# REDA's default Keymap, the `keymap.base` "reda".
+#
+# Each [[bind]] binds one key, written portably by logical key ("Mod+Shift+Z"; Mod is Cmd
+# on macOS and Ctrl elsewhere), in one context: global (the default), schematic, pcb,
+# symbol, footprint, part, view3d or tool:<name>. The most specific context wins: the active
+# Tool (view3d on a board shown in 3D, where no Tool runs), then the active Document's type,
+# then global. A key binds once per context.
+#
+# A digit ("1", "Shift+1") is bound by physical key instead: the top-row key in the US
+# digit's position, whatever the layout makes it type. "Keypad1" to "Keypad9" are the
+# numpad digits.
+#
+# `command` names a Command or a Preset ("panel.show:projects"); `params` makes it a raw
+# {command, params} binding. "$active_document" stands for the active Document's UUID and
+# "$undo_stack" for the stack focus picks (a focused Document's, else the Project's).
+#
+# The user's keymap.toml uses this format too, plus [[unbind]] entries, and applies last.
+
+# Held modifiers of mouse gestures, which aren't chords: Net highlight on a board (Mod+click)
+# and on a sheet (Alt+click; rebind it where the window manager takes Alt+click), constrain
+# a drag, detach (Move rather than Drag) and suspend object snap in flight.
+
+[modifiers]
+net_highlight_board = "Mod"
+net_highlight_sheet = "Alt"
+constrain = "Alt"
+detach = "Mod"
+snap_suspend = "Mod"
+
+# Snapping: Mod+E opens the active Document's snap palette, also in flight.
+
+[[bind]]
+key = "Mod+E"
+command = "view.snap.palette"
+params = { document = "$active_document" }
+
+# Highlighting: Shift+C clears highlight, dim, mask and measurements, never the selection.
+
+[[bind]]
+key = "Shift+C"
+command = "view.highlight.clear"
+
+# Shift+F then a click opens Select Similar on what is clicked.
+
+[[bind]]
+key = "Shift+F"
+command = "selection.similar.pick"
+
+# `[` and `]` make dimming and masking weaker or stronger, for this session only.
+
+[[bind]]
+key = "["
+command = "view.highlight.strength:weaker"
+
+[[bind]]
+key = "]"
+command = "view.highlight.strength:stronger"
+
+# UI scale: Mod+= and Mod+- step it, Mod+0 returns to 100 %.
+
+[[bind]]
+key = "Mod+="
+command = "view.ui_scale.step:up"
+
+[[bind]]
+key = "Mod+-"
+command = "view.ui_scale.step:down"
+
+[[bind]]
+key = "Mod+0"
+command = "view.ui_scale.set:100"
+
+# The status bar's ΔX/ΔY: Shift+D shows or hides it, and Insert resets it (the Wire
+# Tool's Insert still adds a vertex: the Tool context wins).
+
+[[bind]]
+key = "Shift+D"
+command = "view.delta.toggle"
+
+[[bind]]
+key = "Insert"
+command = "view.delta.reset"
+params = { document = "$active_document" }
+
+# Keys in Tool: Shift+F1 toggles the card of the active Tool's keys.
+
+[[bind]]
+key = "Shift+F1"
+command = "view.keys_card.toggle"
+
+# Checks: F4 / Shift+F4 go to the next and previous Violation in Messages.
+
+[[bind]]
+key = "F4"
+command = "view.messages.step:next"
+
+[[bind]]
+key = "Shift+F4"
+command = "view.messages.step:previous"
+
+# F3 and Shift+F3 step through the Find Panel's matches.
+
+[[bind]]
+key = "F3"
+command = "schematic.find.step:next"
+
+[[bind]]
+key = "Shift+F3"
+command = "schematic.find.step:previous"
+
+# File and edit: OS-standard shortcuts.
+
+[[bind]]
+key = "Mod+N"
+command = "app.dialog.open:new_project"
+
+[[bind]]
+key = "Mod+O"
+command = "app.dialog.open:open_project"
+
+[[bind]]
+key = "Mod+,"
+command = "app.dialog.open:preferences"
+
+[[bind]]
+key = "Mod+S"
+command = "project.save"
+
+[[bind]]
+key = "Mod+Z"
+command = "edit.undo"
+params = { document = "$undo_stack" }
+
+[[bind]]
+key = "Mod+Shift+Z"
+command = "edit.redo"
+params = { document = "$undo_stack" }
+
+[[bind]]
+key = "Mod+Y"
+command = "edit.redo"
+params = { document = "$undo_stack" }
+
+# The Palette: empty, or on Commands.
+
+[[bind]]
+key = "Mod+P"
+command = "app.dialog.open:palette"
+
+[[bind]]
+key = "Mod+Shift+P"
+command = "app.dialog.open:command_palette"
+
+# Update PCB from Schematic: the Change List dialog.
+
+[[bind]]
+key = "F8"
+command = "app.dialog.open:change_list"
+
+# Panels: only Projects, Properties and Messages have keys by default.
+
+[[bind]]
+key = "Alt+1"
+command = "panel.show:projects"
+
+[[bind]]
+key = "Alt+2"
+command = "panel.show:properties"
+
+[[bind]]
+key = "Alt+3"
+command = "panel.show:messages"
+
+# Focus: F6 / Shift+F6 visit the tab groups and Docks in layout order; Ctrl+Tab /
+# Ctrl+Shift+Tab switch tabs, most recently used first, through a popup that stays open
+# while Ctrl is held.
+
+[[bind]]
+key = "F6"
+command = "layout.focus.cycle:next"
+
+[[bind]]
+key = "Shift+F6"
+command = "layout.focus.cycle:previous"
+
+[[bind]]
+key = "Ctrl+Tab"
+command = "layout.tab.switch:next"
+
+[[bind]]
+key = "Ctrl+Shift+Tab"
+command = "layout.tab.switch:previous"
+
+# View: F zooms to fit on a canvas, Shift+Home to the selection, Home re-centres on the
+# cursor and Alt+← goes back to the previous view.
+
+[[bind]]
+context = "schematic"
+key = "F"
+command = "view.zoom_fit"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "schematic"
+key = "Shift+Home"
+command = "view.zoom_selection"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "schematic"
+key = "Home"
+command = "view.recenter"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "schematic"
+key = "Alt+Left"
+command = "view.previous"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "pcb"
+key = "F"
+command = "view.zoom_fit"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "pcb"
+key = "Shift+Home"
+command = "view.zoom_selection"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "pcb"
+key = "Home"
+command = "view.recenter"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "pcb"
+key = "Alt+Left"
+command = "view.previous"
+params = { document = "$active_document" }
+
+# The board's canvas in 3D and back, the
+# active one when no Document is named. The route Tool keeps its own 2 and 3.
+
+[[bind]]
+context = "pcb"
+key = "3"
+command = "view.3d"
+
+[[bind]]
+context = "pcb"
+key = "2"
+command = "view.2d"
+
+# The Footprint editor's canvas has the same 3D view.
+[[bind]]
+context = "footprint"
+key = "3"
+command = "view.3d"
+
+[[bind]]
+context = "footprint"
+key = "2"
+command = "view.2d"
+
+# The 3D view: F fits, Shift and the digit row look at
+# the faces, opposite faces side by side. Below it, the Document's keys are sorted: a
+# Tool key tilts back to 2D and starts its Tool, an editing key (Del, M, D, Space, X, Y,
+# Mod+arrows, or any key binding an edit) runs nothing and says "Editing is in 2D", and
+# the view keys work as in 2D. Keypad digits are the digits here.
+
+[[bind]]
+context = "view3d"
+key = "F"
+command = "view.3d.fit"
+
+[[bind]]
+context = "view3d"
+key = "Shift+1"
+command = "view.3d.look"
+params = { face = "top" }
+
+[[bind]]
+context = "view3d"
+key = "Shift+2"
+command = "view.3d.look"
+params = { face = "bottom" }
+
+[[bind]]
+context = "view3d"
+key = "Shift+3"
+command = "view.3d.look"
+params = { face = "front" }
+
+[[bind]]
+context = "view3d"
+key = "Shift+4"
+command = "view.3d.look"
+params = { face = "back" }
+
+[[bind]]
+context = "view3d"
+key = "Shift+5"
+command = "view.3d.look"
+params = { face = "left" }
+
+[[bind]]
+context = "view3d"
+key = "Shift+6"
+command = "view.3d.look"
+params = { face = "right" }
+
+[[bind]]
+context = "view3d"
+key = "Shift+7"
+command = "view.3d.look"
+params = { face = "three_quarter" }
+
+# `*` turns the board over, as it swaps top and bottom in 2D.
+[[bind]]
+context = "view3d"
+key = "*"
+command = "view.3d.turn_over"
+
+# Mod+M measures between two snapped points in 3D, until Esc.
+
+[[bind]]
+context = "view3d"
+key = "Mod+M"
+command = "view.3d.measure"
+
+[[bind]]
+context = "view3d"
+key = "Esc"
+command = "view.3d.measure"
+params = { end = true }
+
+[[bind]]
+context = "symbol"
+key = "F"
+command = "view.zoom_fit"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "symbol"
+key = "Shift+Home"
+command = "view.zoom_selection"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "symbol"
+key = "Home"
+command = "view.recenter"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "symbol"
+key = "Alt+Left"
+command = "view.previous"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "footprint"
+key = "F"
+command = "view.zoom_fit"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "footprint"
+key = "Shift+Home"
+command = "view.zoom_selection"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "footprint"
+key = "Home"
+command = "view.recenter"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "footprint"
+key = "Alt+Left"
+command = "view.previous"
+params = { document = "$active_document" }
+
+# The Edit Cursor: the arrows move it one grid step (Shift: ten), idle or with a Tool in
+# flight, carrying the object in flight. Enter clicks at it where the Tool has not bound
+# Enter (the Tools that finish on Enter keep that), and Shift+Enter clicks everywhere, so
+# a route corner or a polygon vertex can be placed by keys.
+
+[[bind]]
+context = "schematic"
+key = "Left"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = -1, dy = 0 }
+
+[[bind]]
+context = "schematic"
+key = "Right"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = 1, dy = 0 }
+
+[[bind]]
+context = "schematic"
+key = "Up"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = 0, dy = 1 }
+
+[[bind]]
+context = "schematic"
+key = "Down"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = 0, dy = -1 }
+
+[[bind]]
+context = "schematic"
+key = "Shift+Left"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = -10, dy = 0 }
+
+[[bind]]
+context = "schematic"
+key = "Shift+Right"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = 10, dy = 0 }
+
+[[bind]]
+context = "schematic"
+key = "Shift+Up"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = 0, dy = 10 }
+
+[[bind]]
+context = "schematic"
+key = "Shift+Down"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = 0, dy = -10 }
+
+[[bind]]
+context = "schematic"
+key = "Enter"
+command = "view.cursor.click"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "schematic"
+key = "Shift+Enter"
+command = "view.cursor.click"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "pcb"
+key = "Left"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = -1, dy = 0 }
+
+[[bind]]
+context = "pcb"
+key = "Right"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = 1, dy = 0 }
+
+[[bind]]
+context = "pcb"
+key = "Up"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = 0, dy = 1 }
+
+[[bind]]
+context = "pcb"
+key = "Down"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = 0, dy = -1 }
+
+[[bind]]
+context = "pcb"
+key = "Shift+Left"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = -10, dy = 0 }
+
+[[bind]]
+context = "pcb"
+key = "Shift+Right"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = 10, dy = 0 }
+
+[[bind]]
+context = "pcb"
+key = "Shift+Up"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = 0, dy = 10 }
+
+[[bind]]
+context = "pcb"
+key = "Shift+Down"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = 0, dy = -10 }
+
+[[bind]]
+context = "pcb"
+key = "Enter"
+command = "view.cursor.click"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "pcb"
+key = "Shift+Enter"
+command = "view.cursor.click"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "symbol"
+key = "Left"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = -1, dy = 0 }
+
+[[bind]]
+context = "symbol"
+key = "Right"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = 1, dy = 0 }
+
+[[bind]]
+context = "symbol"
+key = "Up"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = 0, dy = 1 }
+
+[[bind]]
+context = "symbol"
+key = "Down"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = 0, dy = -1 }
+
+[[bind]]
+context = "symbol"
+key = "Shift+Left"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = -10, dy = 0 }
+
+[[bind]]
+context = "symbol"
+key = "Shift+Right"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = 10, dy = 0 }
+
+[[bind]]
+context = "symbol"
+key = "Shift+Up"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = 0, dy = 10 }
+
+[[bind]]
+context = "symbol"
+key = "Shift+Down"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = 0, dy = -10 }
+
+[[bind]]
+context = "symbol"
+key = "Enter"
+command = "view.cursor.click"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "symbol"
+key = "Shift+Enter"
+command = "view.cursor.click"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "footprint"
+key = "Left"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = -1, dy = 0 }
+
+[[bind]]
+context = "footprint"
+key = "Right"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = 1, dy = 0 }
+
+[[bind]]
+context = "footprint"
+key = "Up"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = 0, dy = 1 }
+
+[[bind]]
+context = "footprint"
+key = "Down"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = 0, dy = -1 }
+
+[[bind]]
+context = "footprint"
+key = "Shift+Left"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = -10, dy = 0 }
+
+[[bind]]
+context = "footprint"
+key = "Shift+Right"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = 10, dy = 0 }
+
+[[bind]]
+context = "footprint"
+key = "Shift+Up"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = 0, dy = 10 }
+
+[[bind]]
+context = "footprint"
+key = "Shift+Down"
+command = "view.cursor.step"
+params = { document = "$active_document", dx = 0, dy = -10 }
+
+[[bind]]
+context = "footprint"
+key = "Enter"
+command = "view.cursor.click"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "footprint"
+key = "Shift+Enter"
+command = "view.cursor.click"
+params = { document = "$active_document" }
+
+# The schematic canvas. "$selection" is what is selected on the sheet, "$selectable"
+# everything that can be, "$clipboard" what was last copied or cut, and "$cursor" where the
+# pointer last was over the sheet, on its grid.
+
+[[bind]]
+context = "schematic"
+key = "Del"
+command = "schematic.delete"
+params = { objects = "$selection", segments = "$segments" }
+
+[[bind]]
+context = "schematic"
+key = "Mod+X"
+command = "tool.copy"
+params = { objects = "$selection", cut = true }
+
+[[bind]]
+context = "schematic"
+key = "Mod+C"
+command = "tool.copy"
+params = { objects = "$selection" }
+
+[[bind]]
+context = "schematic"
+key = "Mod+V"
+command = "tool.paste"
+params = { document = "$active_document", clipboard = "$clipboard" }
+
+[[bind]]
+context = "schematic"
+key = "Mod+D"
+command = "tool.duplicate"
+params = { objects = "$selection" }
+
+[[bind]]
+context = "schematic"
+key = "Mod+A"
+command = "selection.set"
+params = { objects = "$selectable" }
+
+[[bind]]
+context = "schematic"
+key = "G"
+command = "view.grid.cycle"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "schematic"
+key = "Shift+G"
+command = "view.grid.cycle"
+params = { document = "$active_document", back = true }
+
+[[bind]]
+context = "schematic"
+key = "Mod+Shift+G"
+command = "view.grid.custom"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "schematic"
+key = "Alt+G"
+command = "view.grid.show"
+params = { document = "$active_document" }
+
+# Move (detach) and Drag pick the selection up; Esc puts back what is in flight and returns
+# to Select, from any Tool.
+
+[[bind]]
+context = "schematic"
+key = "M"
+command = "tool.activate:move"
+
+[[bind]]
+context = "schematic"
+key = "D"
+command = "tool.activate:drag"
+
+[[bind]]
+context = "schematic"
+key = "Esc"
+command = "tool.activate:select"
+
+# The wiring Tools. A Wire run fixes a corner per click (or Enter) and ends on a Pin or
+# Wire; Space or `/` turns its corner the other way, Shift+Space cycles the Wire mode
+# (90°, 45°, Any Angle, Auto Wire), Insert adds a vertex, Backspace or Del takes its last
+# segment off and Tab opens the Auto Wire options. Esc ends a run and stays in the Tool;
+# another Tool started during a run returns to it on Esc. The other Tools place one object
+# per click until Esc.
+
+[[bind]]
+context = "schematic"
+key = "W"
+command = "tool.activate:wire"
+
+[[bind]]
+context = "schematic"
+key = "N"
+command = "tool.activate:net_label"
+
+[[bind]]
+context = "schematic"
+key = "P"
+command = "tool.activate:port"
+
+[[bind]]
+context = "schematic"
+key = "B"
+command = "tool.activate:power_port"
+
+[[bind]]
+context = "schematic"
+key = "Q"
+command = "tool.activate:no_connect"
+
+[[bind]]
+context = "tool:wire"
+key = "/"
+command = "tool.cycle_corner"
+
+[[bind]]
+context = "tool:wire"
+key = "Backspace"
+command = "tool.undo_segment"
+
+[[bind]]
+context = "tool:wire"
+key = "Space"
+command = "tool.cycle_corner"
+
+[[bind]]
+context = "tool:wire"
+key = "Shift+Space"
+command = "tool.cycle_wire_mode"
+
+[[bind]]
+context = "tool:wire"
+key = "Del"
+command = "tool.undo_segment"
+
+[[bind]]
+context = "tool:wire"
+key = "Insert"
+command = "tool.insert_vertex"
+
+[[bind]]
+context = "tool:wire"
+key = "Enter"
+command = "tool.finish"
+
+[[bind]]
+context = "tool:wire"
+key = "Tab"
+command = "tool.edit_properties"
+
+# Editing a placed Wire: Insert while holding a segment's handle adds a vertex (Del while
+# holding a vertex removes it). The Break Wire Tool cuts a gap per click; Space cycles its
+# Cutting Length and Tab opens its options, both written back to the Preferences.
+
+[[bind]]
+context = "schematic"
+key = "Insert"
+command = "tool.insert_vertex"
+
+[[bind]]
+context = "tool:break_wire"
+key = "Space"
+command = "tool.cycle_cutting_length"
+
+[[bind]]
+context = "tool:break_wire"
+key = "Tab"
+command = "tool.edit_properties"
+
+# During a drag, Mod+Space turns the rubber-banded Wires' corners the other way (Alt held
+# keeps the drag horizontal or vertical). It is written Ctrl+Space, which is Mod+Space off
+# macOS and Ctrl+Space on macOS, where Cmd+Space opens Spotlight. Mod+arrows nudge the selection one snap grid,
+# Shift+Mod+arrows ten, as one drag each.
+
+[[bind]]
+context = "schematic"
+key = "Ctrl+Space"
+command = "tool.cycle_corner"
+
+[[bind]]
+context = "schematic"
+key = "Mod+Left"
+command = "schematic.nudge"
+params = { objects = "$selection", direction = "left" }
+
+[[bind]]
+context = "schematic"
+key = "Shift+Mod+Left"
+command = "schematic.nudge"
+params = { objects = "$selection", direction = "left", steps = 10 }
+
+[[bind]]
+context = "schematic"
+key = "Mod+Right"
+command = "schematic.nudge"
+params = { objects = "$selection", direction = "right" }
+
+[[bind]]
+context = "schematic"
+key = "Shift+Mod+Right"
+command = "schematic.nudge"
+params = { objects = "$selection", direction = "right", steps = 10 }
+
+[[bind]]
+context = "schematic"
+key = "Mod+Up"
+command = "schematic.nudge"
+params = { objects = "$selection", direction = "up" }
+
+[[bind]]
+context = "schematic"
+key = "Shift+Mod+Up"
+command = "schematic.nudge"
+params = { objects = "$selection", direction = "up", steps = 10 }
+
+[[bind]]
+context = "schematic"
+key = "Mod+Down"
+command = "schematic.nudge"
+params = { objects = "$selection", direction = "down" }
+
+[[bind]]
+context = "schematic"
+key = "Shift+Mod+Down"
+command = "schematic.nudge"
+params = { objects = "$selection", direction = "down", steps = 10 }
+
+# Mod+arrows nudge the selection one grid step on the board and in the Footprint and Symbol
+# editors too, Shift+Mod+arrows ten, as one edit each.
+
+[[bind]]
+context = "pcb"
+key = "Mod+Left"
+command = "pcb.nudge"
+params = { dx = -1, dy = 0, as_drag = true, reconnect = "$place_reconnect", move_with_routing = "$place_routing" }
+
+[[bind]]
+context = "pcb"
+key = "Shift+Mod+Left"
+command = "pcb.nudge"
+params = { dx = -10, dy = 0, as_drag = true, reconnect = "$place_reconnect", move_with_routing = "$place_routing" }
+
+[[bind]]
+context = "pcb"
+key = "Mod+Right"
+command = "pcb.nudge"
+params = { dx = 1, dy = 0, as_drag = true, reconnect = "$place_reconnect", move_with_routing = "$place_routing" }
+
+[[bind]]
+context = "pcb"
+key = "Shift+Mod+Right"
+command = "pcb.nudge"
+params = { dx = 10, dy = 0, as_drag = true, reconnect = "$place_reconnect", move_with_routing = "$place_routing" }
+
+[[bind]]
+context = "pcb"
+key = "Mod+Up"
+command = "pcb.nudge"
+params = { dx = 0, dy = 1, as_drag = true, reconnect = "$place_reconnect", move_with_routing = "$place_routing" }
+
+[[bind]]
+context = "pcb"
+key = "Shift+Mod+Up"
+command = "pcb.nudge"
+params = { dx = 0, dy = 10, as_drag = true, reconnect = "$place_reconnect", move_with_routing = "$place_routing" }
+
+[[bind]]
+context = "pcb"
+key = "Mod+Down"
+command = "pcb.nudge"
+params = { dx = 0, dy = -1, as_drag = true, reconnect = "$place_reconnect", move_with_routing = "$place_routing" }
+
+[[bind]]
+context = "pcb"
+key = "Shift+Mod+Down"
+command = "pcb.nudge"
+params = { dx = 0, dy = -10, as_drag = true, reconnect = "$place_reconnect", move_with_routing = "$place_routing" }
+
+[[bind]]
+context = "footprint"
+key = "Mod+Left"
+command = "library.footprint.nudge"
+params = { dx = -1, dy = 0 }
+
+[[bind]]
+context = "footprint"
+key = "Shift+Mod+Left"
+command = "library.footprint.nudge"
+params = { dx = -10, dy = 0 }
+
+[[bind]]
+context = "footprint"
+key = "Mod+Right"
+command = "library.footprint.nudge"
+params = { dx = 1, dy = 0 }
+
+[[bind]]
+context = "footprint"
+key = "Shift+Mod+Right"
+command = "library.footprint.nudge"
+params = { dx = 10, dy = 0 }
+
+[[bind]]
+context = "footprint"
+key = "Mod+Up"
+command = "library.footprint.nudge"
+params = { dx = 0, dy = 1 }
+
+[[bind]]
+context = "footprint"
+key = "Shift+Mod+Up"
+command = "library.footprint.nudge"
+params = { dx = 0, dy = 10 }
+
+[[bind]]
+context = "footprint"
+key = "Mod+Down"
+command = "library.footprint.nudge"
+params = { dx = 0, dy = -1 }
+
+[[bind]]
+context = "footprint"
+key = "Shift+Mod+Down"
+command = "library.footprint.nudge"
+params = { dx = 0, dy = -10 }
+
+[[bind]]
+context = "symbol"
+key = "Mod+Left"
+command = "library.symbol.nudge"
+params = { dx = -1, dy = 0 }
+
+[[bind]]
+context = "symbol"
+key = "Shift+Mod+Left"
+command = "library.symbol.nudge"
+params = { dx = -10, dy = 0 }
+
+[[bind]]
+context = "symbol"
+key = "Mod+Right"
+command = "library.symbol.nudge"
+params = { dx = 1, dy = 0 }
+
+[[bind]]
+context = "symbol"
+key = "Shift+Mod+Right"
+command = "library.symbol.nudge"
+params = { dx = 10, dy = 0 }
+
+[[bind]]
+context = "symbol"
+key = "Mod+Up"
+command = "library.symbol.nudge"
+params = { dx = 0, dy = 1 }
+
+[[bind]]
+context = "symbol"
+key = "Shift+Mod+Up"
+command = "library.symbol.nudge"
+params = { dx = 0, dy = 10 }
+
+[[bind]]
+context = "symbol"
+key = "Mod+Down"
+command = "library.symbol.nudge"
+params = { dx = 0, dy = -1 }
+
+[[bind]]
+context = "symbol"
+key = "Shift+Mod+Down"
+command = "library.symbol.nudge"
+params = { dx = 0, dy = -10 }
+
+# F2 edits the selected name, Designator, value, field or text in place. Tab while
+# placing a Net Label, Port or Power Port pauses the Tool to edit the next name.
+
+[[bind]]
+context = "schematic"
+key = "F2"
+command = "schematic.edit_in_place"
+
+[[bind]]
+context = "tool:net_label"
+key = "Tab"
+command = "tool.edit_properties"
+
+[[bind]]
+context = "tool:port"
+key = "Tab"
+command = "tool.edit_properties"
+
+[[bind]]
+context = "tool:power_port"
+key = "Tab"
+command = "tool.edit_properties"
+
+# Find (Mod+F) shows the Find Panel with its text field focused.
+
+[[bind]]
+context = "schematic"
+key = "Mod+F"
+command = "schematic.dialog.open:find"
+
+# The sheet's graphics Tools: T places free text (Space turns it before the click), L draws
+# a polyline (Backspace takes back the last point, Enter or a click on the last point again
+# finishes it) and R a rectangle between two corners.
+
+[[bind]]
+context = "schematic"
+key = "T"
+command = "tool.activate:text"
+
+[[bind]]
+context = "schematic"
+key = "L"
+command = "tool.activate:line"
+
+[[bind]]
+context = "schematic"
+key = "R"
+command = "tool.activate:rect"
+
+[[bind]]
+context = "tool:line"
+key = "Backspace"
+command = "tool.undo_segment"
+
+[[bind]]
+context = "tool:line"
+key = "Enter"
+command = "tool.finish"
+
+[[bind]]
+context = "tool:rect"
+key = "Backspace"
+command = "tool.undo_segment"
+
+# Space turns, X and Y mirror what is in flight on the sheet (a move or drag, a label or
+# Port being placed), else the selection.
+
+[[bind]]
+context = "schematic"
+key = "Space"
+command = "tool.rotate"
+
+[[bind]]
+context = "schematic"
+key = "X"
+command = "tool.mirror_x"
+
+[[bind]]
+context = "schematic"
+key = "Y"
+command = "tool.mirror_y"
+
+# The board canvas: Layers, the view, and the select-and-place Tool. Space and L turn or
+# flip what is being moved (else the selection); Esc drops it and returns to Select.
+
+[[bind]]
+context = "pcb"
+key = "+"
+command = "pcb.layer.next"
+
+[[bind]]
+context = "pcb"
+key = "-"
+command = "pcb.layer.previous"
+
+[[bind]]
+context = "pcb"
+key = "*"
+command = "pcb.layer.next_signal"
+
+[[bind]]
+context = "pcb"
+key = "Shift+*"
+command = "pcb.layer.previous_signal"
+
+[[bind]]
+context = "pcb"
+key = "Shift+S"
+command = "pcb.view.inactive_layers"
+
+[[bind]]
+context = "pcb"
+key = "F5"
+command = "pcb.view.net_colors"
+
+[[bind]]
+context = "pcb"
+key = "Ctrl+Q"
+command = "view.units.toggle"
+
+[[bind]]
+context = "pcb"
+key = "G"
+command = "view.grid.cycle"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "pcb"
+key = "Shift+G"
+command = "view.grid.cycle"
+params = { document = "$active_document", back = true }
+
+[[bind]]
+context = "pcb"
+key = "Mod+Shift+G"
+command = "view.grid.custom"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "pcb"
+key = "Alt+G"
+command = "view.grid.show"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "pcb"
+key = "Space"
+command = "tool.rotate"
+
+# The Guide Tool's Space cycles a line Guide's angle on a Footprint as on a board.
+[[bind]]
+context = "tool:guide"
+key = "Space"
+command = "tool.rotate"
+
+[[bind]]
+context = "pcb"
+key = "L"
+command = "tool.flip_side"
+
+[[bind]]
+context = "pcb"
+key = "Esc"
+command = "tool.activate:select"
+
+# Moving Footprints: M picks one up with a click (on empty space it opens Choose
+# Component); while only Footprints are selected or moving, R steps the obstacle mode and N
+# the Ratsnest shown in a move, Shift+R turns Reconnect on and off, and during Reposition Selected Tab skips one (the Shell
+# turns Tab's `pcb.selection.widen` into `pcb.place.skip` while the queue runs).
+
+[[bind]]
+context = "pcb"
+key = "M"
+command = "tool.activate:move"
+
+[[bind]]
+context = "pcb"
+key = "R"
+command = "pcb.place.mode:obstacle_mode"
+
+[[bind]]
+context = "pcb"
+key = "N"
+command = "pcb.place.mode:ratsnest_mode"
+
+[[bind]]
+context = "pcb"
+key = "Shift+R"
+command = "pcb.place.mode:reconnect"
+
+[[bind]]
+context = "pcb"
+key = "Tab"
+command = "pcb.selection.widen"
+
+# Routing: T routes Tracks and V places stitching Vias. While routing, `/` cycles the
+# corner mode and Space flips the posture, Backspace takes back the last corner, V drops a
+# Via and switches Layer, E drops a Via and ends the route, Enter finishes and Esc (or a
+# right-click) ends the route keeping what is placed (a second Esc returns to Select).
+# 1 toggles look-ahead, 3 steps the width mode, Shift+W and Shift+V open the width and
+# Via size choosers, Shift+R the obstacle mode, S smoothing, Shift+5 the Via stagger,
+# Shift+A auto-terminate, Shift+L loop removal and C the clearance display. Del deletes
+# the selected Tracks and Vias (Shift+Del whole Tracks) and U selects the copper connected
+# to the selection.
+
+[[bind]]
+context = "pcb"
+key = "T"
+command = "tool.activate:route"
+
+# P routes a Differential Pair: both Tracks at once. Its context `tool:diff_pair` takes
+# every `tool:route` key it does not bind itself.
+
+[[bind]]
+context = "pcb"
+key = "P"
+command = "tool.activate:diff_pair"
+
+# B starts the Multi-Track Tool: a Bundle of Tracks routed together, from the selected
+# Pads, Vias and Track ends or from starts picked one by one.
+[[bind]]
+context = "pcb"
+key = "B"
+command = "tool.activate:multi_track"
+
+# Measuring: Mod+M measures distances, two clicks each, until Esc or a right-click.
+
+[[bind]]
+context = "pcb"
+key = "Mod+M"
+command = "tool.activate:measure"
+
+[[bind]]
+context = "tool:route"
+key = "/"
+command = "tool.cycle_corner"
+
+[[bind]]
+context = "tool:route"
+key = ","
+command = "pcb.route.arc_radius:down"
+
+[[bind]]
+context = "tool:route"
+key = "."
+command = "pcb.route.arc_radius:up"
+
+[[bind]]
+context = "tool:route"
+key = "Shift+,"
+command = "pcb.route.arc_radius:down_ten"
+
+[[bind]]
+context = "tool:route"
+key = "Shift+."
+command = "pcb.route.arc_radius:up_ten"
+
+[[bind]]
+context = "tool:route"
+key = "Tab"
+command = "tool.edit_properties"
+
+[[bind]]
+context = "tool:route"
+key = "Backspace"
+command = "tool.undo_segment"
+
+[[bind]]
+context = "tool:route"
+key = "V"
+command = "pcb.route.previous_layer"
+
+[[bind]]
+context = "tool:route"
+key = "2"
+command = "pcb.route.via_stay"
+
+[[bind]]
+context = "tool:route"
+key = "L"
+command = "pcb.route.start_layer"
+
+[[bind]]
+context = "tool:route"
+key = "4"
+command = "pcb.route.mode:via_size"
+
+[[bind]]
+context = "tool:route"
+key = "6"
+command = "pcb.route.cycle_via"
+
+[[bind]]
+context = "tool:route"
+key = "8"
+command = "pcb.route.pick_via"
+
+[[bind]]
+context = "tool:route"
+key = "Enter"
+command = "pcb.route.finish"
+
+[[bind]]
+context = "tool:route"
+key = "Shift+W"
+command = "pcb.route.chooser:width"
+
+[[bind]]
+context = "tool:route"
+key = "Shift+V"
+command = "pcb.route.chooser:via"
+
+[[bind]]
+context = "tool:route"
+key = "E"
+command = "pcb.route.via_end"
+
+[[bind]]
+context = "tool:route"
+key = "Esc"
+command = "pcb.route.end"
+
+[[bind]]
+context = "tool:route"
+key = "Space"
+command = "pcb.route.mode:posture"
+
+[[bind]]
+context = "tool:route"
+key = "1"
+command = "pcb.route.mode:lookahead"
+
+[[bind]]
+context = "tool:route"
+key = "3"
+command = "pcb.route.mode:width_mode"
+
+# In the pair Tool `3` steps the pair width mode (the same Command, which acts on the pair
+# there) and `Shift+6` the gap mode.
+
+[[bind]]
+context = "tool:diff_pair"
+key = "Shift+6"
+command = "pcb.route.mode:gap_mode"
+
+# Tab opens Properties on the pair Tool's options, the route still in flight.
+
+[[bind]]
+context = "tool:diff_pair"
+key = "Tab"
+command = "tool.edit_properties"
+
+# In the Multi-Track Tool `B` and `Shift+B` step the Bundle's spacing down and up by the
+# grid, in `user`; `Mod+B` returns it to the rule.
+# They take over the board's `B`, which starts the Tool. Tab opens Properties on the
+# Tool's options.
+
+[[bind]]
+context = "tool:multi_track"
+key = "B"
+command = "pcb.route.mode:spacing_down"
+
+[[bind]]
+context = "tool:multi_track"
+key = "Shift+B"
+command = "pcb.route.mode:spacing_up"
+
+[[bind]]
+context = "tool:multi_track"
+key = "Mod+B"
+command = "pcb.route.mode:spacing_rule"
+
+[[bind]]
+context = "tool:multi_track"
+key = "Tab"
+command = "tool.edit_properties"
+
+# W starts the Tuning Tool: a click picks a
+# Track, moving along the route grows the pattern and a second click commits it. Inside
+# it `/` cycles the shape before the first click, `,` `.` step the amplitude or height,
+# `3` `4` the space, `1` `2` the miter, Space and Shift+Space the corner style, S single
+# side, Shift+M the gauge and Tab opens its Properties. Esc drops the pattern in flight,
+# a second Esc returns to Select. It takes no Track Tool key.
+
+[[bind]]
+context = "pcb"
+key = "W"
+command = "tool.activate:tuning"
+
+[[bind]]
+context = "tool:tuning"
+key = "/"
+command = "pcb.tuning.mode:shape"
+
+[[bind]]
+context = "tool:tuning"
+key = ","
+command = "pcb.tuning.mode:amplitude_down"
+
+[[bind]]
+context = "tool:tuning"
+key = "."
+command = "pcb.tuning.mode:amplitude_up"
+
+[[bind]]
+context = "tool:tuning"
+key = "3"
+command = "pcb.tuning.mode:space_down"
+
+[[bind]]
+context = "tool:tuning"
+key = "4"
+command = "pcb.tuning.mode:space_up"
+
+[[bind]]
+context = "tool:tuning"
+key = "1"
+command = "pcb.tuning.mode:miter_down"
+
+[[bind]]
+context = "tool:tuning"
+key = "2"
+command = "pcb.tuning.mode:miter_up"
+
+[[bind]]
+context = "tool:tuning"
+key = "Space"
+command = "pcb.tuning.mode:corner_next"
+
+[[bind]]
+context = "tool:tuning"
+key = "Shift+Space"
+command = "pcb.tuning.mode:corner_previous"
+
+[[bind]]
+context = "tool:tuning"
+key = "S"
+command = "pcb.tuning.mode:single_side"
+
+[[bind]]
+context = "tool:tuning"
+key = "Shift+M"
+command = "pcb.tuning.mode:gauge"
+
+[[bind]]
+context = "tool:tuning"
+key = "5"
+command = "pcb.tuning.mode:one_track"
+
+[[bind]]
+context = "tool:tuning"
+key = "Tab"
+command = "tool.edit_properties"
+
+[[bind]]
+context = "tool:tuning"
+key = "Esc"
+command = "pcb.tuning.end"
+
+[[bind]]
+context = "tool:route"
+key = "Shift+R"
+command = "pcb.route.mode:obstacle_mode"
+
+[[bind]]
+context = "tool:route"
+key = "S"
+command = "pcb.route.mode:smoothing"
+
+[[bind]]
+context = "tool:route"
+key = "Shift+5"
+command = "pcb.route.mode:via_stagger"
+
+# In the pair Tool `5` switches where a Layer change's two Vias go: side by side or
+# staggered (`pcb.route.pair_via_pattern`).
+
+[[bind]]
+context = "tool:diff_pair"
+key = "5"
+command = "pcb.route.mode:pair_via_pattern"
+
+# In the Multi-Track Tool `5` cycles where a Layer change's Vias go: side by side,
+# staggered, diagonal left or diagonal right (`pcb.route.bundle_via_pattern`).
+
+[[bind]]
+context = "tool:multi_track"
+key = "5"
+command = "pcb.route.mode:bundle_via_pattern"
+
+[[bind]]
+context = "tool:route"
+key = "Shift+A"
+command = "pcb.route.mode:auto_terminate"
+
+[[bind]]
+context = "tool:route"
+key = "Shift+L"
+command = "pcb.route.mode:loop_removal"
+
+[[bind]]
+context = "tool:route"
+key = "C"
+command = "pcb.route.mode:clearance_display"
+
+[[bind]]
+context = "tool:route"
+key = "Shift+M"
+command = "pcb.route.mode:show_gauge"
+
+[[bind]]
+context = "pcb"
+key = "Del"
+command = "pcb.copper.delete"
+params = { objects = "$selection" }
+
+[[bind]]
+context = "pcb"
+key = "Shift+Del"
+command = "pcb.copper.delete"
+params = { objects = "$selection", whole = true }
+
+[[bind]]
+context = "pcb"
+key = "U"
+command = "pcb.selection.connected"
+
+# Mod+Alt+G smooths the selected Tracks at `strong`.
+
+[[bind]]
+context = "pcb"
+key = "Mod+Alt+G"
+command = "pcb.track.smooth"
+params = { tracks = "$selected_tracks", pad_entry_stability = "$pad_entry_stability" }
+
+# Selecting and clearing copper with no Tool in flight: Tab widens a copper selection
+# (contiguous Track on its Layer, connected copper, the whole Net, back to the start),
+# Backspace unwinds one selected end Track or Via (deletes it and selects its neighbour)
+# and Mod+Del unwinds both ways.
+
+[[bind]]
+context = "pcb"
+key = "Backspace"
+command = "pcb.copper.unwind"
+params = { objects = "$selection" }
+
+[[bind]]
+context = "pcb"
+key = "Mod+Del"
+command = "pcb.copper.unwind"
+params = { objects = "$selection", both = true }
+
+# Dragging copper (the `drag` context, while a Track, Track end, Via or Free Pad drag is
+# in flight): C toggles Include Miters, R Merge Collinear, Space Deform / Scale /
+# Smooth for a corner, / the Hugging Style, Shift+R steps the obstacle mode shared with
+# routing, and Z toggles Keep Coupled (`pcb.drag.keep_coupled`), hiding the Zone Tool key
+# while the drag is in flight.
+
+[[bind]]
+context = "tool:drag"
+key = "C"
+command = "pcb.drag.mode:miter"
+
+[[bind]]
+context = "tool:drag"
+key = "R"
+command = "pcb.drag.mode:merge_collinear"
+
+[[bind]]
+context = "tool:drag"
+key = "Space"
+command = "pcb.drag.mode:corner"
+
+[[bind]]
+context = "tool:drag"
+key = "Shift+R"
+command = "pcb.drag.mode:obstacle_mode"
+
+[[bind]]
+context = "tool:drag"
+key = "S"
+command = "pcb.drag.mode:smoothing"
+
+[[bind]]
+context = "tool:drag"
+key = "Shift+M"
+command = "pcb.drag.mode:show_gauge"
+
+[[bind]]
+context = "tool:drag"
+key = "/"
+command = "pcb.drag.mode:hugging_style"
+
+[[bind]]
+context = "tool:drag"
+key = "Z"
+command = "pcb.drag.mode:keep_coupled"
+
+[[bind]]
+context = "tool:drag"
+key = "B"
+command = "pcb.drag.mode:gap_close"
+
+[[bind]]
+context = "tool:drag"
+key = "Shift+B"
+command = "pcb.drag.mode:gap_open"
+
+[[bind]]
+context = "pcb"
+key = "Mod+C"
+command = "pcb.copy"
+params = { objects = "$selection" }
+
+[[bind]]
+context = "pcb"
+key = "Mod+V"
+command = "pcb.paste"
+params = { clipboard = "$clipboard" }
+
+# Placing a Part from the Library panel: Space, X, Y, L and Esc come from the sheet and
+# board bindings above (they turn the Part in flight first); Tab opens Properties to edit
+# it, and later placements keep the edits.
+
+[[bind]]
+context = "tool:place"
+key = "Tab"
+command = "tool.edit_properties"
+
+# The Footprint editor. "$selection" is what is selected on the Footprint: Pads, graphics
+# and the Designator and value text (Del hides a text rather than removing it). Tools: P
+# places Pads, L, R and C draw lines, rectangles and circles, O moves the origin. Mod+S
+# saves the Footprint to its Library.
+
+[[bind]]
+context = "footprint"
+key = "Mod+S"
+command = "library.element.save"
+params = { element = "$active_document" }
+
+[[bind]]
+context = "footprint"
+key = "Del"
+command = "library.footprint.delete"
+params = { footprint = "$active_document", objects = "$selection" }
+
+[[bind]]
+context = "footprint"
+key = "Mod+A"
+command = "selection.set"
+params = { objects = "$selectable" }
+
+[[bind]]
+context = "footprint"
+key = "G"
+command = "view.grid.cycle"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "footprint"
+key = "Shift+G"
+command = "view.grid.cycle"
+params = { document = "$active_document", back = true }
+
+[[bind]]
+context = "footprint"
+key = "Mod+Shift+G"
+command = "view.grid.custom"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "footprint"
+key = "Alt+G"
+command = "view.grid.show"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "footprint"
+key = "P"
+command = "tool.activate:pad"
+
+[[bind]]
+context = "footprint"
+key = "L"
+command = "tool.activate:line"
+
+[[bind]]
+context = "footprint"
+key = "R"
+command = "tool.activate:rect"
+
+[[bind]]
+context = "footprint"
+key = "C"
+command = "tool.activate:circle"
+
+[[bind]]
+context = "footprint"
+key = "O"
+command = "tool.activate:origin"
+
+[[bind]]
+context = "footprint"
+key = "Esc"
+command = "tool.activate:select"
+
+# The Symbol editor. "$selection" is what is selected on the shown Unit: Pins and
+# graphics. Tools: P places Pins (Space turns the next one), L, R, A, C, O and T draw
+# lines, rectangles, arcs, circles, polygons and text. While a polygon is being drawn,
+# Backspace takes back the last corner and Enter closes it. Mod+S saves the Symbol to its
+# Library.
+
+[[bind]]
+context = "symbol"
+key = "Mod+S"
+command = "library.element.save"
+params = { element = "$active_document" }
+
+[[bind]]
+context = "symbol"
+key = "Del"
+command = "library.symbol.delete"
+params = { symbol = "$active_document", objects = "$selection" }
+
+[[bind]]
+context = "symbol"
+key = "Mod+A"
+command = "selection.set"
+params = { objects = "$selectable" }
+
+[[bind]]
+context = "symbol"
+key = "G"
+command = "view.grid.cycle"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "symbol"
+key = "Shift+G"
+command = "view.grid.cycle"
+params = { document = "$active_document", back = true }
+
+[[bind]]
+context = "symbol"
+key = "Mod+Shift+G"
+command = "view.grid.custom"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "symbol"
+key = "Alt+G"
+command = "view.grid.show"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "symbol"
+key = "P"
+command = "tool.activate:pin"
+
+[[bind]]
+context = "symbol"
+key = "Space"
+command = "tool.rotate"
+
+[[bind]]
+context = "symbol"
+key = "L"
+command = "tool.activate:line"
+
+[[bind]]
+context = "symbol"
+key = "R"
+command = "tool.activate:rect"
+
+[[bind]]
+context = "symbol"
+key = "A"
+command = "tool.activate:arc"
+
+[[bind]]
+context = "symbol"
+key = "C"
+command = "tool.activate:circle"
+
+[[bind]]
+context = "symbol"
+key = "O"
+command = "tool.activate:polygon"
+
+[[bind]]
+context = "symbol"
+key = "T"
+command = "tool.activate:text"
+
+[[bind]]
+context = "symbol"
+key = "Esc"
+command = "tool.activate:select"
+
+[[bind]]
+context = "tool:polygon"
+key = "Backspace"
+command = "tool.undo_segment"
+
+[[bind]]
+context = "tool:polygon"
+key = "Enter"
+command = "tool.finish"
+
+# The board's drawing Tools: Z draws a Zone, K a Keepout. While a polygon or an arc is
+# being drawn, Backspace takes back the last corner and Enter finishes the shape.
+
+[[bind]]
+context = "pcb"
+key = "V"
+command = "tool.activate:via"
+
+[[bind]]
+context = "pcb"
+key = "Z"
+command = "tool.activate:zone"
+
+[[bind]]
+context = "pcb"
+key = "K"
+command = "tool.activate:keepout"
+
+[[bind]]
+context = "tool:board_outline"
+key = "Backspace"
+command = "tool.undo_segment"
+
+[[bind]]
+context = "tool:board_outline"
+key = "Enter"
+command = "tool.finish"
+
+[[bind]]
+context = "tool:board_cutout"
+key = "Backspace"
+command = "tool.undo_segment"
+
+[[bind]]
+context = "tool:board_cutout"
+key = "Enter"
+command = "tool.finish"
+
+[[bind]]
+context = "tool:zone"
+key = "Backspace"
+command = "tool.undo_segment"
+
+[[bind]]
+context = "tool:zone"
+key = "Enter"
+command = "tool.finish"
+
+[[bind]]
+context = "tool:keepout"
+key = "Backspace"
+command = "tool.undo_segment"
+
+[[bind]]
+context = "tool:keepout"
+key = "Enter"
+command = "tool.finish"
+
+[[bind]]
+context = "tool:arc"
+key = "Backspace"
+command = "tool.undo_segment"
+
+# Tab moves the keyboard to a placing Tool's options in Properties: its Object Defaults.
+
+[[bind]]
+context = "tool:line"
+key = "Tab"
+command = "tool.edit_properties"
+
+[[bind]]
+context = "tool:rect"
+key = "Tab"
+command = "tool.edit_properties"
+
+[[bind]]
+context = "tool:arc"
+key = "Tab"
+command = "tool.edit_properties"
+
+[[bind]]
+context = "tool:circle"
+key = "Tab"
+command = "tool.edit_properties"
+
+[[bind]]
+context = "tool:polygon"
+key = "Tab"
+command = "tool.edit_properties"
+
+[[bind]]
+context = "tool:text"
+key = "Tab"
+command = "tool.edit_properties"
+
+[[bind]]
+context = "tool:dimension"
+key = "Tab"
+command = "tool.edit_properties"
+
+[[bind]]
+context = "tool:free_pad"
+key = "Tab"
+command = "tool.edit_properties"
+
+[[bind]]
+context = "tool:via"
+key = "Tab"
+command = "tool.edit_properties"
+
+[[bind]]
+context = "tool:zone"
+key = "Tab"
+command = "tool.edit_properties"
+
+[[bind]]
+context = "tool:keepout"
+key = "Tab"
+command = "tool.edit_properties"
+
+[[bind]]
+context = "tool:pad"
+key = "Tab"
+command = "tool.edit_properties"
+
+[[bind]]
+context = "tool:pin"
+key = "Tab"
+command = "tool.edit_properties"
+
+# Part tabs.
+
+[[bind]]
+context = "part"
+key = "Mod+S"
+command = "library.element.save"
+params = { element = "$active_document" }
+
+# Cycle the idle canvas stack.
+[[bind]]
+key = "Shift+Tab"
+command = "selection.cycle"
+params = { document = "$active_document" }
+
+[[bind]]
+context = "pcb"
+key = "Mod+A"
+command = "selection.set"
+params = { objects = "$selectable" }
+
+# Cross-select: Mod+Shift+X switches it, Mod+Shift+R its Reposition Preference.
+
+[[bind]]
+key = "Mod+Shift+X"
+command = "view.cross_select.toggle"
+
+[[bind]]
+key = "Mod+Shift+R"
+command = "view.cross_select.reposition.toggle"
+
+# Cross-probe: Mod+Shift+C finds the selection on the other side.
+
+[[bind]]
+key = "Mod+Shift+C"
+context = "schematic"
+command = "view.cross_probe"
+params = { objects = "$selection" }
+
+[[bind]]
+key = "Mod+Shift+C"
+context = "pcb"
+command = "view.cross_probe"
+params = { objects = "$selection" }
+
+[[bind]]
+context = "pcb"
+key = "Mod+L"
+command = "pcb.layer.pick"
+
+[[bind]]
+context = "pcb"
+key = "Keypad1"
+command = "pcb.layer.activate:1"
+
+[[bind]]
+context = "pcb"
+key = "Keypad2"
+command = "pcb.layer.activate:2"
+
+[[bind]]
+context = "pcb"
+key = "Keypad3"
+command = "pcb.layer.activate:3"
+
+[[bind]]
+context = "pcb"
+key = "Keypad4"
+command = "pcb.layer.activate:4"
+
+[[bind]]
+context = "pcb"
+key = "Keypad5"
+command = "pcb.layer.activate:5"
+
+[[bind]]
+context = "pcb"
+key = "Keypad6"
+command = "pcb.layer.activate:6"
+
+[[bind]]
+context = "pcb"
+key = "Keypad7"
+command = "pcb.layer.activate:7"
+
+[[bind]]
+context = "pcb"
+key = "Keypad8"
+command = "pcb.layer.activate:8"
+
+[[bind]]
+context = "pcb"
+key = "Keypad9"
+command = "pcb.layer.activate:9"

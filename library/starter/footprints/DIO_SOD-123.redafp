@@ -1,0 +1,23 @@
+{
+  "format": 4,
+  "footprint": {"uuid":"994846c1-6dfb-48a2-babf-ae60f86398b2","name":"DIO_SOD-123","description":"Diode, SOD-123, 2.69 × 1.60 mm body. Lands per onsemi SOD-123 case 425, Recommended Mounting Footprint","height":1350000},
+  "pads": [
+    {"uuid":"df287dd6-4cf8-4ba7-ada7-565c469515a0","number":"2","kind":"smd","shape":"rounded_rect","at":{"x":1635000,"y":0},"rotation":0,"width":910000,"height":1220000,"corner_ratio":50000},
+    {"uuid":"fb70f03b-f8f6-4a85-a0c0-d27dce85e8e2","number":"1","kind":"smd","shape":"rounded_rect","at":{"x":-1635000,"y":0},"rotation":0,"width":910000,"height":1220000,"corner_ratio":50000}
+  ],
+  "graphics": [
+    {"uuid":"a3950371-cf48-4b24-8785-4f656e358b7d","layer":"silkscreen_top","shape":{"kind":"line","start":{"x":-2365000,"y":-930000},"end":{"x":1345000,"y":-930000}},"width":150000},
+    {"uuid":"beecdd15-e7b9-49a1-b08e-92bd1807ae7f","layer":"silkscreen_top","shape":{"kind":"line","start":{"x":-2365000,"y":930000},"end":{"x":1345000,"y":930000}},"width":150000},
+    {"uuid":"c90fdd17-de7e-4992-a9a2-6bb9c85aeed7","layer":"silkscreen_top","shape":{"kind":"line","start":{"x":-2365000,"y":-930000},"end":{"x":-2365000,"y":930000}},"width":150000},
+    {"uuid":"d85193b2-c5cd-49df-950d-9f1760a129d5","layer":"courtyard_top","shape":{"kind":"rect","start":{"x":-2690000,"y":-1240000},"end":{"x":2690000,"y":1240000}},"width":50000},
+    {"uuid":"fef14b42-f10f-4b01-b2fe-d29c2d2ef13f","layer":"assembly_top","shape":{"kind":"rect","start":{"x":-1345000,"y":-800000},"end":{"x":1345000,"y":800000}},"width":100000}
+  ],
+  "texts": [
+    {"uuid":"07324cfa-4f7d-418a-9a90-ed980b560537","field":"Designator","at":{"x":0,"y":2040000},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":1000000,"thickness":150000,"justify":{"h":"center","v":"center"}},"layer":"silkscreen_top"},
+    {"uuid":"a459eebf-7e28-496d-b34e-b923261565c8","field":"Designator","at":{"x":0,"y":0},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":800000,"thickness":120000,"justify":{"h":"center","v":"center"}},"layer":"assembly_top"},
+    {"uuid":"f4ab1a0e-b100-400b-a9a0-69c041c6604b","field":"Value","at":{"x":0,"y":-1840000},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":800000,"thickness":120000,"justify":{"h":"center","v":"center"}},"layer":"assembly_top"}
+  ],
+  "bodies": [
+    {"kind":"extruded","uuid":"aa500b1a-b4df-4008-9805-0a4ba5511c3a","outline":{"kind":"polygon","points":[{"x":-2690000,"y":-1240000},{"x":2690000,"y":-1240000},{"x":2690000,"y":1240000},{"x":-2690000,"y":1240000}]},"bottom":0,"top":1350000,"material":"black_plastic"}
+  ]
+}

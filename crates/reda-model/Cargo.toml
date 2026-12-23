@@ -1,0 +1,24 @@
+[package]
+name = "reda-model"
+description = "Every persisted design-data type. Data only."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+reda-geom = { path = "../reda-geom" }
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[features]
+# A test-only `Object::Probe` that can live in the Project or any Document, so undo and
+# dirty tracking can be exercised before real Document object kinds exist. Enabled by
+# `reda-testkit`; never by a shipped crate.
+test-objects = []
+
+[lints]
+workspace = true

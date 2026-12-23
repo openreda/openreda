@@ -1,0 +1,10 @@
+{
+  "format": 4,
+  "part": {"uuid":"2078efb6-216d-4576-9890-058519dec062","name":"Socket_1x05","component_type":"standard","in_bom":true,"in_cpl":true,"symbol":"3fddfeb4-42ed-488a-a2f3-fd90bd847255"},
+  "footprints": [
+    "eb22406f-fa7c-4f7b-982f-59fe2958e8ed",
+    "3263ae6a-aa3a-46d1-85dc-a0ee9f6af763"
+  ],
+  "fields": {"value":"Socket 1x5","description":"1 × 5 socket, 2.54 or 1.27 mm pitch","keywords":"J connector socket"},
+  "pin_map": {}
+}

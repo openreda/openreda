@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REDA: open-source schematic and PCB design</title>
+<meta name="description" content="REDA is a free, open-source tool for drawing schematics, laying out PCBs and writing the files a fab needs. Written in Rust. No telemetry.">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap bar">
+    <a class="brand" href="./" aria-current="page"><img src="icon.svg" alt="" width="28" height="28"> REDA</a>
+    <nav aria-label="Site">
+      <ul>
+        <li><a href="#screenshots">Screenshots</a></li>
+        <li><a href="#features">Features</a></li>
+        <li><a href="#download">Get REDA</a></li>
+        <li><a href="https://github.com/openreda/openreda">GitHub</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <aside class="preview" aria-label="Developer preview">
+    <div class="wrap">
+      <p><strong>Developer preview: expect things to break.</strong> Some things don't work yet, and files saved with one version may not open in the next. Don't rely on REDA for real work yet.</p>
+    </div>
+  </aside>
+  <section class="hero">
+    <div class="wrap">
+      <h1>Schematic to fab, in one free app.</h1>
+      <p class="lede">REDA is an open-source electronics design tool. In one window you draw a circuit, lay out the PCB that makes it real, and write the files a fab needs to make and assemble your board.</p>
+      <p class="lede">It is GPL licensed for now, most likely moving to MIT later. It is written in Rust, runs on Windows, macOS and Linux, and never phones home.</p>
+      <p class="actions">
+        <a class="button primary" href="https://github.com/openreda/openreda">Source on GitHub</a>
+        <a class="button" href="https://github.com/openreda/openreda#building-from-source">How to build it</a>
+      </p>
+      <p class="note">There are no ready-made downloads yet, so you build it from source.</p>
+    </div>
+  </section>
+
+  <section id="screenshots" class="wrap" aria-labelledby="screenshots-title">
+    <div class="section-head">
+      <h2 id="screenshots-title">What REDA looks like today</h2>
+      <div class="theme-switch" role="group" aria-label="Screenshot theme">
+        <button type="button" data-shots="dark" aria-pressed="false">Dark</button>
+        <button type="button" data-shots="light" aria-pressed="false">Light</button>
+      </div>
+    </div>
+    <p>These screenshots are drawn by the app itself, from the version published here.</p>
+<div class="gallery">
+<figure class="shot" id="shot-start">
+<a class="theme-dark" href="screenshots/start-dark.png"><img src="screenshots/start-dark.png" alt="Start page, dark theme" loading="lazy" decoding="async" width="1600" height="1000"></a>
+<a class="theme-light" href="screenshots/start-light.png"><img src="screenshots/start-light.png" alt="Start page, light theme" loading="lazy" decoding="async" width="1600" height="1000"></a>
+<figcaption><strong>Start page</strong> Open a recent Project or start a new one.</figcaption>
+</figure>
+<figure class="shot" id="shot-schematic">
+<a class="theme-dark" href="screenshots/schematic-dark.png"><img src="screenshots/schematic-dark.png" alt="Schematic, dark theme" loading="lazy" decoding="async" width="1600" height="1000"></a>
+<a class="theme-light" href="screenshots/schematic-light.png"><img src="screenshots/schematic-light.png" alt="Schematic, light theme" loading="lazy" decoding="async" width="1600" height="1000"></a>
+<figcaption><strong>Schematic</strong> A 555 LED blinker drawn on a Schematic Sheet.</figcaption>
+</figure>
+<figure class="shot" id="shot-pcb">
+<a class="theme-dark" href="screenshots/pcb-dark.png"><img src="screenshots/pcb-dark.png" alt="PCB layout, dark theme" loading="lazy" decoding="async" width="1600" height="1000"></a>
+<a class="theme-light" href="screenshots/pcb-light.png"><img src="screenshots/pcb-light.png" alt="PCB layout, light theme" loading="lazy" decoding="async" width="1600" height="1000"></a>
+<figcaption><strong>PCB layout</strong> The 555 blinker laid out on a 2-layer board, with its ground Zone filled.</figcaption>
+</figure>
+<figure class="shot" id="shot-pcb-usb-c">
+<a class="theme-dark" href="screenshots/pcb-usb-c-dark.png"><img src="screenshots/pcb-usb-c-dark.png" alt="USB-C microcontroller board, dark theme" loading="lazy" decoding="async" width="1600" height="1000"></a>
+<a class="theme-light" href="screenshots/pcb-usb-c-light.png"><img src="screenshots/pcb-usb-c-light.png" alt="USB-C microcontroller board, light theme" loading="lazy" decoding="async" width="1600" height="1000"></a>
+<figcaption><strong>USB-C microcontroller board</strong> A denser board, with Footprints on both sides and copper Zones.</figcaption>
+</figure>
+<figure class="shot" id="shot-output-job">
+<a class="theme-dark" href="screenshots/output-job-dark.png"><img src="screenshots/output-job-dark.png" alt="Outputs for the fab, dark theme" loading="lazy" decoding="async" width="1600" height="1000"></a>
+<a class="theme-light" href="screenshots/output-job-light.png"><img src="screenshots/output-job-light.png" alt="Outputs for the fab, light theme" loading="lazy" decoding="async" width="1600" height="1000"></a>
+<figcaption><strong>Outputs for the fab</strong> One Output Job writes Gerber X2, Excellon drill, a BOM and a CPL, zipped.</figcaption>
+</figure>
+<figure class="shot" id="shot-library">
+<a class="theme-dark" href="screenshots/library-dark.png"><img src="screenshots/library-dark.png" alt="Library and Part editor, dark theme" loading="lazy" decoding="async" width="1600" height="1000"></a>
+<a class="theme-light" href="screenshots/library-light.png"><img src="screenshots/library-light.png" alt="Library and Part editor, light theme" loading="lazy" decoding="async" width="1600" height="1000"></a>
+<figcaption><strong>Library and Part editor</strong> Browse the starter Library and edit a Part&#39;s Symbol, Footprints and fields.</figcaption>
+</figure>
+<figure class="shot" id="shot-checks">
+<a class="theme-dark" href="screenshots/checks-dark.png"><img src="screenshots/checks-dark.png" alt="ERC and DRC, dark theme" loading="lazy" decoding="async" width="1600" height="1000"></a>
+<a class="theme-light" href="screenshots/checks-light.png"><img src="screenshots/checks-light.png" alt="ERC and DRC, light theme" loading="lazy" decoding="async" width="1600" height="1000"></a>
+<figcaption><strong>ERC and DRC</strong> ERC and DRC list each Violation in the Messages panel and mark it on the canvas.</figcaption>
+</figure>
+</div>
+  </section>
+
+  <section id="features" class="wrap" aria-labelledby="features-title">
+    <h2 id="features-title">What REDA does today</h2>
+    <p>Version 0.4 takes you from an empty Project to a zip you can upload to a board house: a multilayer board, routed with a router that pushes other tracks aside, checked, seen in 3D and plotted.</p>
+    <div class="cards">
+      <article class="card">
+        <h3>Schematic</h3>
+        <ul>
+          <li>Several flat sheets per Project, joined by net labels and power ports.</li>
+          <li>Place Parts from a Library, wire them up, and annotate designators.</li>
+          <li>Highlight a net and see it on every sheet.</li>
+          <li>Export the schematic to PDF.</li>
+        </ul>
+      </article>
+      <article class="card">
+        <h3>PCB layout</h3>
+        <ul>
+          <li>Sync the schematic to the board; a change list shows what will happen first.</li>
+          <li>Place footprints on the top or bottom side and route tracks that push others aside or hug them, with vias.</li>
+          <li>Boards with inner layers, a stackup, and blind and buried vias.</li>
+          <li>Differential pairs, length tuning, several tracks at once, and impedance profiles.</li>
+          <li>Copper Zones (pours) with thermal reliefs, refilled before checks and outputs.</li>
+          <li>Clicking a part in one editor selects it in the other.</li>
+        </ul>
+      </article>
+      <article class="card">
+        <h3>Checks</h3>
+        <ul>
+          <li>ERC finds unconnected pins, clashing outputs and dangling wires.</li>
+          <li>DRC checks clearances, track widths, drills and the board edge against your rules.</li>
+          <li>Every problem is listed in the Messages panel; click it to go there, or waive it.</li>
+        </ul>
+      </article>
+      <article class="card">
+        <h3>Outputs for the fab</h3>
+        <ul>
+          <li>Gerber X2, Excellon drill files, a CSV BOM and a pick-and-place (CPL) file.</li>
+          <li>Fab Presets for JLCPCB, PCBWay and a generic house set the rules and the BOM columns.</li>
+          <li>One click writes everything into a single zip.</li>
+        </ul>
+      </article>
+      <article class="card">
+        <h3>3D and mechanics</h3>
+        <ul>
+          <li>See the board in 3D, with STEP models on its parts, and measure clearances.</li>
+          <li>Export the board as STEP, and import or export DXF.</li>
+          <li>Component height rules and height areas for tight enclosures.</li>
+        </ul>
+      </article>
+      <article class="card">
+        <h3>Parts and Libraries</h3>
+        <ul>
+          <li>A starter Library of passives, LEDs, diodes, transistors, an op-amp, a 555, an LDO and connectors.</li>
+          <li>Editors for Symbols, Footprints and Parts.</li>
+          <li>Footprint generators for chips, SOT, SOIC, QFN, QFP, DIP and headers (IPC-7351).</li>
+          <li>Import parts from KiCad and EasyEDA files, with their 3D models.</li>
+        </ul>
+      </article>
+      <article class="card">
+        <h3>Works with scripts and AI agents</h3>
+        <ul>
+          <li>Every action is a Command, the same in the app, the <code>reda</code> command line and MCP.</li>
+          <li>An agent can draw, route, check and plot a board, and you watch it happen in the app.</li>
+          <li>Undo works the same whoever made the change.</li>
+        </ul>
+      </article>
+    </div>
+  </section>
+
+  <section id="download" class="wrap" aria-labelledby="download-title">
+    <h2 id="download-title">Get REDA</h2>
+    <div class="cards">
+      <article class="card">
+        <h3>Build it from source</h3>
+        <p>REDA has no ready-made downloads yet. With <a href="https://rustup.rs">Rust</a> installed, get the source and run:</p>
+        <p><code>cargo run --release -p reda-app</code></p>
+        <p>It builds on Windows, macOS and Linux.</p>
+      </article>
+      <article class="card">
+        <h3>Command line and MCP</h3>
+        <p>The <code>reda</code> command-line tool is built from the same source. <code>reda commands</code> lists what it can do, <code>reda run</code> runs a Command on a Project, and <code>reda mcp</code> serves REDA to MCP clients such as AI coding agents.</p>
+        <p>When the app has the same Project open, the command line drives the running app instead, so you see each change.</p>
+      </article>
+      <article class="card">
+        <h3>Private by design</h3>
+        <p>REDA makes no network calls on its own. There is no telemetry, no account and no automatic update check. Help → Check for Updates asks GitHub only when you click it.</p>
+        <p>This website has no analytics, no trackers and no third-party fonts or scripts either.</p>
+      </article>
+      <article class="card">
+        <h3>Learn more</h3>
+        <ul>
+          <li><a href="https://github.com/openreda/openreda#building-from-source">Building from source</a></li>
+          <li><a href="https://github.com/openreda/openreda/issues">Issues</a>: report a bug or ask a question</li>
+          <li><a href="https://github.com/openreda/openreda/blob/main/LICENSE">GPL licence</a></li>
+        </ul>
+      </article>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p>REDA is free software under the <a href="https://github.com/openreda/openreda/blob/main/LICENSE">GPL licence</a>.</p>
+  </div>
+</footer>
+</body>
+</html>

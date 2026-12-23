@@ -1,0 +1,257 @@
+{
+  "menus": [
+    {
+      "id": "file",
+      "title": "menu-file",
+      "items": [
+        { "id": "file.import_dxf", "command": "pcb.import_dxf" },
+        {
+          "id": "file.export",
+          "title": "menu-file-export",
+          "items": [
+            { "id": "file.export.dxf", "command": "pcb.export_dxf", "title": "menu-file-export-dxf" },
+            { "id": "file.export.step", "command": "pcb.export_step", "title": "menu-file-export-step" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "edit",
+      "title": "menu-edit",
+      "items": [
+        { "id": "edit.copy", "command": "pcb.copy", "params": { "objects": "$selection" }, "title": "menu-edit-copy" },
+        { "id": "edit.paste", "command": "pcb.paste", "params": { "clipboard": "$clipboard" }, "title": "menu-edit-paste" },
+        { "id": "edit.paste_special", "command": "pcb.paste", "params": { "clipboard": "$clipboard", "keep_nets": true, "layer": "$active_layer" }, "title": "menu-edit-paste-special" },
+        "separator",
+        { "id": "edit.move_by", "command": "pcb.move", "params": { "objects": "$selection" }, "title": "menu-edit-move-by" },
+        { "id": "edit.move_by_points", "command": "tool.activate:move_by" },
+        { "id": "edit.rotate_about", "command": "tool.rotate_about" },
+        { "id": "edit.swap", "command": "tool.activate:swap" },
+        { "id": "edit.arrange_outside_board", "command": "pcb.arrange_outside_board", "params": { "footprints": "$selection" } },
+        "separator",
+        { "id": "edit.lock", "command": "pcb.lock", "params": { "objects": "$selection", "locked": true }, "title": "menu-edit-lock" },
+        { "id": "edit.unlock", "command": "pcb.lock", "params": { "objects": "$selection", "locked": false }, "title": "menu-edit-unlock" }
+      ]
+    },
+    {
+      "id": "view",
+      "title": "menu-view",
+      "items": [
+        { "id": "view.units_toggle", "command": "view.units.toggle" },
+        { "id": "view.grid_cycle", "command": "view.grid.cycle", "params": { "document": "$active_document" } },
+        "separator",
+        { "id": "view.layer_next", "command": "pcb.layer.next" },
+        { "id": "view.layer_previous", "command": "pcb.layer.previous" },
+        { "id": "view.layer_swap_side", "command": "pcb.layer.swap_side" },
+        { "id": "view.inactive_layers", "command": "pcb.view.inactive_layers" },
+        { "id": "view.from_bottom", "command": "pcb.view.from_bottom" },
+        { "id": "view.ratsnest", "command": "pcb.ratsnest.show" },
+        { "id": "view.grids_guides", "command": "view.grids_guides.show" },
+        "separator",
+        { "id": "view.cross_select", "command": "view.cross_select.toggle" },
+        { "id": "view.net_cross_probe", "command": "view.net_cross_probe.toggle" }
+      ]
+    },
+    {
+      "id": "place",
+      "title": "menu-place",
+      "items": [
+        { "id": "place.board_outline", "command": "tool.activate:board_outline" },
+        { "id": "place.board_outline_rect", "command": "tool.activate:board_outline_rect" },
+        { "id": "place.board_outline_from_selection", "command": "pcb.board_outline.add_from_graphics", "params": { "graphics": "$selection" } },
+        { "id": "place.board_cutout", "command": "tool.activate:board_cutout" },
+        "separator",
+        { "id": "place.zone", "command": "tool.activate:zone" },
+        { "id": "place.keepout", "command": "tool.activate:keepout" },
+        { "id": "place.zone_cutout", "command": "tool.activate:zone_cutout" },
+        { "id": "place.rule_area", "command": "tool.activate:rule_area" },
+        { "id": "place.zone_from_board_outline", "command": "pcb.zone.add_from_board_outline", "params": { "layers": ["$active_layer"], "net": "$highlighted_net" }, "title": "pcb-zone-from-board-outline" },
+        { "id": "place.zone_from_selection", "command": "pcb.zone.add_from_graphics", "params": { "graphics": "$selection", "layer": "$active_layer", "net": "$highlighted_net" } },
+        { "id": "place.zone_cutout_from_selection", "command": "pcb.zone_cutout.add_from_graphics", "params": { "graphics": "$selection", "layer": "$active_layer" } },
+        { "id": "place.keepout_from_selection", "command": "pcb.keepout.add_from_graphics", "params": { "graphics": "$selection" } },
+        { "id": "place.rule_area_from_selection", "command": "pcb.rule_area.add_from_graphics", "params": { "graphics": "$selection" } },
+        { "id": "place.rule_area_from_footprints", "command": "pcb.rule_area.add_from_footprints", "params": { "footprints": "$selection" } },
+        { "id": "place.board_cutout_from_selection", "command": "pcb.board_cutout.add_from_graphics", "params": { "graphics": "$selection" } },
+        "separator",
+        { "id": "place.text", "command": "tool.activate:text" },
+        { "id": "place.line", "command": "tool.activate:line" },
+        { "id": "place.arc", "command": "tool.activate:arc" },
+        { "id": "place.rect", "command": "tool.activate:rect" },
+        { "id": "place.dimension", "command": "tool.activate:dimension" },
+        "separator",
+        { "id": "place.free_pad", "command": "tool.activate:free_pad" },
+        { "id": "place.output_origin", "command": "tool.activate:output_origin" },
+        { "id": "place.output_origin_delete", "command": "pcb.output_origin.delete" },
+        {
+          "id": "place.guide",
+          "title": "menu-place-guide",
+          "items": [
+            { "id": "place.guide.line", "command": "tool.activate:guide", "title": "menu-place-guide-line" },
+            { "id": "place.guide.point", "command": "tool.activate:point_guide", "title": "menu-place-guide-point" }
+          ]
+        },
+        {
+          "id": "place.local_grid",
+          "title": "menu-place-local-grid",
+          "items": [
+            { "id": "place.local_grid.cartesian", "command": "tool.activate:local_grid", "title": "menu-place-local-grid-cartesian" },
+            { "id": "place.local_grid.polar", "command": "tool.activate:polar_grid", "title": "menu-place-local-grid-polar" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "design",
+      "title": "menu-design",
+      "items": [
+        { "id": "design.drc", "command": "drc.run" },
+        "separator",
+        { "id": "design.move_board_shape", "command": "tool.move_board_shape" },
+        { "id": "design.move_board", "command": "tool.move_board" },
+        "separator",
+        { "id": "design.update_from_library", "command": "pcb.update_from_library.open" },
+        "separator",
+        { "id": "design.pairs_from_names", "command": "pcb.diff_pair.create_from_names" },
+        { "id": "design.signal_path_add", "command": "pcb.signal_path.add", "title": "menu-design-add-signal-path" },
+        { "id": "design.signal_paths_between", "command": "pcb.signal_path.create_between" },
+        "separator",
+        { "id": "design.save_board_template", "command": "library.board_template.save", "title": "menu-design-save-board-template" }
+      ]
+    },
+    {
+      "id": "route",
+      "title": "menu-route",
+      "items": [
+        { "id": "route.track", "command": "tool.activate:route" },
+        { "id": "route.via", "command": "tool.activate:via" },
+        "separator",
+        { "id": "route.fanout", "command": "pcb.fanout.window", "params": { "targets": "$fanout_targets" } },
+        { "id": "route.remove_fanout", "command": "pcb.fanout.remove", "params": { "targets": "$fanout_targets" } },
+        "separator",
+        { "id": "route.unroute_all", "command": "pcb.route.unroute", "params": { "all": true }, "title": "menu-route-unroute-all" },
+        { "id": "route.unroute_footprints", "command": "pcb.route.unroute", "params": { "footprints": "$selection" }, "title": "menu-route-unroute-footprints" },
+        { "id": "route.cleanup", "command": "pcb.track.cleanup", "title": "menu-route-cleanup" },
+        { "id": "route.smooth", "command": "pcb.track.smooth", "params": { "tracks": "$selected_tracks", "pad_entry_stability": "$pad_entry_stability" }, "title": "menu-route-smooth" },
+        { "id": "route.zone_fill", "command": "pcb.zone.fill" },
+        { "id": "route.ratsnest", "command": "pcb.ratsnest" }
+      ]
+    },
+    {
+      "id": "tools",
+      "title": "menu-tools",
+      "items": [
+        { "id": "tools.measure", "command": "tool.activate:measure" },
+        { "id": "tools.measure_length", "command": "pcb.measure.length", "params": { "objects": "$selection" } },
+        "separator",
+        { "id": "tools.silkscreen_prepare", "command": "pcb.silkscreen.prepare" },
+        { "id": "tools.unused_layers", "command": "pcb.unused_layers.set", "title": "unused-lands-title" }
+      ]
+    }
+  ],
+  "toolbar": [
+    { "id": "toolbar.units", "command": "view.units.toggle" },
+    { "id": "toolbar.from_bottom", "command": "pcb.view.from_bottom" }
+  ],
+  "active_bar": [
+    { "id": "active_bar.select", "command": "tool.activate:select" },
+    { "id": "active_bar.move", "command": "tool.activate:move" },
+    "separator",
+    { "id": "active_bar.route", "command": "tool.activate:route" },
+    { "id": "active_bar.via", "command": "tool.activate:via" },
+    { "id": "active_bar.zone", "command": "tool.activate:zone" },
+    { "id": "active_bar.keepout", "command": "tool.activate:keepout" }
+  ],
+  "active_bar_groups": [
+    { "id": "active_bar_group.select", "command": "tool.activate:select" },
+    {
+      "id": "active_bar_group.move",
+      "title": "active-bar-group-move",
+      "items": [
+        { "id": "active_bar_group.move.move", "command": "tool.activate:move" },
+        { "id": "active_bar_group.move.move_by", "command": "tool.activate:move_by" },
+        { "id": "active_bar_group.move.swap", "command": "tool.activate:swap" }
+      ]
+    },
+    "separator",
+    { "id": "active_bar_group.route", "command": "tool.activate:route" },
+    { "id": "active_bar_group.via", "command": "tool.activate:via" },
+    {
+      "id": "active_bar_group.zone",
+      "title": "active-bar-group-zone",
+      "items": [
+        { "id": "active_bar_group.zone.zone", "command": "tool.activate:zone" },
+        { "id": "active_bar_group.zone.zone_cutout", "command": "tool.activate:zone_cutout" },
+        { "id": "active_bar_group.zone.keepout", "command": "tool.activate:keepout" },
+        { "id": "active_bar_group.zone.rule_area", "command": "tool.activate:rule_area" }
+      ]
+    },
+    {
+      "id": "active_bar_group.board_outline",
+      "title": "active-bar-group-board-outline",
+      "items": [
+        { "id": "active_bar_group.board_outline.polygon", "command": "tool.activate:board_outline" },
+        { "id": "active_bar_group.board_outline.rect", "command": "tool.activate:board_outline_rect" },
+        { "id": "active_bar_group.board_outline.cutout", "command": "tool.activate:board_cutout" }
+      ]
+    },
+    { "id": "active_bar_group.pad", "command": "tool.activate:free_pad" },
+    "separator",
+    { "id": "active_bar_group.text", "command": "tool.activate:text" },
+    {
+      "id": "active_bar_group.graphics",
+      "title": "active-bar-group-graphics",
+      "items": [
+        { "id": "active_bar_group.graphics.line", "command": "tool.activate:line" },
+        { "id": "active_bar_group.graphics.arc", "command": "tool.activate:arc" },
+        { "id": "active_bar_group.graphics.rect", "command": "tool.activate:rect" }
+      ]
+    },
+    {
+      "id": "active_bar_group.measure",
+      "title": "active-bar-group-measure",
+      "items": [
+        { "id": "active_bar_group.measure.measure", "command": "tool.activate:measure" },
+        { "id": "active_bar_group.measure.dimension", "command": "tool.activate:dimension" }
+      ]
+    }
+  ],
+  "tool_bars": {
+    "place": [
+      { "id": "place_bar.obstacle_mode", "command": "pcb.place.mode:obstacle_mode" },
+      { "id": "place_bar.alignment_guides", "command": "pcb.place.mode:alignment_guides" },
+      { "id": "place_bar.ratsnest_mode", "command": "pcb.place.mode:ratsnest_mode" },
+      { "id": "place_bar.reconnect", "command": "pcb.place.mode:reconnect" },
+      "separator",
+      { "id": "place_bar.rotate", "command": "tool.rotate" },
+      { "id": "place_bar.flip", "command": "tool.flip_side" },
+      { "id": "place_bar.queue", "command": "pcb.place.skip" },
+      "separator",
+      { "id": "place_bar.keys", "command": "view.keys_card.toggle" }
+    ],
+    "route": [
+      { "id": "route_bar.corner", "command": "tool.cycle_corner" },
+      { "id": "route_bar.obstacle_mode", "command": "pcb.route.mode:obstacle_mode" },
+      { "id": "route_bar.smoothing", "command": "pcb.route.mode:smoothing" },
+      { "id": "route_bar.smoothing_neighbours", "command": "pcb.route.mode:smoothing_neighbours" },
+      { "id": "route_bar.via_stagger", "command": "pcb.route.mode:via_stagger" },
+      { "id": "route_bar.pair_via_pattern", "command": "pcb.route.mode:pair_via_pattern" },
+      { "id": "route_bar.pair_split", "command": "pcb.route.mode:pair_split" },
+      { "id": "route_bar.bundle_via_pattern", "command": "pcb.route.mode:bundle_via_pattern" },
+      "separator",
+      { "id": "route_bar.lookahead", "command": "pcb.route.mode:lookahead" },
+      { "id": "route_bar.auto_terminate", "command": "pcb.route.mode:auto_terminate" },
+      { "id": "route_bar.loop_removal", "command": "pcb.route.mode:loop_removal" },
+      { "id": "route_bar.clearance_display", "command": "pcb.route.mode:clearance_display" },
+      { "id": "route_bar.keys", "command": "view.keys_card.toggle" }
+    ],
+    "tuning": [
+      { "id": "tuning_bar.shape", "command": "pcb.tuning.mode:shape" },
+      { "id": "tuning_bar.corner_style", "command": "pcb.tuning.mode:corner_next" },
+      { "id": "tuning_bar.single_side", "command": "pcb.tuning.mode:single_side" },
+      { "id": "tuning_bar.one_track", "command": "pcb.tuning.mode:one_track" },
+      "separator",
+      { "id": "tuning_bar.gauge", "command": "pcb.tuning.mode:gauge" },
+      { "id": "tuning_bar.keys", "command": "view.keys_card.toggle" }
+    ]
+  }
+}

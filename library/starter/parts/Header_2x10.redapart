@@ -1,0 +1,10 @@
+{
+  "format": 4,
+  "part": {"uuid":"8f40156e-c5a7-4ba7-9dcf-f77c7d460bac","name":"Header_2x10","component_type":"standard","in_bom":true,"in_cpl":true,"symbol":"00142cd2-1b10-491d-ba5a-9443e0ae3ae4"},
+  "footprints": [
+    "08a282f1-411d-48b2-9e13-18e770a43164",
+    "5121654f-533f-4413-a88d-cc42437c6070"
+  ],
+  "fields": {"value":"Header 2x10","description":"2 × 10 pin header, 2.54 or 1.27 mm pitch","keywords":"J connector pin header"},
+  "pin_map": {}
+}

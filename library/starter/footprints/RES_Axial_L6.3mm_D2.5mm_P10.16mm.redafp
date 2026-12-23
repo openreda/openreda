@@ -1,0 +1,23 @@
+{
+  "format": 4,
+  "footprint": {"uuid":"afd4eee0-373d-4487-aade-3ad89f20f99d","name":"RES_Axial_L6.3mm_D2.5mm_P10.16mm","description":"Axial resistor, 0207 body (6.3 × 2.5 mm), leads 10.16 mm apart","height":2500000},
+  "pads": [
+    {"uuid":"670c3969-f1f4-4732-bbf4-a72a224e8ae3","number":"1","kind":"plated_through_hole","shape":"rect","at":{"x":-5080000,"y":0},"rotation":0,"width":1600000,"height":1600000,"hole":{"width":800000,"height":800000}},
+    {"uuid":"af720601-71ec-427b-8d14-4e3ca21befab","number":"2","kind":"plated_through_hole","shape":"circle","at":{"x":5080000,"y":0},"rotation":0,"width":1600000,"height":1600000,"hole":{"width":800000,"height":800000}}
+  ],
+  "graphics": [
+    {"uuid":"11245a08-735a-4cb4-9618-d16e03d7d8e4","layer":"silkscreen_top","shape":{"kind":"rect","start":{"x":-3210000,"y":-1310000},"end":{"x":3210000,"y":1310000}},"width":150000},
+    {"uuid":"575248fd-9f11-4e27-bc91-aa72e2b14ab1","layer":"courtyard_top","shape":{"kind":"rect","start":{"x":-6130000,"y":-1600000},"end":{"x":6130000,"y":1600000}},"width":50000},
+    {"uuid":"5ebe5c8f-97bb-4f8c-8a35-3aad0992c2f2","layer":"assembly_top","shape":{"kind":"rect","start":{"x":-3150000,"y":-1250000},"end":{"x":3150000,"y":1250000}},"width":100000},
+    {"uuid":"a3451996-a692-4def-b945-a4889a6711ee","layer":"silkscreen_top","shape":{"kind":"line","start":{"x":-3210000,"y":0},"end":{"x":-4005000,"y":0}},"width":150000},
+    {"uuid":"cb042bfe-c1e6-4836-a31e-831a7b9fc7a8","layer":"silkscreen_top","shape":{"kind":"line","start":{"x":3210000,"y":0},"end":{"x":4005000,"y":0}},"width":150000}
+  ],
+  "texts": [
+    {"uuid":"014b6758-bd5a-45eb-bbf1-b911bfab5ba2","field":"Value","at":{"x":0,"y":-2300000},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":1000000,"thickness":150000,"justify":{"h":"center","v":"center"}},"layer":"assembly_top"},
+    {"uuid":"29b5bd88-41a1-4356-b591-e9aae0b6661f","field":"Designator","at":{"x":0,"y":0},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":1000000,"thickness":150000,"justify":{"h":"center","v":"center"}},"layer":"assembly_top"},
+    {"uuid":"93505dbc-3734-4000-9025-215dbd4b74cb","field":"Designator","at":{"x":0,"y":2400000},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":1000000,"thickness":150000,"justify":{"h":"center","v":"center"}},"layer":"silkscreen_top"}
+  ],
+  "bodies": [
+    {"kind":"extruded","uuid":"c87bcf8e-7a36-4644-bfbf-8b72d6bb70bb","outline":{"kind":"polygon","points":[{"x":-6130000,"y":-1600000},{"x":6130000,"y":-1600000},{"x":6130000,"y":1600000},{"x":-6130000,"y":1600000}]},"bottom":0,"top":2500000,"material":"black_plastic"}
+  ]
+}

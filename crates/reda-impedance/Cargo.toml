@@ -1,0 +1,17 @@
+[package]
+name = "reda-impedance"
+description = "Track impedance: REDA's own 2D boundary-element field solver, the closed formulas it is cross-checked against, and the per-Layer Z0 readout."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+reda-model = { path = "../reda-model" }
+schemars.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true

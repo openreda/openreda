@@ -1,0 +1,10 @@
+{
+  "format": 4,
+  "part": {"uuid":"7dfe1bdf-6de3-4f50-a828-9f4334528068","name":"Header_1x16","component_type":"standard","in_bom":true,"in_cpl":true,"symbol":"5ac5a2a9-1bb5-4622-bbc7-902e3b95a1a6"},
+  "footprints": [
+    "706bcf13-966e-4b7d-883d-51a374488b64",
+    "76a50645-a708-4e71-bb72-07984571daa9"
+  ],
+  "fields": {"value":"Header 1x16","description":"1 × 16 pin header, 2.54 or 1.27 mm pitch","keywords":"J connector pin header"},
+  "pin_map": {}
+}

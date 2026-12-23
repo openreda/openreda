@@ -1,0 +1,15 @@
+[package]
+name = "reda-router"
+description = "The interactive router's core on bare geometry: hulls, walk-around, shove and smoothing."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+reda-geom = { path = "../reda-geom" }
+
+[lints]
+workspace = true

@@ -1,0 +1,10 @@
+{
+  "format": 4,
+  "part": {"uuid":"05dc3117-c866-47c1-921b-19cca9dffb95","name":"Header_1x20","component_type":"standard","in_bom":true,"in_cpl":true,"symbol":"6035bfb4-5c53-4ef3-a6db-628ea953b9f4"},
+  "footprints": [
+    "dc581375-488e-4b93-a408-e8d9c9980a31",
+    "4e4fe7b7-6cfa-4f05-8775-834144046a55"
+  ],
+  "fields": {"value":"Header 1x20","description":"1 × 20 pin header, 2.54 or 1.27 mm pitch","keywords":"J connector pin header"},
+  "pin_map": {}
+}

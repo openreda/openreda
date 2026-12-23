@@ -1,0 +1,10 @@
+{
+  "format": 4,
+  "part": {"uuid":"cb828c26-51f4-45aa-813a-4c4da342d7c1","name":"Header_1x03","component_type":"standard","in_bom":true,"in_cpl":true,"symbol":"f279c41e-4b34-470e-b1e4-acbc63d7d0f1"},
+  "footprints": [
+    "deecfc80-cdff-4df5-b676-2e04d6e73200",
+    "9c05a99c-d544-493e-9f35-efbed966890b"
+  ],
+  "fields": {"value":"Header 1x3","description":"1 × 3 pin header, 2.54 or 1.27 mm pitch","keywords":"J connector pin header"},
+  "pin_map": {}
+}

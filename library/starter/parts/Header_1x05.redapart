@@ -1,0 +1,10 @@
+{
+  "format": 4,
+  "part": {"uuid":"49144713-0245-4d42-90aa-5e72e3bf3912","name":"Header_1x05","component_type":"standard","in_bom":true,"in_cpl":true,"symbol":"3fddfeb4-42ed-488a-a2f3-fd90bd847255"},
+  "footprints": [
+    "52217535-29ec-4cda-bd22-4076c17fb28c",
+    "4d7572bd-ed85-485a-80e6-254ad6c66519"
+  ],
+  "fields": {"value":"Header 1x5","description":"1 × 5 pin header, 2.54 or 1.27 mm pitch","keywords":"J connector pin header"},
+  "pin_map": {}
+}

@@ -1,0 +1,23 @@
+{
+  "format": 4,
+  "footprint": {"uuid":"2f30e497-fa3d-473c-89eb-c952d32ae866","name":"CAPC1608X55N","description":"Chip capacitor, 0603 (1608 metric), IPC-7351 Nominal","height":550000},
+  "generator": {"command":"library.footprint.generate.chip","params":{"class":"capacitor","description":"Chip capacitor, 0603 (1608 metric), IPC-7351 Nominal","dimensions":{"height":550000,"length":{"max":1750000,"min":1450000},"terminal":{"max":500000,"min":100000},"width":{"max":950000,"min":650000}},"goals":{"density":"nominal","fillet":{"heel":0,"side":0,"toe":350000}},"library":"5a7e0000-0000-4000-8000-000000000001","name":"CAPC1608X55N","outputs":{"assembly":true,"assembly_width":100000,"courtyard":true,"courtyard_width":50000,"silkscreen":true,"silkscreen_width":150000},"pads":{"corner_ratio":25000,"length":900000,"max_corner_radius":250000,"paste_coverage":50,"shape":"rounded_rect","spacing":1550000,"trim":true,"width":950000},"polarity_mark":false,"standoff":0,"tolerances":{"component":{"inner":640312,"span":300000,"width":300000},"courtyard_excess":250000,"fabrication":100000,"placement":50000,"round_off":{"place":50000,"size":50000}}}},
+  "pads": [
+    {"uuid":"5eb901c0-e805-43fc-b5ac-f3b0fb87d9f3","number":"2","kind":"smd","shape":"rounded_rect","at":{"x":775000,"y":0},"rotation":0,"width":900000,"height":950000,"corner_ratio":25000},
+    {"uuid":"bd932504-1656-47c8-a605-c381e71de73c","number":"1","kind":"smd","shape":"rounded_rect","at":{"x":-775000,"y":0},"rotation":0,"width":900000,"height":950000,"corner_ratio":25000}
+  ],
+  "graphics": [
+    {"uuid":"17938c85-55ca-4562-acab-13c590e07881","layer":"assembly_top","shape":{"kind":"rect","start":{"x":-800000,"y":-400000},"end":{"x":800000,"y":400000}},"width":100000},
+    {"uuid":"507e76c1-9511-4c85-a79e-ade8abe04cea","layer":"courtyard_top","shape":{"kind":"rect","start":{"x":-1500000,"y":-750000},"end":{"x":1500000,"y":750000}},"width":50000}
+  ],
+  "texts": [
+    {"uuid":"6650f912-5820-4887-8288-a5f8f074951c","field":"Designator","at":{"x":0,"y":1450000},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":1000000,"thickness":150000,"justify":{"h":"center","v":"center"}},"layer":"silkscreen_top"},
+    {"uuid":"9dd1b274-9c71-4195-8c2e-dd89d3a15ce3","field":"Value","at":{"x":0,"y":-1150000},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":400000,"thickness":60000,"justify":{"h":"center","v":"center"}},"layer":"assembly_top"},
+    {"uuid":"b31b86e1-a5a4-40a7-b516-7c2bfe9fe031","field":"Designator","at":{"x":0,"y":0},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":400000,"thickness":60000,"justify":{"h":"center","v":"center"}},"layer":"assembly_top"}
+  ],
+  "bodies": [
+    {"kind":"extruded","uuid":"13ba3891-9ca6-43c7-829e-e4db5b1502f4","outline":{"kind":"polygon","points":[{"x":-500000,"y":-400000},{"x":500000,"y":-400000},{"x":500000,"y":400000},{"x":-500000,"y":400000}]},"bottom":0,"top":550000,"material":"ceramic"},
+    {"kind":"extruded","uuid":"fcae8edc-0dfe-4a8e-9f05-4dbe9e97ccc7","outline":{"kind":"polygon","points":[{"x":-800000,"y":-400000},{"x":-500000,"y":-400000},{"x":-500000,"y":400000},{"x":-800000,"y":400000}]},"bottom":0,"top":550000,"material":"tin"},
+    {"kind":"extruded","uuid":"f2bbc72f-9032-47f2-9e86-6dc70b9c5527","outline":{"kind":"polygon","points":[{"x":500000,"y":-400000},{"x":800000,"y":-400000},{"x":800000,"y":400000},{"x":500000,"y":400000}]},"bottom":0,"top":550000,"material":"tin"}
+  ]
+}

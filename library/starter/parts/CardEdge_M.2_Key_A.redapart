@@ -1,0 +1,9 @@
+{
+  "format": 4,
+  "part": {"uuid":"9c18aa8e-482c-4e59-9028-141d0f08aad7","name":"CardEdge_M.2_Key_A","component_type":"standard","in_bom":false,"in_cpl":false,"symbol":"b5e52c09-223f-4062-909a-be78441a249d"},
+  "footprints": [
+    "8e59fde8-7afc-4644-903b-a6c7a230080b"
+  ],
+  "fields": {"value":"M.2 Key A","description":"M.2 card edge, key A, 67 fingers","keywords":"J connector card edge fingers M.2 NGFF"},
+  "pin_map": {}
+}

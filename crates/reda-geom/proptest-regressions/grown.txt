@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 0a890a06e911ebadb3839d6f41e9e776acb979e03c1aa9ca0f990e42e2a4f99c # shrinks to a = Shape { prims: [Prim { core: Poly([[194, 46], [-596, 2812], [132, -83]]), radius: 0 }, Prim { core: Seg([0, 0], [0, 0]), radius: 0 }, Prim { core: Seg([0, -13436], [3500, 800]), radius: 2106974 }, Prim { core: Poly([[0, 0], [1000, 1700], [0, 0]]), radius: 4199798 }] }, dx = 715, dy = -253
+cc e37481b1a79a5e127464519211cf62806c79dae728eec8a49e9f97cb57ca44e7 # shrinks to a = Shape { prims: [Prim { core: Poly([[572, -3200], [-1473, 2800], [0, -1500]]), radius: 1053435 }] }, b = Shape { prims: [Prim { core: Poly([[3400, 2300], [3401, 2300], [3401, 2301], [3400, 2301]]), radius: 4198752 }, Prim { core: Seg([0, 0], [0, 0]), radius: 0 }] }

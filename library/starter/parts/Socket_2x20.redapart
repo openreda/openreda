@@ -1,0 +1,11 @@
+{
+  "format": 4,
+  "part": {"uuid":"8aabffb0-19a6-471f-8762-eb8101e0f9c8","name":"Socket_2x20","component_type":"standard","in_bom":true,"in_cpl":true,"symbol":"b444f600-4229-45b7-a9be-a37b698e50e2"},
+  "footprints": [
+    "bee1343d-af1c-426d-b678-3ae741957668",
+    "4c374f26-a1c3-4e95-a220-6228e5a2f8a5",
+    "9793cba2-c0d6-47dd-b977-adea99622aed"
+  ],
+  "fields": {"value":"Socket 2x20","description":"2 × 20 socket, 2.54 or 1.27 mm pitch, or 2.54 mm mirror-numbered for the bottom side","keywords":"J connector socket"},
+  "pin_map": {}
+}

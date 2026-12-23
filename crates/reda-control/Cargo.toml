@@ -1,0 +1,19 @@
+[package]
+name = "reda-control"
+description = "The loopback JSON-RPC control port with token auth: the server side for the app, the client side for the CLI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+getrandom.workspace = true
+reda-engine = { path = "../reda-engine" }
+serde.workspace = true
+serde_json.workspace = true
+trash.workspace = true
+
+[lints]
+workspace = true

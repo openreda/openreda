@@ -1,0 +1,80 @@
+{
+  "menus": [
+    {
+      "id": "file",
+      "title": "menu-file",
+      "items": [
+        { "id": "file.element_save", "command": "library.element.save", "params": { "element": "$active_document" } },
+        { "id": "file.element_save_all", "command": "library.element.save" },
+        { "id": "file.element_close", "command": "library.element.close", "params": { "element": "$active_document" } }
+      ]
+    },
+    {
+      "id": "edit",
+      "title": "menu-edit",
+      "items": [
+        { "id": "edit.select_all", "command": "selection.set", "params": { "objects": "$selectable" } },
+        { "id": "edit.paste_array", "command": "library.paste_array", "params": { "element": "$active_document", "objects": "$selection" }, "title": "menu-edit-paste-array" }
+      ]
+    },
+    {
+      "id": "tools",
+      "title": "menu-tools",
+      "items": [
+        { "id": "tools.library_check", "command": "library.check", "params": { "element": "$active_document" } },
+        { "id": "tools.update_in_project", "command": "schematic.update_from_library.open", "params": { "element": "$active_document" }, "title": "menu-tools-update-in-project" },
+        { "id": "tools.silkscreen_prepare", "command": "library.footprint.silkscreen.prepare", "params": { "footprint": "$active_document" } }
+      ]
+    },
+    {
+      "id": "place",
+      "title": "menu-place",
+      "items": [
+        { "id": "place.pad", "command": "tool.activate:pad" },
+        { "id": "place.line", "command": "tool.activate:line" },
+        { "id": "place.rect", "command": "tool.activate:rect" },
+        { "id": "place.circle", "command": "tool.activate:circle" },
+        { "id": "place.arc", "command": "tool.activate:arc" },
+        { "id": "place.polygon", "command": "tool.activate:polygon" },
+        { "id": "place.courtyard", "command": "tool.activate:courtyard" },
+        { "id": "place.text", "command": "tool.activate:text" },
+        "separator",
+        {
+          "id": "place.guide",
+          "title": "menu-place-guide",
+          "items": [
+            { "id": "place.guide.line", "command": "tool.activate:guide", "title": "menu-place-guide-line" },
+            { "id": "place.guide.point", "command": "tool.activate:point_guide", "title": "menu-place-guide-point" }
+          ]
+        },
+        { "id": "place.origin", "command": "tool.activate:origin" }
+      ]
+    },
+    {
+      "id": "view",
+      "title": "menu-view",
+      "items": [
+        { "id": "view.grid_cycle", "command": "view.grid.cycle", "params": { "document": "$active_document" } },
+        { "id": "view.grids_guides", "command": "view.grids_guides.show" }
+      ]
+    }
+  ],
+  "toolbar": [
+    { "id": "toolbar.save", "command": "library.element.save", "params": { "element": "$active_document" }, "title": "toolbar-save", "icon": "save" }
+  ],
+  "active_bar": [
+    { "id": "active_bar.select", "command": "tool.activate:select" },
+    "separator",
+    { "id": "active_bar.smd_pad", "command": "tool.activate:smd_pad" },
+    { "id": "active_bar.th_pad", "command": "tool.activate:th_pad" },
+    "separator",
+    { "id": "active_bar.line", "command": "tool.activate:line" },
+    { "id": "active_bar.arc", "command": "tool.activate:arc" },
+    { "id": "active_bar.polygon", "command": "tool.activate:polygon" },
+    { "id": "active_bar.courtyard", "command": "tool.activate:courtyard" },
+    { "id": "active_bar.text", "command": "tool.activate:text" },
+    "separator",
+    { "id": "active_bar.origin", "command": "tool.activate:origin" },
+    { "id": "active_bar.measure", "command": "tool.activate:measure" }
+  ]
+}

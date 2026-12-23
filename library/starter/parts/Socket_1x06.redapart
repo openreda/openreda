@@ -1,0 +1,10 @@
+{
+  "format": 4,
+  "part": {"uuid":"96375c42-4b07-48fb-9781-d181b0d57ff2","name":"Socket_1x06","component_type":"standard","in_bom":true,"in_cpl":true,"symbol":"595a0c81-2c35-4b8a-af0f-ea2a53b1f271"},
+  "footprints": [
+    "64eb4245-a2db-4016-8122-780b422e4c92",
+    "acca8810-7022-46b5-9359-1818e1528087"
+  ],
+  "fields": {"value":"Socket 1x6","description":"1 × 6 socket, 2.54 or 1.27 mm pitch","keywords":"J connector socket"},
+  "pin_map": {}
+}

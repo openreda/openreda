@@ -1,0 +1,24 @@
+{
+  "format": 4,
+  "footprint": {"uuid":"2adccc08-5d68-4c21-a620-92fb92ec9033","name":"CAPMP3528X210N","description":"Moulded polarised chip capacitor, 3528 metric, IPC-7351 Nominal","height":2100000},
+  "generator": {"command":"library.footprint.generate.chip","params":{"class":"capacitor","description":"Moulded polarised chip capacitor, 3528 metric, IPC-7351 Nominal","dimensions":{"height":2100000,"length":{"max":3700000,"min":3300000},"terminal":{"max":1100000,"min":500000},"width":{"max":3000000,"min":2600000}},"goals":{"density":"nominal","fillet":{"heel":0,"side":0,"toe":350000}},"library":"5a7e0000-0000-4000-8000-000000000001","name":"CAPMP3528X210N","outputs":{"assembly":true,"assembly_width":100000,"courtyard":true,"courtyard_width":50000,"silkscreen":true,"silkscreen_width":150000},"pads":{"corner_ratio":25000,"length":1500000,"max_corner_radius":250000,"paste_coverage":50,"shape":"rounded_rect","spacing":2900000,"trim":true,"width":3000000},"polarity_mark":true,"standoff":0,"tolerances":{"component":{"inner":938083,"span":400000,"width":400000},"courtyard_excess":250000,"fabrication":100000,"placement":50000,"round_off":{"place":50000,"size":50000}}}},
+  "pads": [
+    {"uuid":"665a48cc-84f5-414e-801d-cb3234894240","number":"1","kind":"smd","shape":"rounded_rect","at":{"x":-1450000,"y":0},"rotation":0,"width":1500000,"height":3000000,"corner_ratio":25000},
+    {"uuid":"cfc412fd-6626-416e-a589-e25a52cbe4b6","number":"2","kind":"smd","shape":"rounded_rect","at":{"x":1450000,"y":0},"rotation":0,"width":1500000,"height":3000000,"corner_ratio":25000}
+  ],
+  "graphics": [
+    {"uuid":"09a74e66-b1e4-4243-b587-463c557d6df7","layer":"courtyard_top","shape":{"kind":"rect","start":{"x":-2450000,"y":-1750000},"end":{"x":2450000,"y":1750000}},"width":50000},
+    {"uuid":"75113202-f31d-4ad5-856a-0f5f9f808f69","layer":"silkscreen_top","shape":{"kind":"line","start":{"x":-2475000,"y":1575000},"end":{"x":-2475000,"y":-1575000}},"width":150000},
+    {"uuid":"8ba39dc9-1835-4595-9cf1-f8482bab5d24","layer":"assembly_top","shape":{"kind":"rect","start":{"x":-1750000,"y":-1400000},"end":{"x":1750000,"y":1400000}},"width":100000}
+  ],
+  "texts": [
+    {"uuid":"5cdbbc68-94b8-4fd4-b2f3-afe7b6dd2371","field":"Value","at":{"x":0,"y":-2450000},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":1000000,"thickness":150000,"justify":{"h":"center","v":"center"}},"layer":"assembly_top"},
+    {"uuid":"d4c9e7d3-81d5-43a7-a412-6ecfdd138873","field":"Designator","at":{"x":0,"y":2450000},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":1000000,"thickness":150000,"justify":{"h":"center","v":"center"}},"layer":"silkscreen_top"},
+    {"uuid":"d4f7328d-3d26-4ecd-bd2c-34d89faf2cf1","field":"Designator","at":{"x":0,"y":0},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":1000000,"thickness":150000,"justify":{"h":"center","v":"center"}},"layer":"assembly_top"}
+  ],
+  "bodies": [
+    {"kind":"extruded","uuid":"b868305c-dc56-4e3a-a2ad-2def760502d6","outline":{"kind":"polygon","points":[{"x":-950000,"y":-1400000},{"x":950000,"y":-1400000},{"x":950000,"y":1400000},{"x":-950000,"y":1400000}]},"bottom":0,"top":2100000,"material":"ceramic"},
+    {"kind":"extruded","uuid":"fac1d0ba-bd76-400e-b8da-798c1e2b7b45","outline":{"kind":"polygon","points":[{"x":-1750000,"y":-1400000},{"x":-950000,"y":-1400000},{"x":-950000,"y":1400000},{"x":-1750000,"y":1400000}]},"bottom":0,"top":2100000,"material":"tin"},
+    {"kind":"extruded","uuid":"3ae51425-9a78-46f4-84db-d29e65bd64b2","outline":{"kind":"polygon","points":[{"x":950000,"y":-1400000},{"x":1750000,"y":-1400000},{"x":1750000,"y":1400000},{"x":950000,"y":1400000}]},"bottom":0,"top":2100000,"material":"tin"}
+  ]
+}
