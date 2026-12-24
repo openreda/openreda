@@ -221,9 +221,7 @@ fn context_menu(response: &egui::Response, row: &PatternRow, out: &mut Vec<Out>)
                 tr!("nav-pattern-why-remove"),
             ),
         ] {
-            let item = ui
-                .add_enabled(!row.locked, widgets::menu_item(name))
-                .disabled_tooltip(why);
+            let item = ui.add(widgets::menu_item(name).refused(row.locked.then_some(why)));
             if item.clicked() {
                 out.push(Out::Run(id.to_owned(), json!({"patterns": [row.id]})));
             }

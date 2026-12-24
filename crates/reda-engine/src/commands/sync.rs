@@ -1,14 +1,14 @@
 //! `sync.preview` and `sync.apply`: Update PCB from Schematic.
 
 use reda_command::{
-    AvailabilityContext, Command, CommandError, Context, Kind, Meta, NO_PROJECT, NoParams,
-    Registry, Unavailable,
+    AvailabilityContext, Command, CommandError, Context, Kind, Meta, NoParams, Registry,
+    Unavailable, no_pcb,
 };
 use reda_model::{ComponentRef, Uuid};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::sync::{self, ChangeList, NO_PCB};
+use crate::sync::{self, ChangeList};
 
 pub(crate) fn register_all(registry: &mut Registry) {
     registry.add(SyncPreview);
@@ -17,14 +17,7 @@ pub(crate) fn register_all(registry: &mut Registry) {
 
 /// Both Commands need an open Project with a PCB Document.
 fn needs_pcb(cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {
-    let reason = match cx.project {
-        None => NO_PROJECT,
-        Some(project) if project.pcb().is_none() => NO_PCB,
-        Some(_) => return Ok(()),
-    };
-    Err(Unavailable {
-        reason: reason.into(),
-    })
+    reda_command::needs_pcb(cx)
 }
 
 pub struct SyncPreview;
@@ -57,7 +50,8 @@ impl Command for SyncPreview {
     }
 
     fn run(&self, cx: &mut Context<'_>, _: NoParams) -> Result<ChangeList, CommandError> {
-        sync::plan(cx.project()?, cx).ok_or_else(|| CommandError::unavailable(NO_PCB))
+        let project = cx.project()?;
+        sync::plan(project, cx).ok_or_else(|| CommandError::unavailable(no_pcb(project)))
     }
 }
 

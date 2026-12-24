@@ -529,9 +529,6 @@ pub struct NetRef {
     pub name: String,
 }
 
-/// Why there is nothing to compare: the Project has no PCB Document.
-pub const NO_PCB: &str = "the Project has no PCB Document; add one with `document.add {kind: pcb}`";
-
 /// The pending Change List, or `None` when the Project has no PCB Document. `alike` tells a
 /// Footprint that only looks otherwise, whose swap keeps the local edits.
 pub fn plan(project: &Project, alike: &dyn Likeness) -> Option<ChangeList> {

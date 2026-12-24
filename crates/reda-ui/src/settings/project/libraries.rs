@@ -163,7 +163,7 @@ impl Page for LibrariesPage {
                     problem.as_ref(),
                 );
                 let row = tr!("settings-library-remove", number = i + 1);
-                let button = ui.add(widgets::button(tr!("projects-remove")));
+                let button = ui.add(widgets::button(tr!("projects-remove-folder")));
                 button.widget_info(|| {
                     egui::WidgetInfo::labeled(egui::Role::Button, true, row.clone())
                 });
@@ -183,7 +183,7 @@ impl Page for LibrariesPage {
                 self.add("");
             }
             if ui
-                .add(widgets::button(tr!("projects-add-folder")))
+                .add(widgets::button(tr!("projects-add-library-folder")))
                 .clicked()
             {
                 cx.pick_folder();

@@ -64,9 +64,7 @@ impl Command for CreateFromNames {
 
     fn run(&self, cx: &mut Context<'_>, p: CreateFromNamesParams) -> Result<Value, CommandError> {
         let project = cx.project()?;
-        let pcb = project
-            .pcb()
-            .ok_or_else(|| CommandError::unavailable("the Project has no PCB Document"))?;
+        let pcb = reda_engine::command::pcb_of(project)?;
         let suffixes = suffixes_or_project(p.suffixes.as_deref(), project)?;
         Ok(json!({ "candidates": candidates(pcb, &suffixes) }))
     }

@@ -48,21 +48,34 @@ pub fn name(
 
 /// Whether the keyboard moved focus last, rather than the pointer: the focus ring shows
 /// only then, as the platforms do.
-fn keyboard_mode(ctx: &Context) -> bool {
+pub(crate) fn keyboard_mode(ctx: &Context) -> bool {
+    last_input(ctx).0
+}
+
+/// Whether a key came last, with no move of the pointer since: what the keyboard's place
+/// shows by itself, such as its tooltip, then gives way to what is pointed at.
+pub(crate) fn keyboard_leads(ctx: &Context) -> bool {
+    let (keyboard, still) = last_input(ctx);
+    keyboard && still
+}
+
+/// [`keyboard_mode`], and whether the pointer has kept still since the last key.
+fn last_input(ctx: &Context) -> (bool, bool) {
     let id = Id::NULL.with("reda-keyboard-focus-mode");
-    let mut mode = ctx.data(|d| d.get_temp::<bool>(id).unwrap_or(false));
+    let (mut mode, mut still) = ctx.data(|d| d.get_temp::<(bool, bool)>(id).unwrap_or_default());
     ctx.input(|i| {
         // The raw events: the Keymap takes the keys it runs out of `events`.
         for event in &i.raw.events {
             match event {
-                egui::Event::Key { pressed: true, .. } => mode = true,
+                egui::Event::Key { pressed: true, .. } => (mode, still) = (true, true),
                 egui::Event::PointerButton { pressed: true, .. } => mode = false,
+                egui::Event::PointerMoved(_) => still = false,
                 _ => {}
             }
         }
     });
-    ctx.data_mut(|d| d.insert_temp(id, mode));
-    mode
+    ctx.data_mut(|d| d.insert_temp(id, (mode, still)));
+    (mode, still)
 }
 
 /// How far outside a widget the ring sits.

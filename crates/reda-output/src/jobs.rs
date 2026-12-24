@@ -560,11 +560,7 @@ impl Command for JobAdd {
                 check_pcb(project, pcb)?;
                 pcb
             }
-            None => project.pcb().map(|pcb| pcb.uuid).ok_or_else(|| {
-                CommandError::unavailable(
-                    "the Project has no PCB Document; add one with `document.add {kind: pcb}`",
-                )
-            })?,
+            None => reda_command::pcb_of(project)?.uuid,
         };
         let name = match p.name {
             Some(name) => free_name(project, &name, None)?,

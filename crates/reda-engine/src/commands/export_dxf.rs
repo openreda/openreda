@@ -19,8 +19,6 @@ pub(crate) fn register_all(registry: &mut Registry) {
     registry.add(ExportDxf);
 }
 
-const NO_PCB: &str = "the Project has no PCB Document; add one with `document.add {kind: pcb}`";
-
 pub struct ExportDxf;
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -84,14 +82,7 @@ impl Command for ExportDxf {
     type Output = ExportDxfResult;
 
     fn available(&self, cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {
-        let reason = match cx.project {
-            None => NO_PROJECT,
-            Some(project) if project.pcb().is_none() => NO_PCB,
-            Some(_) => return Ok(()),
-        };
-        Err(Unavailable {
-            reason: reason.into(),
-        })
+        reda_command::needs_pcb(cx)
     }
 
     fn run(
@@ -105,9 +96,7 @@ impl Command for ExportDxf {
             .project
             .as_ref()
             .ok_or_else(|| CommandError::unavailable(NO_PROJECT))?;
-        let pcb = project
-            .pcb()
-            .ok_or_else(|| CommandError::unavailable(NO_PCB))?;
+        let pcb = reda_command::pcb_of(project)?;
         let path = p.path.clone();
         let options = DxfOptions {
             entries: p

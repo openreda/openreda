@@ -398,9 +398,7 @@ pub(crate) fn capture(
     element: Uuid,
     ids: &mut dyn FnMut() -> Uuid,
 ) -> Result<Captured, CommandError> {
-    let pcb = project
-        .pcb()
-        .ok_or_else(|| CommandError::unavailable("the Project has no PCB Document"))?;
+    let pcb = reda_command::pcb_of(project)?;
     let outline = pcb.outline().ok_or_else(|| {
         CommandError::rejected("the board has no outline; draw the Board Outline first")
     })?;

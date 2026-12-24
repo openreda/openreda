@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use reda_command::{
     AvailabilityContext, Command, CommandError, Context, Kind, Meta, NO_PROJECT, Registry,
-    Unavailable,
+    Unavailable, no_pcb,
 };
 use reda_library::board_template::BoardTemplateChoice;
 use reda_model::{DocumentEntry, DocumentKind, Object, Project, Scope, Uuid};
@@ -69,7 +69,7 @@ impl Command for DocumentAdd {
         description: "Adds a Document of `kind` at the end of the Project. A Schematic Sheet \
                       is empty; the PCB Document starts with its Layers, the Generic design \
                       rule records and DRC severities, and is available only \
-                      while the Project has none; with `board_template` it is made from a \
+                      while the Project has none, a missing one included; with `board_template` it is made from a \
                       Board Template, its connectors' Symbols placed on the first sheet. \
                       Its file is written on save.",
         category: "project",
@@ -89,6 +89,10 @@ impl Command for DocumentAdd {
             return Err(CommandError::unavailable(
                 "the Project already has a PCB Document",
             ));
+        }
+        let missing = &project.props().missing;
+        if p.kind == DocumentKind::Pcb && missing.iter().any(|m| m.kind == DocumentKind::Pcb) {
+            return Err(CommandError::unavailable(no_pcb(project)));
         }
         let (title, name) = match p.title {
             Some(title) if title.trim().is_empty() => {
@@ -187,19 +191,6 @@ impl Command for DocumentAdd {
         for object in contents {
             tx.insert(object)?;
         }
-        if p.kind == DocumentKind::Pcb {
-            // The new PCB Document takes the place of a missing one.
-            let mut props = tx.project().props().clone();
-            let gone: Vec<Uuid> = (props.missing.iter())
-                .filter(|m| m.kind == DocumentKind::Pcb)
-                .map(|m| m.uuid)
-                .collect();
-            if !gone.is_empty() {
-                props.missing.retain(|m| !gone.contains(&m.uuid));
-                props.documents.retain(|d| !gone.contains(d));
-                tx.replace(Object::Project(props))?;
-            }
-        }
         let template = match &template_frame {
             None => None,
             Some((template, frame)) => Some(create::write(cx, uuid, template, frame)?),
@@ -275,11 +266,9 @@ fn free_name(project: &Project, kind: DocumentKind, title: &str, except: Option<
 }
 
 /// Every Document the Project file lists, missing ones too: none of them can give its
-/// file name to another Document. A missing PCB Document is left out, since a new one
-/// takes its place.
+/// file name to another Document.
 fn listed(project: &Project) -> impl Iterator<Item = &DocumentEntry> {
-    let missing = project.props().missing.iter();
-    (project.documents()).chain(missing.filter(|m| m.kind != DocumentKind::Pcb))
+    (project.documents()).chain(&project.props().missing)
 }
 
 pub struct DocumentDelete;

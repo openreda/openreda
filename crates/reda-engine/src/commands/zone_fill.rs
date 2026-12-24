@@ -92,22 +92,13 @@ impl Command for ZoneFill {
     }
 
     fn available(&self, cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {
-        let reason = match cx.project {
-            None => NO_PROJECT,
-            Some(p) if p.pcb().is_none() => "the Project has no PCB Document",
-            Some(_) => return Ok(()),
-        };
-        Err(Unavailable {
-            reason: reason.into(),
-        })
+        reda_command::needs_pcb(cx)
     }
 
     fn run(&self, cx: &mut Context<'_>, p: ZoneFillParams) -> Result<ZoneFillResult, CommandError> {
         let project = cx.session()?.project.as_ref();
-        let pcb = project
-            .and_then(|p| p.pcb())
-            .cloned()
-            .ok_or_else(|| CommandError::unavailable("the Project has no PCB Document"))?;
+        let open = project.ok_or_else(|| CommandError::unavailable(NO_PROJECT))?;
+        let pcb = reda_command::pcb_of(open)?.clone();
         let stored = project.and_then(|p| p.zone_fills(pcb.uuid)).cloned();
         if let Some(zones) = &p.zones {
             for (i, uuid) in zones.iter().enumerate() {

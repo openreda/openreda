@@ -272,10 +272,15 @@ impl Shell {
             dim,
         );
         if self.probed.as_ref() != Some(&key) {
-            let highlighted = match self.engine.project() {
+            let marks = match self.engine.project() {
                 Some(project) => cross_probe::marks(project, &key.0, &key.1, switches, dim),
-                None => key.1.objects.clone(),
+                None => cross_probe::Marks {
+                    objects: key.1.objects.clone(),
+                    sheets: Vec::new(),
+                },
             };
+            let highlighted = marks.objects;
+            self.highlighted_sheets = marks.sheets;
             // Cross-selected objects draw selected too.
             let mut objects = key.0.canvas_ids();
             objects.extend(key.0.mirrored.iter().copied());

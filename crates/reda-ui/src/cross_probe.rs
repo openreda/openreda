@@ -25,7 +25,7 @@
 use std::collections::BTreeSet;
 
 use reda_engine::command::{Command, CommandError, Context, Kind, Meta, Registry};
-use reda_engine::model::{DocumentKind, Object, PcbDocument, Project, Uuid};
+use reda_engine::model::{DocumentKind, Object, PcbDocument, Project, Scope, Uuid};
 use reda_engine::sync::{self, NetLink};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -51,62 +51,109 @@ impl Default for CrossProbe {
     }
 }
 
+/// What a highlight and a selection light up ([`marks`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Marks {
+    /// What the canvases mark highlighted, sorted by UUID.
+    pub objects: Vec<Uuid>,
+    /// The Schematic Sheets, in Project order, that hold something the highlight lights
+    /// up: its own objects, and with Net cross-probing the schematic side of a highlighted
+    /// PCB Net. The Projects panel marks them.
+    pub sheets: Vec<Uuid>,
+}
+
 /// What the canvases mark highlighted: `highlight`'s objects, what Net cross-probing
 /// carries across from it and from `selection`, and with `dim` the cross-selected
-/// objects (`selection.mirrored`, so everything else on their canvas dims); sorted by
-/// UUID.
+/// objects (`selection.mirrored`, so everything else on their canvas dims). The Sheets
+/// that hold the highlight's own share come with it: matching the Nets of a large Project
+/// is work to do once.
 pub fn marks(
     project: &Project,
     selection: &Selection,
     highlight: &Highlight,
     on: CrossProbe,
     dim: bool,
-) -> Vec<Uuid> {
+) -> Marks {
+    let is_schematic_net = |uuid: &Uuid| {
+        matches!(
+            project.object(*uuid),
+            Some(Object::Wire(_) | Object::NetLabel(_) | Object::Port(_) | Object::PowerPort(_))
+        )
+    };
+    let is_pcb_net = |uuid: &Uuid| matches!(project.object(*uuid), Some(Object::Net(_)));
+    let mut lit: BTreeSet<Uuid> = highlight.objects.iter().copied().collect();
     let mut out = BTreeSet::new();
+    if on.nets {
+        // The Nets to carry across, by the schematic objects and the PCB Nets that name
+        // them: the highlighted ones, and a selected Net object's.
+        let lit_nets: BTreeSet<Uuid> = lit.iter().copied().filter(is_pcb_net).collect();
+        let picked: Vec<Uuid> = (selection.objects.iter().copied())
+            .filter(is_schematic_net)
+            .collect();
+        if !lit_nets.is_empty()
+            || !selection.nets.is_empty()
+            || !picked.is_empty()
+            || lit.iter().any(is_schematic_net)
+        {
+            let links = sync::net_links(project);
+            let across = |schematic: &[Uuid], nets: BTreeSet<Uuid>| {
+                carried(project, &links, schematic, nets)
+            };
+            lit.extend(across(&highlight.objects, lit_nets));
+            out.extend(across(&picked, selection.nets.iter().copied().collect()));
+        }
+    }
+    let sheets = match highlight.objects.is_empty() {
+        true => Vec::new(),
+        false => sheets_holding(project, &lit),
+    };
+    out.extend(lit);
     if on.selection && dim {
         out.extend(selection.mirrored.iter().copied());
-    }
-    if on.nets {
-        let is_schematic_net = |uuid: &Uuid| {
-            matches!(
-                project.object(*uuid),
-                Some(
-                    Object::Wire(_) | Object::NetLabel(_) | Object::Port(_) | Object::PowerPort(_)
-                )
-            )
-        };
-        let is_pcb_net = |uuid: &Uuid| matches!(project.object(*uuid), Some(Object::Net(_)));
-        // The schematic objects whose Net to carry to the board: the highlighted Net's,
-        // and a selected Net object's.
-        let schematic: Vec<Uuid> = highlight
-            .objects
-            .iter()
-            .chain(selection.objects.iter().filter(|o| is_schematic_net(o)))
-            .copied()
-            .collect();
-        let mut pcb_nets: BTreeSet<Uuid> = selection.nets.iter().copied().collect();
-        pcb_nets.extend(highlight.objects.iter().copied().filter(is_pcb_net));
-        if !pcb_nets.is_empty() || schematic.iter().any(is_schematic_net) {
-            let links = sync::net_links(project);
-            for net in &pcb_nets {
-                out.extend(schematic_objects_in(&links, *net));
-            }
-            for uuid in &schematic {
-                pcb_nets.extend(pcb_net_in(&links, *uuid));
-            }
-            for net in pcb_nets {
-                if let Some(pcb) = project.pcb() {
-                    out.extend(pcb_objects_of(pcb, net));
-                }
-            }
-        }
     }
     // What is selected is marked as selected already.
     for uuid in &selection.objects {
         out.remove(uuid);
     }
     out.extend(highlight.objects.iter().copied());
-    out.into_iter().collect()
+    Marks {
+        objects: out.into_iter().collect(),
+        sheets,
+    }
+}
+
+/// What Net matching carries across from the `schematic` objects and the PCB `nets`: the
+/// schematic objects of those Nets, and what draws them and the schematic objects' Nets
+/// on the board.
+fn carried(
+    project: &Project,
+    links: &[NetLink],
+    schematic: &[Uuid],
+    mut nets: BTreeSet<Uuid>,
+) -> BTreeSet<Uuid> {
+    let mut out = BTreeSet::new();
+    for net in &nets {
+        out.extend(schematic_objects_in(links, *net));
+    }
+    nets.extend(schematic.iter().filter_map(|uuid| pcb_net_in(links, *uuid)));
+    if let Some(pcb) = project.pcb() {
+        for net in nets {
+            out.extend(pcb_objects_of(pcb, net));
+        }
+    }
+    out
+}
+
+/// The Schematic Sheets, in Project order, that hold one of `objects`.
+fn sheets_holding(project: &Project, objects: &BTreeSet<Uuid>) -> Vec<Uuid> {
+    let holders: BTreeSet<Scope> = (objects.iter())
+        .filter_map(|o| Some(project.object(*o)?.scope()))
+        .collect();
+    (project.documents())
+        .filter(|d| d.kind == DocumentKind::Schematic)
+        .map(|d| d.uuid)
+        .filter(|uuid| holders.contains(&Scope::Document(*uuid)))
+        .collect()
 }
 
 /// What cross-select selects on the other side for `picks`, in pick order: a picked
@@ -421,7 +468,7 @@ pub fn counterparts(project: &Project, objects: &[Uuid]) -> Vec<Uuid> {
         objects: nets,
         ..Highlight::default()
     };
-    let mut out = marks(project, &selection, &highlight, CrossProbe::default(), true);
+    let mut out = marks(project, &selection, &highlight, CrossProbe::default(), true).objects;
     out.retain(|o| !highlight.objects.contains(o) && !objects.contains(o));
     out
 }
@@ -477,11 +524,11 @@ impl Command for CrossProbeObjects {
         };
         let scope = |o: &Uuid| project.object(*o).map(|o| o.scope());
         let zoom = match scope(first) {
-            Some(reda_engine::model::Scope::Document(document)) => {
+            Some(Scope::Document(document)) => {
                 let shown: Vec<Uuid> = found
                     .iter()
                     .copied()
-                    .filter(|o| scope(o) == Some(reda_engine::model::Scope::Document(document)))
+                    .filter(|o| scope(o) == Some(Scope::Document(document)))
                     .collect();
                 Some((document, shown))
             }

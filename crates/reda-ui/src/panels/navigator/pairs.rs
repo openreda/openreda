@@ -544,15 +544,17 @@ fn context_menu(
     let own = row.origin == PairOrigin::Board;
     let mut renamed = false;
     widgets::row_context_menu(response, |ui| {
-        let rename = ui
-            .add_enabled(own, widgets::menu_item(tr!("nav-pair-rename")))
-            .disabled_tooltip(tr!("nav-pair-why-rename"));
+        let rename = ui.add(
+            widgets::menu_item(tr!("nav-pair-rename"))
+                .refused((!own).then(|| tr!("nav-pair-why-rename"))),
+        );
         if rename.clicked() {
             renamed = true;
         }
-        let swap = ui
-            .add_enabled(own, widgets::menu_item(tr!("properties-diff-pair-swap")))
-            .disabled_tooltip(tr!("properties-diff-pair-why-swap"));
+        let swap = ui.add(
+            widgets::menu_item(tr!("properties-diff-pair-swap"))
+                .refused((!own).then(|| tr!("properties-diff-pair-why-swap"))),
+        );
         if swap.clicked() {
             out.push(Out::Run(
                 "pcb.diff_pair.swap_polarity".to_owned(),
@@ -568,9 +570,10 @@ fn context_menu(
                 json!({"pairs": [pair]}),
             ));
         }
-        let remove = ui
-            .add_enabled(own, widgets::menu_item(tr!("properties-diff-pair-remove")))
-            .disabled_tooltip(tr!("properties-diff-pair-why-remove"));
+        let remove = ui.add(
+            widgets::menu_item(tr!("properties-diff-pair-remove"))
+                .refused((!own).then(|| tr!("properties-diff-pair-why-remove"))),
+        );
         if remove.clicked() {
             out.push(Out::Run(
                 "pcb.diff_pair.remove".to_owned(),
@@ -588,8 +591,10 @@ fn context_menu(
             .filter(|(g, _)| !member_of.contains(g))
             .collect();
         if free.is_empty() {
-            ui.add_enabled(false, widgets::menu_item(tr!("nav-pair-add-to-group")))
-                .disabled_tooltip(tr!("nav-pair-no-group"));
+            ui.add(
+                widgets::menu_item(tr!("nav-pair-add-to-group"))
+                    .refused(Some(tr!("nav-pair-no-group"))),
+            );
         } else {
             widgets::menu_button(tr!("nav-pair-add-to-group")).show(ui, |ui| {
                 for (group, name) in free {

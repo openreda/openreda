@@ -115,12 +115,26 @@ pub fn tooltip_contents(ui: &mut Ui, text: TooltipText<'_>) {
     }
 }
 
+/// The tooltip of `response`, which `shown` opens at once: what hovering tells, for a
+/// widget the keyboard is on. It leaves the widget's accessible description to the caller.
+pub fn hint(response: &Response, shown: bool, text: TooltipText<'_>) {
+    let mut tip = egui::Tooltip::for_enabled(response);
+    if shown {
+        tip.popup = tip.popup.open(true);
+    }
+    show_tip(response, tip, |ui| tooltip_contents(ui, text));
+}
+
 fn show(response: &Response, disabled: bool, add: impl FnOnce(&mut Ui)) {
-    let mut tip = if disabled {
+    let tip = if disabled {
         egui::Tooltip::for_disabled(response)
     } else {
         egui::Tooltip::for_enabled(response)
     };
+    show_tip(response, tip, add);
+}
+
+fn show_tip(response: &Response, mut tip: egui::Tooltip<'_>, add: impl FnOnce(&mut Ui)) {
     let ctx = &response.ctx;
     let t = ctx.tokens();
     tip.popup = tip.popup.frame(tooltip_frame(&t));
@@ -165,7 +179,7 @@ fn chained(response: &Response, within: f32) -> bool {
 
 /// Makes the tooltip's text the accessible description of the widget, and its name if it
 /// has none (an Icon button), as egui's own text tooltip does.
-fn describe(response: &Response, text: &str) {
+pub(super) fn describe(response: &Response, text: &str) {
     // Only widgets that already have a node: a hover-only rect gets none.
     if !response.ctx.has_accesskit_node(response.id) {
         return;
@@ -199,7 +213,9 @@ pub trait Tooltip: Sized {
     /// Build them with [`tooltip_contents`] where they fit it.
     fn tooltip_ui(self, add: impl FnOnce(&mut Ui)) -> Self;
 
-    /// Shown when the widget is hovered while disabled: why it cannot be used.
+    /// Shown when the widget is hovered while disabled: why it cannot be used. It is then
+    /// also the widget's accessible description. A menu item takes its reason with
+    /// [`MenuItem::refused`](super::MenuItem::refused), which the keyboard reaches too.
     fn disabled_tooltip(self, text: impl AsRef<str>) -> Self;
 
     /// Any contents, shown while the widget is disabled.
@@ -253,6 +269,9 @@ impl Tooltip for Response {
 
     fn disabled_tooltip(self, text: impl AsRef<str>) -> Self {
         let title = text.as_ref();
+        if !self.enabled() {
+            describe(&self, title);
+        }
         self.disabled_tooltip_ui(|ui| {
             let text = TooltipText {
                 title,

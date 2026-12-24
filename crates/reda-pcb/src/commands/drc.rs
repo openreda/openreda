@@ -55,9 +55,7 @@ fn current(
     sync: SyncCheck,
     only: Option<&[DrcCheck]>,
 ) -> Result<Checked, CommandError> {
-    let pcb = project
-        .pcb()
-        .ok_or_else(|| CommandError::unavailable(super::NO_PCB))?;
+    let pcb = reda_command::pcb_of(project)?;
     let state = sync(project);
     let wanted = |check: DrcCheck| only.is_none_or(|only| only.contains(&check));
     if only.is_some_and(|only| only.iter().all(|c| c.is_health())) {
@@ -251,9 +249,7 @@ pub fn run(
     sync: SyncCheck,
     p: &DrcRunParams,
 ) -> Result<DrcRunResult, CommandError> {
-    let pcb = project
-        .pcb()
-        .ok_or_else(|| CommandError::unavailable(super::NO_PCB))?;
+    let pcb = reda_command::pcb_of(project)?;
     let scope = Scope::resolve(pcb, p)?;
     let checked = current(project, fonts, sync, p.checks.as_deref())?;
     let partial = scope.is_narrowed();
@@ -421,10 +417,7 @@ impl reda_command::WaiveChecks for DrcWaive {
     }
 
     fn document(&self, project: &Project, _: &Violation) -> Result<Uuid, CommandError> {
-        project
-            .pcb()
-            .map(|pcb| pcb.uuid)
-            .ok_or_else(|| CommandError::unavailable(super::NO_PCB))
+        Ok(reda_command::pcb_of(project)?.uuid)
     }
 }
 

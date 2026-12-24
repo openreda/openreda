@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::commands::local_edits::keep_edits;
-use reda_command::{CommandError, Context};
+use reda_command::{CommandError, Context, no_pcb};
 use reda_model::geom::{Millideg, Point};
 use reda_model::{
     ComponentRef, DiffPair, FootprintCopy, FootprintInstance, InDocument, Net, Object, PadNet,
@@ -12,7 +12,7 @@ use reda_model::{
 
 use super::components::SchComponent;
 use super::nets::Target;
-use super::{ChangeKind, ChangeList, NO_PCB, Plan, placement};
+use super::{ChangeKind, ChangeList, Plan, placement};
 
 /// What [`apply`] did.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,7 +47,8 @@ pub fn apply(
     hash: &str,
     unticked: &[String],
 ) -> Result<Applied, CommandError> {
-    let plan = Plan::new(cx.project()?, cx).ok_or_else(|| CommandError::unavailable(NO_PCB))?;
+    let project = cx.project()?;
+    let plan = Plan::new(project, cx).ok_or_else(|| CommandError::unavailable(no_pcb(project)))?;
     if plan.list.hash != hash {
         return Err(CommandError::conflict(
             "the Change List no longer matches the preview; run sync.preview again",
@@ -101,10 +102,7 @@ struct Applier<'c, 'e> {
 
 impl<'c, 'e> Applier<'c, 'e> {
     fn new(cx: &'c mut Context<'e>) -> Result<Applier<'c, 'e>, CommandError> {
-        let pcb = cx
-            .project()?
-            .pcb()
-            .ok_or_else(|| CommandError::unavailable(NO_PCB))?;
+        let pcb = reda_command::pcb_of(cx.project()?)?;
         let instances: BTreeMap<Uuid, FootprintInstance> =
             pcb.footprints().map(|i| (i.uuid, i.clone())).collect();
         let by_component = instances

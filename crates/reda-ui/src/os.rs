@@ -5,8 +5,28 @@ use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
+thread_local! {
+    /// The folders shown on this thread since a test asked to keep them, instead of
+    /// opening them.
+    static SHOWN: std::cell::RefCell<Option<Vec<PathBuf>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Keeps the folders [`show_in_folder`] is asked for on this thread instead of opening
+/// them, and gives those kept since the last call: the seam window tests see them through.
+pub fn keep_shown_folders() -> Vec<PathBuf> {
+    SHOWN.with(|s| s.borrow_mut().replace(Vec::new()).unwrap_or_default())
+}
+
 /// Opens `folder` in the OS file manager, without waiting for it.
 pub fn show_in_folder(folder: &Path) -> io::Result<()> {
+    let kept = SHOWN.with(|s| {
+        (s.borrow_mut().as_mut())
+            .map(|kept| kept.push(folder.to_path_buf()))
+            .is_some()
+    });
+    if kept {
+        return Ok(());
+    }
     let program = if cfg!(target_os = "windows") {
         "explorer"
     } else if cfg!(target_os = "macos") {

@@ -160,7 +160,7 @@ impl App {
             dialogs: {
                 let mut dialogs = crate::library_dialogs::dialogs();
                 schematic_dialogs::register_dialogs(&mut dialogs);
-                projects_panel::register_package_dialog(&mut dialogs);
+                projects_panel::register_dialogs(&mut dialogs);
                 crate::pcb::silkscreen::register_dialogs(&mut dialogs);
                 crate::pcb::unused_layers::register(&mut dialogs);
                 crate::pcb::dxf_import::register(&mut dialogs);
@@ -414,6 +414,9 @@ impl App {
         }
         for (id, params) in frame.calls.into_iter().chain(self.shell.take_calls()) {
             self.call(&id, params);
+        }
+        if let Some(params) = projects_panel::settle(&ctx, &self.shell) {
+            self.run_held("document.rename", params);
         }
         self.handle_requests(&ctx);
         self.help.show(&ctx, self.shell.engine());
@@ -686,7 +689,7 @@ impl App {
             return;
         }
         // The Projects panel's dialogs. A settings window picks its stack by its focus.
-        let dialog = projects_panel::dialog_open(ctx).then_some(Scope::Project);
+        let dialog = projects_panel::dialog_open(ctx, &self.shell).then_some(Scope::Project);
         // Escape and Enter go to the tab switcher while it is open.
         tab_switcher::keys(ctx, &mut self.shell);
         for (id, params) in keymap::resolve_keys(ctx, &mut self.shell, dialog) {
@@ -787,7 +790,10 @@ impl App {
                 let was_open = self.settings.open(&mut self.shell, window);
                 self.opened(was_open, window);
             }
-            Some(_) => self.shell.report(reda_engine::sync::NO_PCB.to_owned()),
+            Some(project) => {
+                let why = reda_engine::command::no_pcb(project).to_owned();
+                self.shell.report(why);
+            }
             None => {}
         }
     }
@@ -1638,6 +1644,7 @@ pub fn run(
     }
     ran
 }
+
 /// The room a message leaves for its Dismiss button in the status bar, in points.
 const DISMISS_WIDTH: f32 = 80.0;
 

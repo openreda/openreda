@@ -45,8 +45,9 @@ pub struct ProjectSummary {
     pub documents: Vec<DocumentEntry>,
     /// Documents the Project file lists whose files are missing; left out when there are
     /// none. They are not open, and the Project file keeps listing them until
-    /// `document.relink` gives one a file or `document.delete` removes it. A new PCB
-    /// Document (`document.add {kind: pcb}`) replaces a missing one.
+    /// `document.relink` gives one a file or `document.delete` removes it. A missing PCB
+    /// Document still takes the Project's one place: `document.add {kind: pcb}` is
+    /// refused until then.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub missing: Vec<DocumentEntry>,
     /// The Output Jobs, by name, for `output.job.run`; left out when there are none.

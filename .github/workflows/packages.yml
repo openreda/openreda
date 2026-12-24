@@ -73,6 +73,13 @@ jobs:
       - name: Package for Linux (.deb, AppImage, .tar.gz)
         if: runner.os == 'Linux'
         run: |
+          # The packager keeps its AppImage tools here, and gives the start file a mode only the owner can
+          # run, which newer AppImage tools refuse. One that is there already is used as it is.
+          tools="$HOME/.cache/.cargo-packager/AppImage"
+          mkdir -p "$tools"
+          curl -fsSL --retry 3 -o "$tools/AppRun-$(uname -m)" \
+            "https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-$(uname -m)"
+          chmod 755 "$tools/AppRun-$(uname -m)"
           cargo packager --release -p reda-app --formats deb,appimage
           mv target/packages/*.deb "dist/$STEM.deb"
           mv target/packages/*.AppImage "dist/$STEM.AppImage"
@@ -125,6 +132,7 @@ jobs:
               chmod +x "$dist/$STEM.AppImage"
               (cd "$check/appimage" && "$dist/$STEM.AppImage" --appimage-extract > /dev/null)
               root="$check/appimage/squashfs-root"
+              [ "$(stat -c %a "$root/AppRun")" = 755 ]
               holds "$root/usr/lib/reda-app/library" "$root/usr/bin/reda" ;;
             macOS)
               mkdir "$check/tar" "$check/dmg"

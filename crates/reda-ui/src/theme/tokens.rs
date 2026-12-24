@@ -390,6 +390,12 @@ pub struct Type {
     pub body_strong: Text,
     /// Dialog titles and Panel section headers. Semibold at the body size.
     pub title: Text,
+    /// The name at the top of a Panel that lists one thing's parts. On the body's line.
+    pub panel_title: Text,
+    /// Headings and inline actions in a list of items. Semibold, on the body's line.
+    pub caption_strong: Text,
+    /// Notes in a list of items. On the body's line.
+    pub caption: Text,
     /// Page headings. Semibold.
     pub heading: Text,
     /// The Journal, file names and patterns, command and key text.
@@ -669,17 +675,22 @@ fn type_scale(body: f32, f: &Families) -> Type {
             line: line_height(size),
         }
     };
+    let on_body = |text: Text| Text {
+        line: line_height(body),
+        ..text
+    };
     Type {
         small: at(-2.0, &f.regular),
         body: at(0.0, &f.regular),
         body_strong: at(0.0, &f.medium),
         title: at(0.0, &f.semibold),
+        // The three of a list of items are on the body's line height, as its rows are.
+        panel_title: on_body(at(1.0, &f.semibold)),
+        caption_strong: on_body(at(-1.0, &f.semibold)),
+        caption: on_body(at(-1.0, &f.regular)),
         heading: at(3.0, &f.semibold),
-        // On the body's line height, so a monospace run sits in a body row.
-        mono: Text {
-            line: line_height(body),
-            ..at(-1.0, &f.mono)
-        },
+        // So a monospace run sits in a body row.
+        mono: on_body(at(-1.0, &f.mono)),
         numeric: at(0.0, &f.numeric),
         numeric_small: at(-2.0, &f.numeric),
     }

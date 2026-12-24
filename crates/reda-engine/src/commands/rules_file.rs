@@ -20,9 +20,7 @@ pub(crate) fn register_all(registry: &mut Registry) {
 }
 
 fn pcb<'c>(cx: &'c Context<'_>) -> Result<&'c PcbDocument, CommandError> {
-    cx.project()?
-        .pcb()
-        .ok_or_else(|| CommandError::unavailable("the Project has no PCB Document"))
+    reda_command::pcb_of(cx.project()?)
 }
 
 pub struct RulesExport;

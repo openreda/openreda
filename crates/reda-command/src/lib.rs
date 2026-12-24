@@ -32,7 +32,7 @@ mod waivers;
 pub use appearance::{BodyChoiceEdit, ModelChoice, ModelChoices, nullable};
 pub use command::{
     AvailabilityContext, Command, Kind, Meta, NO_ELEMENTS, NO_PROJECT, NoParams, Preset,
-    Unavailable,
+    Unavailable, needs_pcb, no_pcb, pcb_of,
 };
 pub use context::{Context, Env, Session};
 pub use error::{CommandError, ErrorCode};

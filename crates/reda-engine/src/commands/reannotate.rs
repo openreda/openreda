@@ -1,7 +1,7 @@
 //! `schematic.reannotate` and its preview: renumbering Designators across every sheet, from
 //! the schematic or from the board, with the last settings applied kept in the Project.
 
-use reda_command::{Command, CommandError, Context, Kind, Length, Meta, Registry};
+use reda_command::{Command, CommandError, Context, Kind, Length, Meta, Registry, no_pcb};
 use reda_model::annotate::{
     Location, Mode, Order, ReannotateSettings, ScopeKind, SheetStart, Sides, Source,
 };
@@ -10,7 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::annotate::{self, Plan, Selection};
-use crate::sync::{self, NO_PCB};
+use crate::sync;
 
 pub(crate) fn register_all(registry: &mut Registry) {
     registry.add(Reannotate);
@@ -142,9 +142,11 @@ impl ReannotateParams {
     }
 
     fn plan(&self, cx: &Context<'_>, settings: &ReannotateSettings) -> Result<Plan, CommandError> {
-        if settings.source == Source::Board && cx.project()?.pcb().is_none() {
+        let project = cx.project()?;
+        if settings.source == Source::Board && project.pcb().is_none() {
             return Err(CommandError::unavailable(format!(
-                "Re-annotate from the board needs a board: {NO_PCB}"
+                "Re-annotate from the board needs a board: {}",
+                no_pcb(project)
             )));
         }
         let selection = self.selection(settings)?;

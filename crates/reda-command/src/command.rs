@@ -1,6 +1,6 @@
 //! The Command trait, its kinds and its metadata.
 
-use reda_model::Project;
+use reda_model::{DocumentKind, PcbDocument, Project};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -72,6 +72,37 @@ pub const NO_ELEMENTS: &str = "no Project or Library element is open";
 
 /// The reason given when an edit or query runs with no Project open.
 pub const NO_PROJECT: &str = "no Project is open";
+
+/// The reason given when something needs the board and `project` has none to give, with
+/// what to do about it: a missing PCB Document still takes the one place there is, so
+/// `document.add` is no way out of that.
+pub fn no_pcb(project: &Project) -> &'static str {
+    let missing = &project.props().missing;
+    if missing.iter().any(|d| d.kind == DocumentKind::Pcb) {
+        "the Project's PCB Document is missing: relink it (`document.relink`) or remove it \
+         from the Project (`document.delete`) first"
+    } else {
+        "the Project has no PCB Document; add one with `document.add {kind: pcb}`"
+    }
+}
+
+/// The Project's PCB Document, or `unavailable` with the reason of [`no_pcb`].
+pub fn pcb_of(project: &Project) -> Result<&PcbDocument, CommandError> {
+    (project.pcb()).ok_or_else(|| CommandError::unavailable(no_pcb(project)))
+}
+
+/// The availability of a Command that works on the board: an open Project with a PCB
+/// Document.
+pub fn needs_pcb(cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {
+    let reason = match cx.project {
+        None => NO_PROJECT,
+        Some(project) if project.pcb().is_none() => no_pcb(project),
+        Some(_) => return Ok(()),
+    };
+    Err(Unavailable {
+        reason: reason.into(),
+    })
+}
 
 /// One action. Define a unit struct, implement this, and add it to the crate's
 /// `register_all(&mut Registry)`.

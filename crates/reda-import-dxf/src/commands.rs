@@ -4,8 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use reda_command::{
-    AvailabilityContext, Command, CommandError, Context, Kind, Length, Meta, NO_PROJECT, Registry,
-    Unavailable,
+    AvailabilityContext, Command, CommandError, Context, Kind, Length, Meta, Registry, Unavailable,
 };
 use reda_model::geom::{Nm, Point};
 use reda_model::{InDocument, Object, PcbDocument, Uuid};
@@ -28,23 +27,12 @@ pub fn register_all(registry: &mut Registry) {
 /// loop builder's own.
 const CLOSE_GAPS: Nm = Nm(1_000);
 
-const NO_PCB: &str = "the Project has no PCB Document; add one with `document.add {kind: pcb}`";
-
 fn needs_pcb(cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {
-    let reason = match cx.project {
-        None => NO_PROJECT,
-        Some(project) if project.pcb().is_none() => NO_PCB,
-        Some(_) => return Ok(()),
-    };
-    Err(Unavailable {
-        reason: reason.into(),
-    })
+    reda_command::needs_pcb(cx)
 }
 
 fn pcb<'c>(cx: &'c Context<'_>) -> Result<&'c PcbDocument, CommandError> {
-    cx.project()?
-        .pcb()
-        .ok_or_else(|| CommandError::unavailable(NO_PCB))
+    reda_command::pcb_of(cx.project()?)
 }
 
 /// A point param.
@@ -287,9 +275,7 @@ impl Command for Import {
         let options = options(p.unit, p.scale, p.close_gaps, p.line_width, p.mapping, p.at)?;
         let drawing = read_file(&p.path)?;
         let (project, ids) = cx.project_and_ids()?;
-        let pcb = project
-            .pcb()
-            .ok_or_else(|| CommandError::unavailable(NO_PCB))?;
+        let pcb = reda_command::pcb_of(project)?;
         let document = pcb.uuid;
         let plan = plan(pcb, &drawing, &options, &mut || ids.next_id())?;
         reda_pcb::lock::refuse(

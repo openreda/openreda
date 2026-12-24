@@ -108,24 +108,19 @@ pub(crate) fn menu_items(
             Item::Submenu(menu) => submenu(ui, cx, menu, clicked),
             Item::Action(action) => {
                 let item = resolve_for(cx.shell, action, cx.document);
-                let enabled = item.run.is_ok();
                 let mut row = widgets::menu_item(item.title.clone())
                     .icon(&item.icon)
+                    .refused(item.run.as_ref().err())
                     .checked(cx.is_checked(&item));
                 if let Some(shortcut) = cx.shortcut(ui, action) {
                     row = row.shortcut(shortcut);
                 }
-                let response = ui.add_enabled(enabled, row);
-                match &item.run {
-                    Ok(run) => {
-                        if response.tooltip(&item.description).clicked() {
-                            *clicked = Some(run.clone());
-                            ui.close();
-                        }
-                    }
-                    Err(reason) => {
-                        response.disabled_tooltip(reason);
-                    }
+                let response = ui.add(row);
+                if let Ok(run) = &item.run
+                    && response.tooltip(&item.description).clicked()
+                {
+                    *clicked = Some(run.clone());
+                    ui.close();
                 }
             }
         }

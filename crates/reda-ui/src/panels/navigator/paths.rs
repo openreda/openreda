@@ -610,8 +610,10 @@ fn context_menu(
             .filter(|(g, _)| !member_of.contains(g))
             .collect();
         if free.is_empty() {
-            ui.add_enabled(false, widgets::menu_item(tr!("nav-pair-add-to-group")))
-                .disabled_tooltip(tr!("nav-path-no-group"));
+            ui.add(
+                widgets::menu_item(tr!("nav-pair-add-to-group"))
+                    .refused(Some(tr!("nav-path-no-group"))),
+            );
         } else {
             widgets::menu_button(tr!("nav-pair-add-to-group")).show(ui, |ui| {
                 for (group, name) in free {

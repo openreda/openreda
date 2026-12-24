@@ -61,11 +61,17 @@ pub enum Glyph {
     /// A group of Tools behind one Active Bar button: a small filled triangle in the
     /// bottom-right corner of the box, painted over the button's corner.
     Corner,
+    /// Add one more: an inline action that makes something.
+    Plus,
+    /// Run the Output Job of a row.
+    Run,
+    /// Find the active thing in a list: a ring with a cross-hair.
+    Locate,
 }
 
 impl Glyph {
     /// Every Glyph with its name, in the order the gallery shows them.
-    pub const ALL: [(Glyph, &'static str); 23] = [
+    pub const ALL: [(Glyph, &'static str); 26] = [
         (Glyph::ChevronDown, "chevron down"),
         (Glyph::ChevronUp, "chevron up"),
         (Glyph::ChevronRight, "chevron right"),
@@ -89,6 +95,9 @@ impl Glyph {
         (Glyph::Snap, "snap"),
         (Glyph::Copy, "copy"),
         (Glyph::Corner, "group corner"),
+        (Glyph::Plus, "plus"),
+        (Glyph::Run, "run"),
+        (Glyph::Locate, "locate"),
     ];
 
     /// Paints the Glyph with its box centred on `center`, in `color`.
@@ -193,6 +202,23 @@ impl Glyph {
                 let points = [(13.0, 13.0), (13.0, 7.0), (7.0, 13.0)].map(at).to_vec();
                 painter.add(Shape::convex_polygon(points, color, Stroke::NONE));
             }
+            Glyph::Plus => {
+                open(&[(8.0, 3.5), (8.0, 12.5)]);
+                open(&[(3.5, 8.0), (12.5, 8.0)]);
+            }
+            Glyph::Run => closed(&[(4.5, 3.5), (12.5, 8.0), (4.5, 12.5)]),
+            Glyph::Locate => {
+                painter.circle_stroke(at((8.0, 8.0)), LOCATE_RING, pen);
+                painter.circle_filled(at((8.0, 8.0)), STROKE / 2.0, color);
+                for (from, to) in [
+                    ((8.0, 1.75), (8.0, 5.0)),
+                    ((8.0, 11.0), (8.0, 14.25)),
+                    ((1.75, 8.0), (5.0, 8.0)),
+                    ((11.0, 8.0), (14.25, 8.0)),
+                ] {
+                    open(&[from, to]);
+                }
+            }
             Glyph::Snap => {
                 for x in [2.5, 8.0, 13.5] {
                     for y in [2.5, 8.0, 13.5] {
@@ -207,6 +233,8 @@ impl Glyph {
 
 /// The corner of the copy Glyph's sheet.
 const SHEET_CORNER: f32 = 1.0;
+/// The ring of the locate Glyph.
+const LOCATE_RING: f32 = 4.75;
 /// The ring on the snap Glyph's middle dot.
 const SNAP_RING: f32 = 3.5;
 /// The modified dot is a filled disc, not a stroke.

@@ -29,7 +29,7 @@ pub mod tracks;
 
 use reda_engine::command::{
     AvailabilityContext, Command, CommandError, Context, Kind, Meta, NoParams, Preset, Registry,
-    Unavailable,
+    Unavailable, needs_pcb,
 };
 use reda_engine::model::{Object, PcbDocument, Project, Uuid};
 use reda_engine::pcb::place::{ObstacleMode, RatsnestMode};
@@ -89,18 +89,6 @@ pub(crate) fn ask_about_locked_unroute(shell: &mut Shell, params: &Value, out: &
             locked: kept,
             unroute: true,
         });
-    }
-}
-
-fn needs_pcb(cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {
-    match cx.project {
-        Some(p) if p.pcb().is_some() => Ok(()),
-        Some(_) => Err(Unavailable {
-            reason: "the Project has no PCB Document".into(),
-        }),
-        None => Err(Unavailable {
-            reason: "no Project is open".into(),
-        }),
     }
 }
 
@@ -422,10 +410,7 @@ impl Command for PickUp {
     }
 
     fn run(&self, cx: &mut Context<'_>, p: PickUpParams) -> Result<PickedUp, CommandError> {
-        let pcb = cx
-            .project()?
-            .pcb()
-            .ok_or_else(|| CommandError::rejected("the Project has no PCB Document"))?;
+        let pcb = reda_engine::command::pcb_of(cx.project()?)?;
         let Some(f) = pcb.footprint(p.footprint) else {
             return Err(CommandError::not_found(format!(
                 "no Footprint {}",

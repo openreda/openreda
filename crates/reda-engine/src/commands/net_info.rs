@@ -2,8 +2,7 @@
 //! from the `pcb.net_info.delta_t` Preference unless given.
 
 use reda_command::{
-    AvailabilityContext, Command, CommandError, Context, Kind, Length, Meta, NO_PROJECT, Registry,
-    Unavailable,
+    AvailabilityContext, Command, CommandError, Context, Kind, Length, Meta, Registry, Unavailable,
 };
 use reda_model::Uuid;
 use reda_pcb::Copper;
@@ -51,15 +50,7 @@ impl Command for NetInfoQuery {
     type Output = NetInfo;
 
     fn available(&self, cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {
-        match cx.project {
-            None => Err(Unavailable {
-                reason: NO_PROJECT.into(),
-            }),
-            Some(p) if p.pcb().is_none() => Err(Unavailable {
-                reason: "the Project has no PCB Document".into(),
-            }),
-            Some(_) => Ok(()),
-        }
+        reda_command::needs_pcb(cx)
     }
 
     fn run(&self, cx: &mut Context<'_>, p: NetInfoParams) -> Result<NetInfo, CommandError> {
@@ -88,9 +79,7 @@ impl Command for NetInfoQuery {
             w => w.map(|w| w.nm()),
         };
         let project = cx.project()?;
-        let pcb = project
-            .pcb()
-            .ok_or_else(|| CommandError::unavailable("the Project has no PCB Document"))?;
+        let pcb = reda_command::pcb_of(project)?;
         if pcb.net(p.net).is_none() {
             return Err(CommandError::invalid_params(
                 "/net",

@@ -32,6 +32,8 @@
 //! words, over the figure) holding `bar_value`s; the length gauge docked beside it is
 //! `gauge_docked`, with `gauge_tag` at the cursor.
 //!
+//! The Projects panel's rows are `item_row`, in sections under an `item_heading`.
+//!
 //! The Title bar's recipes are here too: `command_field`, `window_controls` and the slim
 //! `floating_bar` of a floating window.
 //!
@@ -49,10 +51,12 @@ mod command_field;
 mod dialog;
 mod drop;
 mod dropdown;
+mod ellipsis;
 mod field;
 mod form;
 mod gauge;
 pub mod glyph;
+mod item_row;
 mod key_list;
 mod mark;
 mod menu;
@@ -106,11 +110,15 @@ pub use gauge::{
     GaugeEnd, GaugeLine, GaugeSecond, GaugeView, gauge_docked, gauge_panel, gauge_tag,
 };
 pub use glyph::{Glyph, GlyphMark, glyph};
+pub use item_row::{
+    InlineAction, ItemHeading, ItemRow, ItemRowResponse, inline_action, item_heading, item_note,
+    item_row,
+};
 pub use key_list::key_list;
 pub use mark::{SWATCH, Status, StatusMark, Swatch, status_mark, swatch, swatch_none, swatch_rgb};
 pub use menu::{
     Menu, MenuButton, MenuItem, context_menu, menu, menu_bar, menu_below, menu_button, menu_frame,
-    menu_is_open, menu_item, menu_separator, menu_titles_width, row_context_menu,
+    menu_is_open, menu_item, menu_separator, menu_titles_width, row_context_menu, take_menu_key,
 };
 pub use meter::{METER_LIMIT_AT, MeterFigure, meter_block, meter_figure, meter_line};
 pub use paint::{State, drew_focus};
@@ -140,7 +148,7 @@ pub use table::{COLUMN_GAP, Column, RowLook, Sorted, Table, TableBody, TableRow,
 pub use text_view::{TextView, text_view};
 pub use tile_picker::{TilePaint, TilePicker, tile_picker};
 pub use tooltip::{
-    KeyChip, TOOLTIP_WIDTH, Tooltip, TooltipText, key_chip, tooltip_contents, tooltip_frame,
+    KeyChip, TOOLTIP_WIDTH, Tooltip, TooltipText, hint, key_chip, tooltip_contents, tooltip_frame,
 };
 pub use window_bar::{
     FloatingBar, FloatingBarResponse, WINDOW_CONTROL, WindowAction, WindowControl, WindowControls,

@@ -8,8 +8,7 @@ use std::sync::Arc;
 
 use reda_3d::Proofs;
 use reda_command::{
-    AvailabilityContext, Command, CommandError, Context, Kind, Length, Meta, NO_PROJECT, Registry,
-    Unavailable,
+    AvailabilityContext, Command, CommandError, Context, Kind, Length, Meta, Registry, Unavailable,
 };
 use reda_model::{PcbDocument, Project, StepOptions, Uuid};
 use reda_output::{StepExport, StepInput, StepProblem};
@@ -22,8 +21,6 @@ use crate::fs::write_atomic;
 pub(crate) fn register_all(registry: &mut Registry) {
     registry.add(ExportStep);
 }
-
-const NO_PCB: &str = "the Project has no PCB Document; add one with `document.add {kind: pcb}`";
 
 pub struct ExportStep;
 
@@ -136,14 +133,7 @@ impl Command for ExportStep {
     type Output = ExportStepResult;
 
     fn available(&self, cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {
-        let reason = match cx.project {
-            None => NO_PROJECT,
-            Some(project) if project.pcb().is_none() => NO_PCB,
-            Some(_) => return Ok(()),
-        };
-        Err(Unavailable {
-            reason: reason.into(),
-        })
+        reda_command::needs_pcb(cx)
     }
 
     fn run(
@@ -174,9 +164,7 @@ impl Command for ExportStep {
         };
         let path = p.path.clone();
         let project = cx.project()?;
-        let pcb = project
-            .pcb()
-            .ok_or_else(|| CommandError::unavailable(NO_PCB))?;
+        let pcb = reda_command::pcb_of(project)?;
         let models = |hash: &str| cx.model_text(hash);
         let exported = export(
             project,

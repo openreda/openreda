@@ -329,7 +329,9 @@ impl Command for OpenSettings {
         let r = match p.settings {
             Settings::ProjectSettings => Request::ProjectSettings,
             Settings::BoardSetup if project.pcb().is_none() => {
-                return Err(CommandError::unavailable(reda_engine::sync::NO_PCB));
+                return Err(CommandError::unavailable(reda_engine::command::no_pcb(
+                    project,
+                )));
             }
             Settings::BoardSetup => Request::BoardSetup,
         };

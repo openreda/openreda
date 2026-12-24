@@ -3034,7 +3034,7 @@ dependencies = [
 
 [[package]]
 name = "reda-3d"
-version = "0.4.5"
+version = "0.4.6"
 dependencies = [
  "flate2",
  "i_triangle",
@@ -3048,7 +3048,7 @@ dependencies = [
 
 [[package]]
 name = "reda-app"
-version = "0.4.5"
+version = "0.4.6"
 dependencies = [
  "reda-ui",
  "winit",
@@ -3056,7 +3056,7 @@ dependencies = [
 
 [[package]]
 name = "reda-cli"
-version = "0.4.5"
+version = "0.4.6"
 dependencies = [
  "reda-control",
  "reda-engine",
@@ -3067,7 +3067,7 @@ dependencies = [
 
 [[package]]
 name = "reda-command"
-version = "0.4.5"
+version = "0.4.6"
 dependencies = [
  "reda-model",
  "regex-lite",
@@ -3078,7 +3078,7 @@ dependencies = [
 
 [[package]]
 name = "reda-control"
-version = "0.4.5"
+version = "0.4.6"
 dependencies = [
  "getrandom 0.4.3",
  "reda-engine",
@@ -3089,7 +3089,7 @@ dependencies = [
 
 [[package]]
 name = "reda-engine"
-version = "0.4.5"
+version = "0.4.6"
 dependencies = [
  "directories",
  "flate2",
@@ -3113,7 +3113,7 @@ dependencies = [
 
 [[package]]
 name = "reda-geom"
-version = "0.4.5"
+version = "0.4.6"
 dependencies = [
  "schemars",
  "serde",
@@ -3121,7 +3121,7 @@ dependencies = [
 
 [[package]]
 name = "reda-impedance"
-version = "0.4.5"
+version = "0.4.6"
 dependencies = [
  "reda-model",
  "schemars",
@@ -3130,7 +3130,7 @@ dependencies = [
 
 [[package]]
 name = "reda-import-dxf"
-version = "0.4.5"
+version = "0.4.6"
 dependencies = [
  "reda-command",
  "reda-model",
@@ -3142,7 +3142,7 @@ dependencies = [
 
 [[package]]
 name = "reda-import-easyeda"
-version = "0.4.5"
+version = "0.4.6"
 dependencies = [
  "reda-library",
  "reda-model",
@@ -3154,7 +3154,7 @@ dependencies = [
 
 [[package]]
 name = "reda-import-kicad"
-version = "0.4.5"
+version = "0.4.6"
 dependencies = [
  "reda-library",
  "reda-model",
@@ -3165,7 +3165,7 @@ dependencies = [
 
 [[package]]
 name = "reda-library"
-version = "0.4.5"
+version = "0.4.6"
 dependencies = [
  "reda-command",
  "reda-model",
@@ -3176,7 +3176,7 @@ dependencies = [
 
 [[package]]
 name = "reda-model"
-version = "0.4.5"
+version = "0.4.6"
 dependencies = [
  "reda-geom",
  "schemars",
@@ -3186,7 +3186,7 @@ dependencies = [
 
 [[package]]
 name = "reda-output"
-version = "0.4.5"
+version = "0.4.6"
 dependencies = [
  "reda-3d",
  "reda-command",
@@ -3202,7 +3202,7 @@ dependencies = [
 
 [[package]]
 name = "reda-package"
-version = "0.4.5"
+version = "0.4.6"
 dependencies = [
  "reda-model",
  "serde",
@@ -3211,7 +3211,7 @@ dependencies = [
 
 [[package]]
 name = "reda-pcb"
-version = "0.4.5"
+version = "0.4.6"
 dependencies = [
  "i_overlay",
  "i_triangle",
@@ -3228,7 +3228,7 @@ dependencies = [
 
 [[package]]
 name = "reda-render"
-version = "0.4.5"
+version = "0.4.6"
 dependencies = [
  "i_triangle",
  "image",
@@ -3245,14 +3245,14 @@ dependencies = [
 
 [[package]]
 name = "reda-router"
-version = "0.4.5"
+version = "0.4.6"
 dependencies = [
  "reda-geom",
 ]
 
 [[package]]
 name = "reda-schematic"
-version = "0.4.5"
+version = "0.4.6"
 dependencies = [
  "reda-command",
  "reda-model",
@@ -3263,7 +3263,7 @@ dependencies = [
 
 [[package]]
 name = "reda-step"
-version = "0.4.5"
+version = "0.4.6"
 dependencies = [
  "flate2",
  "spade",
@@ -3271,7 +3271,7 @@ dependencies = [
 
 [[package]]
 name = "reda-text"
-version = "0.4.5"
+version = "0.4.6"
 dependencies = [
  "harfrust",
  "i_triangle",
@@ -3281,7 +3281,7 @@ dependencies = [
 
 [[package]]
 name = "reda-ui"
-version = "0.4.5"
+version = "0.4.6"
 dependencies = [
  "eframe",
  "egui",
@@ -3299,6 +3299,7 @@ dependencies = [
  "skrifa",
  "toml_edit",
  "unic-langid",
+ "unicode-segmentation",
  "windows",
  "winit",
  "zbus",

@@ -334,47 +334,93 @@ journal-export-failed = Could not export the Journal: { $error }
 ## Projects panel
 
 projects-none = No Project is open.
-projects-dirty = { $name } *
+projects-filter = Filter Project
+projects-filter-hint = Filter Project…
+projects-clear-filter = Clear filter
+projects-no-matches = No matches
+projects-reveal = Reveal active Document
+projects-reveal-none = No Document is open.
+projects-unsaved-changes = Unsaved changes
+projects-unsaved-count = { $count } unsaved
+projects-missing-count = { $count } missing
 projects-settings = Project Settings…
 projects-save-all = Save All
-projects-show-in-folder = Show in Folder
-projects-not-yet = Not available yet.
-projects-schematic = Schematic
+projects-show-in-folder = Show in folder
+projects-design = Design
+projects-count-documents = { $count } { $count ->
+    [one] Document
+   *[other] Documents
+}
+projects-no-documents = No Documents.
 projects-add-sheet = Add Sheet
+projects-sheet = Sheet
+projects-position = Project position { $position }
+projects-sheet-fraction = Sheet { $fraction }
 projects-sheet-number = Sheet { $number } of { $count }
+projects-holds-net = Holds the highlighted Net { $net }
+projects-holds-highlighted = Holds highlighted objects
 projects-open = Open
-projects-rename = Rename
+projects-rename = Rename…
 projects-rename-field = New name for { $name }
-projects-move-up = Move Up
-projects-move-down = Move Down
-projects-cannot-move = It cannot move further.
-projects-delete = Delete
+projects-move-up = Move up
+projects-move-down = Move down
+projects-first-sheet = It is the first Sheet.
+projects-last-sheet = It is the last Sheet.
+projects-delete = Delete…
 projects-delete-sheet = Delete Sheet
+projects-delete-pcb = Delete PCB Document
 projects-confirm-delete-title = Confirm Delete
 projects-confirm-delete = Delete { $name }? It holds { $count } { $count ->
     [one] Component, which is
    *[other] Components, which are
 } deleted with it.
-projects-pcb = PCB
-projects-no-pcb = No PCB Document.
-projects-add-pcb = Add PCB Document
+projects-confirm-delete-pcb = Delete { $name }? Its outline, stackup and design rules go with it, and { $footprints } { $footprints ->
+        [one] Footprint
+       *[other] Footprints
+    }, { $tracks } { $tracks ->
+        [one] Track
+       *[other] Tracks
+    }, { $vias } { $vias ->
+        [one] Via
+       *[other] Vias
+    } and { $zones } { $zones ->
+        [one] Zone
+       *[other] Zones
+    }. Undo brings it back.
+projects-add-pcb = Add PCB Document…
+projects-new-pcb-title = Add PCB Document
 projects-pcb-exists = The Project already has a PCB Document.
+projects-pcb-missing = The Project's PCB Document is missing. Relink it or remove it from the Project first.
 projects-board-setup = Board Setup…
 projects-output-jobs = Output Jobs
+projects-count-jobs = { $count } { $count ->
+    [one] Output Job
+   *[other] Output Jobs
+}
 projects-no-jobs = No Output Jobs.
-projects-new-job = New Job
+projects-new-job = New Job…
+projects-no-pcb-for-job = The Project has no PCB Document for a job to plot.
 projects-no-fab-preset = The Project has no Fab Preset for a job to use.
-projects-run-job = Run
-projects-edit-job = Edit…
+projects-run = Run
+projects-run-job = Run Job
+projects-run-job-name = Run { $job }
+projects-edit-job = Edit Job…
 projects-duplicate = Duplicate
 projects-libraries = Libraries
+projects-count-folders = { $count } { $count ->
+    [one] Library folder
+   *[other] Library folders
+}
 projects-no-libraries = No Library folders.
-projects-add-folder = Add Folder…
+projects-add-library-folder = Add Library folder…
+projects-remove-folder = Remove folder
 projects-remove = Remove
 projects-package = Package Project…
-projects-missing = { $name } (missing)
-projects-missing-hint = Its file is missing: { $path }
+projects-missing = Missing Document
+projects-missing-path = Expected at { $path }
 projects-relink = Relink…
+projects-relink-name = Relink { $name }
+projects-relink-hint = Pick the file of { $name }
 projects-remove-from-project = Remove from Project
 message-missing-document = The file of { $name } is missing: { $path }. Relink it or remove it from the Project in the Projects panel.
 relink-title = Relink { $name }
@@ -3767,7 +3813,6 @@ output-job-destination-invalid = Give a /-separated folder inside the Project fo
 output-job-run = Run
 output-job-run-hint = Applies your changes, then runs the job.
 output-job-broken-run = Output Job { $job } names a PCB Document that is gone: edit it to point it at another.
-output-job-broken-label = { $job } (broken)
 output-job-starting = Starting
 background-starting = Starting
 output-job-running = Running { $job }

@@ -23,12 +23,14 @@
 
 use egui::containers::menu::{MenuConfig, MenuState, SubMenu, find_menu_root, is_in_menu};
 use egui::{
-    Align2, Color32, Frame, Id, InnerResponse, Popup, PopupCloseBehavior, Rect, Response, Role,
-    Sense, SetOpenCommand, Stroke, StrokeKind, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
+    Align2, Color32, Frame, Id, InnerResponse, Key, Modifiers, Popup, PopupCloseBehavior, Rect,
+    Response, Role, Sense, SetOpenCommand, Stroke, StrokeKind, Ui, Vec2, Widget, WidgetInfo, pos2,
+    vec2,
 };
 
 use super::glyph::{self, Glyph};
 use super::paint::{self, State};
+use super::tooltip::{TooltipText, describe, hint};
 use crate::theme::motion::{self, Look};
 use crate::theme::{Tokens, TokensExt as _};
 
@@ -72,10 +74,16 @@ pub fn menu_below(anchor: &Response) -> Menu<'_> {
     Menu {
         popup: Popup::from_response(anchor)
             .kind(egui::PopupKind::Menu)
+            .open_memory(None)
             .layout(egui::Layout::top_down_justified(egui::Align::Min)),
         fill: false,
         anchor: Some(anchor.rect),
     }
+}
+
+/// Takes the keys that ask for a context menu: the Menu key, or Shift+F10.
+pub fn take_menu_key(input: &mut egui::InputState) -> bool {
+    input.consume_key(Modifiers::SHIFT, Key::F10) || input.consume_key(Modifiers::NONE, Key::Menu)
 }
 
 /// The context menu of `response`: opened by a secondary click on it, at the pointer.
@@ -238,6 +246,7 @@ pub fn menu_item(text: impl Into<String>) -> MenuItem<'static> {
         keyed: false,
         arrow: false,
         lit: false,
+        refused: None,
         state: State::Live,
     }
 }
@@ -252,6 +261,7 @@ pub struct MenuItem<'a> {
     keyed: bool,
     arrow: bool,
     pub(super) lit: bool,
+    refused: Option<String>,
     state: State,
 }
 
@@ -266,6 +276,7 @@ impl<'a> MenuItem<'a> {
             keyed: self.keyed,
             arrow: self.arrow,
             lit: self.lit,
+            refused: self.refused,
             state: self.state,
         }
     }
@@ -301,6 +312,15 @@ impl<'a> MenuItem<'a> {
         self
     }
 
+    /// With a reason, the item cannot be used now: it is drawn disabled and nothing presses
+    /// it, but the arrow keys still stop at it, so that its reason reaches everyone. The
+    /// reason is its tooltip, for the pointer and the keyboard, and its accessible
+    /// description. Use it in place of a disabled `Ui`, which the keyboard skips.
+    pub fn refused(mut self, reason: Option<impl Into<String>>) -> Self {
+        self.refused = reason.map(Into::into);
+        self
+    }
+
     pub fn forced(mut self, state: State) -> Self {
         self.state = state;
         self
@@ -324,8 +344,12 @@ impl Widget for MenuItem<'_> {
             let needed =
                 2.0 * t.space.row_x + lead + paint::width(ui, &t.ty.body, &self.text) + trail;
             let size = vec2(row_width(ui, needed), t.row_height());
-            let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-            let enabled = ui.is_enabled();
+            let sense = match self.refused {
+                Some(_) => Sense::hover() | Sense::focusable_noninteractive(),
+                None => Sense::click(),
+            };
+            let (rect, response) = ui.allocate_exact_size(size, sense);
+            let enabled = ui.is_enabled() && self.refused.is_none();
             response.widget_info(|| {
                 let name = if self.keyed && !self.trailing.is_empty() {
                     format!("{} {}", self.text, self.trailing)
@@ -343,6 +367,17 @@ impl Widget for MenuItem<'_> {
                     node.set_description(self.trailing.clone());
                 });
             }
+            if let Some(reason) = &self.refused {
+                describe(&response, reason);
+                let text = TooltipText {
+                    title: reason,
+                    key: None,
+                    sentence: None,
+                };
+                // Asked in every frame, or the key that moved the focus here goes unseen.
+                let by_key = crate::a11y::keyboard_mode(ui.ctx());
+                hint(&response, by_key && response.has_focus(), text);
+            }
             // A pointer click closes the menu from the popup; so does Enter on an item,
             // unless the menu stays open on clicks.
             if response.clicked()
@@ -358,6 +393,11 @@ impl Widget for MenuItem<'_> {
             }
             let mut s = paint::seen(&response, self.state);
             s.hover |= self.lit;
+            let opacity = ui.opacity();
+            if self.refused.is_some() {
+                (s.hover, s.hover_fill) = (false, 0.0);
+                ui.multiply_opacity(t.opacity.disabled);
+            }
             let fill = paint::state_fill(&t, Color32::TRANSPARENT, s);
             ui.painter().rect_filled(rect, t.radius.row, fill);
             let inner = rect.shrink2(vec2(t.space.row_x, 0.0));
@@ -380,6 +420,7 @@ impl Widget for MenuItem<'_> {
                 let (style, text, ink) = (&t.ty.body, &self.trailing, c.text.muted);
                 paint::text_in(ui, label, Align2::RIGHT_CENTER, style, text, ink);
             }
+            ui.set_opacity(opacity);
             if s.focus {
                 // Inside the row, so the popup's edge does not clip it.
                 ui.painter().rect_stroke(

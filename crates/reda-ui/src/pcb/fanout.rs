@@ -371,10 +371,7 @@ impl Command for OpenWindow {
                 "give at least one Footprint or Pad",
             ));
         }
-        let pcb = cx
-            .project()?
-            .pcb()
-            .ok_or_else(|| CommandError::unavailable("the Project has no PCB Document"))?;
+        let pcb = reda_engine::command::pcb_of(cx.project()?)?;
         for (i, target) in p.targets.iter().enumerate() {
             let known = match *target {
                 Target::Footprint(f) => pcb.footprint(f).is_some(),

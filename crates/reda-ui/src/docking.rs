@@ -16,8 +16,7 @@ pub mod windows;
 use std::collections::BTreeMap;
 
 use egui::{
-    Align2, Id, Key, Modifiers, Popup, Rect, Response, Role, Ui, UiBuilder, Vec2, ViewportBuilder,
-    ViewportId,
+    Align2, Id, Popup, Rect, Response, Role, Ui, UiBuilder, Vec2, ViewportBuilder, ViewportId,
 };
 use reda_engine::model::{DocumentKind, Scope, Uuid};
 use serde_json::{Value, json};
@@ -992,11 +991,7 @@ impl Cx<'_, '_> {
         // Menu key while the tab has focus.
         // A menu opened from the keyboard hangs below the tab rather than at the pointer.
         let by_key_id = Popup::default_response_id(&response).with("by-key");
-        let pressed = response.has_focus()
-            && ui.input_mut(|i| {
-                i.consume_key(Modifiers::SHIFT, Key::F10)
-                    || i.consume_key(Modifiers::NONE, Key::Menu)
-            });
+        let pressed = response.has_focus() && ui.input_mut(widgets::take_menu_key);
         let by_key = !response.secondary_clicked()
             && (pressed || ui.data(|d| d.get_temp::<bool>(by_key_id).unwrap_or(false)));
         let shown = if by_key {
@@ -1074,11 +1069,7 @@ impl Cx<'_, '_> {
 
     /// A menu item that closes the menu when clicked; `refused` greys it out.
     fn item(&mut self, ui: &mut Ui, label: String, refused: Option<String>) -> bool {
-        let response = ui.add_enabled(refused.is_none(), widgets::menu_item(label));
-        let clicked = response.clicked();
-        if let Some(reason) = refused {
-            response.disabled_tooltip(reason);
-        }
+        let clicked = (ui.add(widgets::menu_item(label).refused(refused))).clicked();
         if clicked {
             ui.close();
         }

@@ -464,11 +464,9 @@ fn new_menu(ui: &mut Ui, shell: &Shell, library: Option<Uuid>) -> Option<Action>
         let params = with_library(json!({}));
         picked = Some(Action::Call("library.resolve".into(), params));
     }
-    let upgrade = widgets::menu_item(tr!("library-upgrade"));
-    if (ui.add_enabled(library.is_some(), upgrade))
-        .disabled_tooltip(tr!("library-upgrade-which"))
-        .clicked()
-    {
+    let which = library.is_none().then(|| tr!("library-upgrade-which"));
+    let upgrade = widgets::menu_item(tr!("library-upgrade")).refused(which);
+    if ui.add(upgrade).clicked() {
         picked = library.map(Action::Upgrade);
     }
     if ui

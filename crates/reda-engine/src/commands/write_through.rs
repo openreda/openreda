@@ -7,8 +7,8 @@
 use std::collections::BTreeMap;
 
 use reda_command::{
-    AvailabilityContext, Command, CommandError, Context, Kind, Meta, NO_PROJECT, Registry,
-    Unavailable, nullable,
+    AvailabilityContext, Command, CommandError, Context, Kind, Meta, Registry, Unavailable,
+    nullable,
 };
 use reda_model::{FinishChoice, FootprintInstance, Uuid};
 use reda_pcb::{MechanicalSet, MechanicalSetParams};
@@ -16,7 +16,7 @@ use reda_schematic::{ComponentSet, ComponentSetParams};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::sync::{self, NO_PCB};
+use crate::sync;
 
 pub(crate) fn register_all(registry: &mut Registry) {
     registry.add(FootprintSet);
@@ -100,14 +100,7 @@ impl Command for FootprintSet {
     type Output = FootprintSetResult;
 
     fn available(&self, cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {
-        let reason = match cx.project {
-            None => NO_PROJECT,
-            Some(project) if project.pcb().is_none() => NO_PCB,
-            Some(_) => return Ok(()),
-        };
-        Err(Unavailable {
-            reason: reason.into(),
-        })
+        reda_command::needs_pcb(cx)
     }
 
     fn run(
@@ -187,10 +180,7 @@ impl Command for FootprintSet {
 /// The Footprint instances named by `uuids` (duplicates dropped), or `invalid_params` at
 /// `/footprints/i`.
 fn footprints(cx: &Context<'_>, uuids: &[Uuid]) -> Result<Vec<FootprintInstance>, CommandError> {
-    let pcb = cx
-        .project()?
-        .pcb()
-        .ok_or_else(|| CommandError::unavailable(NO_PCB))?;
+    let pcb = reda_command::pcb_of(cx.project()?)?;
     if uuids.is_empty() {
         return Err(CommandError::invalid_params(
             "/footprints",

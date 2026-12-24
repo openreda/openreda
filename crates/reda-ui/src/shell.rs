@@ -319,6 +319,10 @@ pub struct Shell {
     /// What the highlight marks were last worked out from: the selection, the
     /// [`Highlight`], the edit count and the switches.
     probed: Option<(Selection, Highlight, u64, CrossProbe, bool)>,
+    /// The Schematic Sheets that hold something highlighted, worked out with the marks.
+    highlighted_sheets: Vec<Uuid>,
+    /// How often a Project was opened, created or closed.
+    project_changes: u64,
     /// Live hover: the Net under the cursor on the board, and the Net whose outline the
     /// canvas drew last frame (see [`crate::pcb::live_hover`]).
     live_hover: (Option<Uuid>, Option<Uuid>),
@@ -607,6 +611,8 @@ impl Shell {
             masking: Default::default(),
             aligned: Default::default(),
             probed: None,
+            highlighted_sheets: Vec::new(),
+            project_changes: 0,
             live_hover: (None, None),
             edits: 0,
             keymap: Keymap::default(),
@@ -727,6 +733,18 @@ impl Shell {
             .view()
             .get::<Highlight>()
             .expect("the Shell installs its Highlight")
+    }
+
+    /// The Schematic Sheets that hold something highlighted, in Project order
+    /// ([`cross_probe::Marks::sheets`](crate::cross_probe::Marks::sheets)).
+    pub fn highlighted_sheets(&self) -> &[Uuid] {
+        &self.highlighted_sheets
+    }
+
+    /// Counts the Projects opened, created and closed, so that UI state about the open
+    /// one can tell it from the same Project opened again.
+    pub(crate) fn project_changes(&self) -> u64 {
+        self.project_changes
     }
 
     /// The active canvas Tool; it changes through `tool.activate`.

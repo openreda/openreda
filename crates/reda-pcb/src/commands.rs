@@ -66,7 +66,7 @@ pub use text::{DEFAULT_TEXT_HEIGHT, DEFAULT_TEXT_THICKNESS};
 
 use reda_command::nullable;
 use reda_command::{
-    AvailabilityContext, CommandError, Context, Length, NO_PROJECT, Registry, Unavailable,
+    AvailabilityContext, CommandError, Context, Length, Registry, Unavailable, no_pcb,
 };
 use reda_model::geom::Nm;
 use reda_model::{PcbDocument, Uuid};
@@ -144,34 +144,22 @@ pub fn register_detachable(registry: &mut Registry) {
     registry.add(fanout::FanoutPreview);
 }
 
-/// Why a PCB Command cannot run in a Project without a PCB Document.
-const NO_PCB: &str = "the Project has no PCB Document; add one with `document.add {kind: pcb}`";
-
 /// The availability of every PCB Command: an open Project with a PCB Document.
 fn needs_pcb(cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {
-    let reason = match cx.project {
-        None => NO_PROJECT,
-        Some(project) if project.pcb().is_none() => NO_PCB,
-        Some(_) => return Ok(()),
-    };
-    Err(Unavailable {
-        reason: reason.into(),
-    })
+    reda_command::needs_pcb(cx)
 }
 
 /// The Project's PCB Document, as the edit has left it so far.
 fn pcb<'c>(cx: &'c Context<'_>) -> Result<&'c PcbDocument, CommandError> {
-    cx.project()?
-        .pcb()
-        .ok_or_else(|| CommandError::unavailable(NO_PCB))
+    reda_command::pcb_of(cx.project()?)
 }
 
 /// The board's copper index, with the Zone fills the Project holds for it (stale ones
 /// too: they stay copper until the next fill), kept in the Project between edits.
 fn board_copper(cx: &Context<'_>) -> Result<std::sync::Arc<crate::Copper>, CommandError> {
-    pcb(cx)?;
-    crate::Copper::of_with_fonts(cx.project()?, cx.fonts())
-        .ok_or_else(|| CommandError::unavailable(NO_PCB))
+    let project = cx.project()?;
+    crate::Copper::of_with_fonts(project, cx.fonts())
+        .ok_or_else(|| CommandError::unavailable(no_pcb(project)))
 }
 
 /// What a Command that creates one object returns.

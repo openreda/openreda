@@ -141,8 +141,8 @@ impl Active {
 /// The Commands the keys pressed this frame in `ctx`'s window bind, resolved and ready to
 /// run; keys whose Command cannot run now are left out, as their greyed menu items. With a
 /// dialog open (`dialog` names its undo stack) only global keys apply. A focused Panel
-/// keeps the canvas's keys (Del, Mod+C, the Tools') off it, and a focused button keeps the
-/// plain keys (Space presses it). On a canvas in 3D a Tool key runs `view.2d` before its
+/// keeps the canvas's keys (Del, Mod+C, the Tools') off it, and a focused button or an open
+/// menu keeps the plain keys (Space presses it). On a canvas in 3D a Tool key runs `view.2d` before its
 /// Tool, and an editing key runs nothing but says in the status bar that editing is in
 /// 2D ([`in_3d`]).
 pub fn resolve_keys(
@@ -163,7 +163,8 @@ pub fn resolve_keys(
     if dialog.is_some() || panel {
         active = Active::default();
     }
-    let widget_focused = ctx.egui_wants_keyboard_input();
+    // An open menu has the plain keys too: Escape closes it and leaves the Tool alone.
+    let widget_focused = ctx.egui_wants_keyboard_input() || egui::Popup::is_any_open(ctx);
     let registry = shell.engine().registry();
     let edits = |id: &str| registry.get(id).is_some_and(|m| m.kind == Kind::Edit);
     let presses = ctx.input_mut(|i| {

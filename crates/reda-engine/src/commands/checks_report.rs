@@ -11,7 +11,7 @@ mod length;
 
 use std::path::PathBuf;
 
-use reda_command::{Command, CommandError, Context, Kind, Meta, Registry};
+use reda_command::{Command, CommandError, Context, Kind, Meta, Registry, no_pcb};
 use reda_model::{DrcCheck, Project, Severity, Uuid, Violation, Waiver};
 use reda_pcb::DrcRunParams;
 use reda_schematic::erc::ErcRunParams;
@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::fs::write_atomic;
-use crate::sync::{self, NO_PCB};
+use crate::sync;
 
 pub(crate) fn register_all(registry: &mut Registry) {
     registry.add(ChecksReport);
@@ -167,16 +167,15 @@ fn build(
             (Report::checks("drc", project, to_value(&run)?), count)
         }
         ReportOf::Sync(SyncReportParams {}) => {
-            let list = sync::plan(project, cx).ok_or_else(|| CommandError::unavailable(NO_PCB))?;
+            let list = sync::plan(project, cx)
+                .ok_or_else(|| CommandError::unavailable(no_pcb(project)))?;
             let count = list.count;
             (Report::Sync(to_value(&list)?), count)
         }
         ReportOf::Length(LengthReportParams { all }) => {
-            let pcb = project
-                .pcb()
-                .ok_or_else(|| CommandError::unavailable(NO_PCB))?;
+            let pcb = reda_command::pcb_of(project)?;
             let copper = reda_pcb::Copper::of_with_fonts(project, cx.fonts())
-                .ok_or_else(|| CommandError::unavailable(NO_PCB))?;
+                .ok_or_else(|| CommandError::unavailable(no_pcb(project)))?;
             let report = reda_pcb::length::report::board(pcb, &copper, all);
             let count = report.members.len();
             (Report::Length(report), count)

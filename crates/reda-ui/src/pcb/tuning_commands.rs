@@ -8,7 +8,7 @@
 
 use reda_engine::command::{
     AvailabilityContext, Command, CommandError, Context, Kind, Meta, Need, NoParams, Permission,
-    Preset, Registry, Unavailable,
+    Preset, Registry, Unavailable, needs_pcb,
 };
 use reda_engine::model::{Member, TuningAim};
 use schemars::JsonSchema;
@@ -35,18 +35,6 @@ pub fn register_all(registry: &mut Registry) {
     // those.
     let edit = Need::own(Permission::DraftEdit);
     registry.also_needs(|id| TuningCommand::from_id(id).is_some(), &edit);
-}
-
-fn needs_pcb(cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {
-    match cx.project {
-        Some(p) if p.pcb().is_some() => Ok(()),
-        Some(_) => Err(Unavailable {
-            reason: "the Project has no PCB Document".into(),
-        }),
-        None => Err(Unavailable {
-            reason: "no Project is open".into(),
-        }),
-    }
 }
 
 /// Refuses unless the Tuning Tool is active.

@@ -4,7 +4,7 @@
 
 use reda_engine::command::{
     AvailabilityContext, Command, CommandError, Context, Kind, Meta, NoParams, Preset, Registry,
-    Unavailable,
+    Unavailable, needs_pcb,
 };
 use reda_engine::model::{CopperRole, LayerKind, LayerSet, ObjectType, Side, Uuid};
 use reda_engine::preferences::{InactiveLayerMode, Units};
@@ -33,24 +33,10 @@ pub fn register_all(registry: &mut Registry) {
     registry.add(UnitsToggle);
 }
 
-fn needs_pcb(cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {
-    match cx.project {
-        Some(p) if p.pcb().is_some() => Ok(()),
-        Some(_) => Err(Unavailable {
-            reason: "the Project has no PCB Document".into(),
-        }),
-        None => Err(Unavailable {
-            reason: "no Project is open".into(),
-        }),
-    }
-}
-
 /// The board's Layer set.
 fn layer_set(cx: &Context<'_>) -> Result<LayerSet, CommandError> {
     let project = cx.project()?;
-    let pcb = project
-        .pcb()
-        .ok_or_else(|| CommandError::unavailable("the Project has no PCB Document"))?;
+    let pcb = reda_engine::command::pcb_of(project)?;
     Ok(pcb.layers().clone())
 }
 
@@ -669,11 +655,7 @@ impl Command for UnitsToggle {
     }
 
     fn run(&self, cx: &mut Context<'_>, _: NoParams) -> Result<UnitsNow, CommandError> {
-        let pcb = cx
-            .project()?
-            .pcb()
-            .map(|pcb| pcb.uuid)
-            .ok_or_else(|| CommandError::rejected("the Project has no PCB Document"))?;
+        let pcb = reda_engine::command::pcb_of(cx.project()?)?.uuid;
         let view = board_view(cx)?;
         let units = match view.units {
             Units::Mm => Units::Mil,

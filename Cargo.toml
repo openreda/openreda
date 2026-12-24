@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.4.5"
+version = "0.4.6"
 edition = "2024"
 rust-version = "1.96"
 license = "GPL-3.0-or-later"
@@ -69,6 +69,9 @@ egui_kittest = { version = "0.37", features = ["wgpu", "snapshot"] }
 # Reads a JPEG laid over a Model while a Part draft is reviewed (reda-ui): the decoder below
 # `image`, used directly for its limit on the size. MIT, Apache-2.0 or Zlib.
 zune-jpeg = "0.5"
+# Grapheme clusters, so that a name shortened in the Projects panel is never cut inside one.
+# The Unicode tables are egui's own, already built through it. MIT or Apache-2.0.
+unicode-segmentation = "1.13"
 # Native file dialogs (xdg-portal on Linux, no GTK).
 rfd = "0.17"
 # The UI's string catalogue.

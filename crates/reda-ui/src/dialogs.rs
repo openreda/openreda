@@ -86,6 +86,8 @@ pub fn answer_next_pick(path: Option<PathBuf>) {
     ANSWERS.with(|a| a.borrow_mut().push_back(path));
 }
 
+pub use crate::os::keep_shown_folders;
+
 /// Native file pickers. Each runs on its own thread, so the window keeps drawing; the
 /// answer is collected with [`FileDialogs::poll`].
 #[derive(Default)]

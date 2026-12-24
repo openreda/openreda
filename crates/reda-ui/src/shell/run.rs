@@ -315,6 +315,7 @@ impl Shell {
             },
         }
         if matches!(base, "project.open" | "project.new" | "project.close") {
+            self.project_changes += 1;
             self.forget_3d_screens();
         }
         if base == "view.footprint_tool.set"

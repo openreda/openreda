@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 use reda_command::{
     Angle, AvailabilityContext, Command, CommandError, Context, Delay, HoleParam, Kind, Length,
-    Meta, NO_PROJECT, RatioParam, Registry, Unavailable, ZoneConnectionParam,
+    Meta, RatioParam, Registry, Unavailable, ZoneConnectionParam,
 };
 use reda_library::edit::{GraphicPatch, PadPatch, PointParam, ShapeParam, present};
 use reda_model::look::with_look_of;
@@ -21,7 +21,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub(crate) use crate::library::footprint_hash;
-use crate::sync::NO_PCB;
 
 pub(crate) fn register_all(registry: &mut Registry) {
     registry.add(PcbPadEdit);
@@ -32,20 +31,11 @@ pub(crate) fn register_all(registry: &mut Registry) {
 }
 
 pub(crate) fn needs_pcb(cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {
-    let reason = match cx.project {
-        None => NO_PROJECT,
-        Some(project) if project.pcb().is_none() => NO_PCB,
-        Some(_) => return Ok(()),
-    };
-    Err(Unavailable {
-        reason: reason.into(),
-    })
+    reda_command::needs_pcb(cx)
 }
 
 pub(crate) fn pcb<'a>(cx: &'a Context<'_>) -> Result<&'a PcbDocument, CommandError> {
-    cx.project()?
-        .pcb()
-        .ok_or_else(|| CommandError::unavailable(NO_PCB))
+    reda_command::pcb_of(cx.project()?)
 }
 
 /// The copy a PCB copy came from: its `edited_from` copy, or itself when it isn't edited.

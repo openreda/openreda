@@ -96,9 +96,7 @@ impl Command for CreateBetween {
 
     fn run(&self, cx: &mut Context<'_>, p: CreateBetweenParams) -> Result<Value, CommandError> {
         let project = cx.project()?;
-        let pcb = project
-            .pcb()
-            .ok_or_else(|| CommandError::unavailable("the Project has no PCB Document"))?;
+        let pcb = reda_engine::command::pcb_of(project)?;
         let source = p
             .source
             .ok_or_else(|| CommandError::invalid_params("/source", "name the source Component"))?;

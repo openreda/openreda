@@ -6,7 +6,7 @@
 
 use reda_engine::command::{
     AvailabilityContext, Command, CommandError, Context, Kind, Meta, NoParams, Registry,
-    Unavailable,
+    Unavailable, needs_pcb,
 };
 use reda_engine::model::{PcbDocument, Uuid};
 use reda_engine::pcb::select::{self, Picked, Scope};
@@ -28,27 +28,13 @@ pub fn register_all(registry: &mut Registry) {
     registry.add(Widen);
 }
 
-fn needs_pcb(cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {
-    match cx.project {
-        Some(p) if p.pcb().is_some() => Ok(()),
-        Some(_) => Err(Unavailable {
-            reason: "the Project has no PCB Document".into(),
-        }),
-        None => Err(Unavailable {
-            reason: "no Project is open".into(),
-        }),
-    }
-}
-
 /// Picks with `pick` from the board and its copper, then makes that the selection.
 fn select_with(
     cx: &mut Context<'_>,
     pick: impl FnOnce(&PcbDocument, &Copper) -> Result<Picked, CommandError>,
 ) -> Result<SelectionSetResult, CommandError> {
     let project = cx.project()?;
-    let pcb = project
-        .pcb()
-        .ok_or_else(|| CommandError::unavailable("the Project has no PCB Document"))?;
+    let pcb = reda_engine::command::pcb_of(project)?;
     let copper = Copper::of(project).expect("the Project has a PCB Document");
     let picked = pick(pcb, &copper)?;
     let selection = Selection {
@@ -340,9 +326,7 @@ impl Command for Connected {
     ) -> Result<SelectionSetResult, CommandError> {
         let mut selection = cx.view::<Selection>()?.clone();
         let project = cx.project()?;
-        let pcb = project
-            .pcb()
-            .ok_or_else(|| CommandError::unavailable("the Project has no PCB Document"))?;
+        let pcb = reda_engine::command::pcb_of(project)?;
         let copper = Copper::of(project).expect("the Project has a PCB Document");
         let seeds = match &p.seeds {
             Some(seeds) => {
@@ -426,9 +410,7 @@ impl Command for Widen {
             };
         }
         let project = cx.project()?;
-        let pcb = project
-            .pcb()
-            .ok_or_else(|| CommandError::unavailable("the Project has no PCB Document"))?;
+        let pcb = reda_engine::command::pcb_of(project)?;
         let copper = Copper::of(project).expect("the Project has a PCB Document");
         let seeds = seed_items(pcb, &cycle.start.objects, &cycle.start.pads);
         if seeds.is_empty() {
