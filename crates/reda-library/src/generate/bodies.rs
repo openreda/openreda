@@ -15,7 +15,7 @@
 
 use reda_command::{CommandError, Length};
 use reda_model::geom::{Nm, Point};
-use reda_model::{Body, BodyOutline, ExtrudedBody, Material, NamedMaterial, Uuid};
+use reda_model::{Body, BodyOutline, Material, NamedMaterial, Uuid};
 
 use super::ipc;
 
@@ -43,14 +43,9 @@ pub struct PlannedBody {
 }
 
 impl PlannedBody {
-    pub fn into_body(self, uuid: Uuid) -> Body {
-        Body::Extruded(ExtrudedBody {
-            uuid,
-            outline: self.outline,
-            bottom: self.bottom,
-            top: self.top,
-            material: self.material,
-        })
+    pub fn into_body(self, uuid: Uuid) -> Result<Body, CommandError> {
+        Body::extruded(uuid, self.outline, [self.bottom, self.top], self.material)
+            .map_err(CommandError::rejected)
     }
 }
 

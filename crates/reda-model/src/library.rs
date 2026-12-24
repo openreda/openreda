@@ -9,7 +9,7 @@ use reda_geom::{Bounds, Millideg, Nm, Point};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{Body, Guide, ModelHash, ModelInfo, Pad, Uuid};
+use crate::{Body, Guide, ModelHash, ModelInfo, ModelUse, Pad, Uuid};
 
 /// A Library's own description, stored in `<name>.redalib` at the root of its folder.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -180,8 +180,8 @@ pub struct Footprint {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub guides: Vec<Guide>,
     /// Its 3D Bodies, in order; every one is drawn and
-    /// exported. With none, a Stand-in Body is drawn. Unlike `guides`, placed copies keep
-    /// them, so a board's 3D view draws them.
+    /// exported. Unlike `guides`, placed copies keep them, so a board's 3D view draws
+    /// them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bodies: Vec<Body>,
     /// The generator Command and resolved params that made it. It lives only in the
@@ -220,10 +220,11 @@ impl Footprint {
 
     /// The top of its Bodies: the highest point any reaches above the board surface on
     /// its side, a Model Body's from its Model's box (`model` gives what is known of each
-    /// Model by hash). `None` when no Body has a top: none at all, or only Model Bodies
-    /// whose Models draw nothing.
-    pub fn bodies_top(&self, model: &dyn Fn(&str) -> Option<ModelInfo>) -> Option<Nm> {
-        self.bodies.iter().filter_map(|b| b.top(model)).max()
+    /// Model as the Body uses it). `None` when that is not known: there is no Body, or one is a Model
+    /// Body whose Model is missing or draws nothing, which may be the tallest.
+    pub fn bodies_top(&self, model: &dyn Fn(&ModelUse) -> Option<ModelInfo>) -> Option<Nm> {
+        let tops: Option<Vec<Nm>> = self.bodies.iter().map(|b| b.top(model)).collect();
+        tops?.into_iter().max()
     }
 
     /// The Models its Model Bodies place, each once, in Body order.
@@ -235,11 +236,6 @@ impl Footprint {
             }
         }
         seen
-    }
-
-    /// [`Footprint::models`] as text.
-    pub fn models_str(&self) -> Vec<&str> {
-        self.models().into_iter().map(ModelHash::as_str).collect()
     }
 
     /// The Guide with `uuid`, if the Footprint has it.
@@ -602,6 +598,11 @@ pub struct Part {
     /// Where an imported Part came from. Elements made in REDA have none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provenance: Option<Box<Provenance>>,
+    /// The record in `models/` that says what the Part prints and in which finishes, by
+    /// digest. Only a Part that a family
+    /// makes has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<ModelHash>,
 }
 
 /// Where an imported Library element came from, kept with the element so its terms travel

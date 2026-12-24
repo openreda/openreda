@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{DocumentRenderParams, DocumentRenderResult, MAX_SIZE, RenderFormat, RenderView};
 use crate::color::Theme;
+use crate::quality::Quality;
 
 /// Draws a Board Image of the PCB Document in the request: the engine's, since the 3D
 /// Scene is built by `reda-3d`. The params are checked already; the Show set's
@@ -75,11 +76,14 @@ pub struct Render3d<'a> {
     pub objects: Option<&'a [Uuid]>,
     pub show: RenderShow,
     pub include_not_fitted: bool,
+    pub logos: bool,
     pub highlight: &'a [Uuid],
     /// The longer side in pixels, 1 to [`MAX_SIZE`].
     pub size: u32,
     pub theme: Theme,
     pub background: RenderBackground,
+    /// Drawn so, or not at all.
+    pub quality: Quality,
 }
 
 /// A drawn Board Image.
@@ -104,12 +108,14 @@ pub struct RenderedCamera {
     pub projection: RenderProjection,
 }
 
-/// A Model a Board Image left out or replaced by a Stand-in Body, as the STEP export
-/// lists them.
+/// Something a Board Image should show and doesn't. Nothing is drawn in its place.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct RenderProblem {
     /// The Component's Designator.
     pub designator: String,
+    /// The Body; left out for a Component whose Footprint has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body: Option<Uuid>,
     /// The Model's file name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file: Option<String>,
@@ -136,10 +142,15 @@ pub(super) fn run(
         objects,
         show: p.show.unwrap_or_default(),
         include_not_fitted: p.include_not_fitted.unwrap_or(false),
+        logos: p.logos.unwrap_or(true),
         highlight: &p.highlight,
         size: p.size,
         theme: p.theme.into(),
         background: p.background.unwrap_or_default(),
+        quality: Quality {
+            antialiasing: p.antialiasing.unwrap_or_default(),
+            shadows: p.shadows.unwrap_or_default(),
+        },
     };
     cx.check_cancelled()?;
     let out = image(cx, &request)?;
@@ -210,7 +221,10 @@ pub(super) fn refuse_3d_only(p: &DocumentRenderParams) -> Result<(), CommandErro
             "include_not_fitted",
             p.include_not_fitted.is_some(),
         ),
+        ("logos", "logos", p.logos.is_some()),
         ("background", "background", p.background.is_some()),
+        ("antialiasing", "antialiasing", p.antialiasing.is_some()),
+        ("shadows", "shadows", p.shadows.is_some()),
     ];
     refuse_given(
         &three_d,

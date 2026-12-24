@@ -751,13 +751,11 @@ impl Capture<'_> {
         instance: &FootprintInstance,
     ) -> Result<TemplateHole, CommandError> {
         let used = Self::unedited(pcb, instance).clone();
-        let mut found: Vec<&reda_model::Part> = index
-            .parts()
-            .map(|(_, p)| p)
-            .filter(|p| {
-                p.component_type == ComponentType::Mechanical
-                    && p.footprints.contains(&used.footprint.uuid)
-            })
+        let mut found: Vec<&reda_model::Part> = (index.parts_using(used.footprint.uuid))
+            .into_iter()
+            .filter(|hit| hit.part.component_type() == ComponentType::Mechanical)
+            .filter_map(|hit| index.part(hit.part.uuid()))
+            .filter(|p| p.footprints.contains(&used.footprint.uuid))
             .collect();
         found.sort_by(|a, b| {
             let named = |p: &reda_model::Part| p.fields.value != instance.fields.value;

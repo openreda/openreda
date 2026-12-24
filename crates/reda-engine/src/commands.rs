@@ -1,8 +1,15 @@
 //! The engine's own Commands: Project files, undo and redo, and, later, cross-Document
 //! work.
 
+pub mod appearance;
+pub mod authoring;
+pub mod backups;
 pub mod board_template;
 pub mod checks_report;
+pub mod collection;
+pub mod compatibility;
+pub mod contact_sheet;
+pub mod contacts;
 pub mod document;
 pub mod element_copy;
 pub mod element_delete;
@@ -15,9 +22,13 @@ pub mod fab_preset;
 pub mod free_pad_edit;
 pub mod history;
 pub mod import_part;
+pub mod inspection;
 pub mod library;
 pub mod library_check;
 pub mod local_edits;
+pub mod measure_package;
+pub mod migration;
+pub mod model_package;
 pub mod model_picks;
 pub mod models;
 pub mod net_info;
@@ -25,15 +36,18 @@ pub mod object_defaults;
 pub mod output_run;
 pub mod package;
 pub mod pcb_update;
+mod permission;
 pub mod port_partners;
 pub mod preferences;
 pub mod project;
+mod project_recover;
 pub mod properties;
 pub mod query;
 pub mod reannotate;
 pub mod recovery;
 pub mod relink;
 pub mod rules_file;
+mod settings;
 pub mod silkscreen;
 pub mod similar;
 pub mod symbol_wizard;
@@ -50,6 +64,7 @@ use serde::{Deserialize, Deserializer};
 
 /// Adds every Command defined in `reda-engine`.
 pub fn register_all(registry: &mut Registry) {
+    permission::register_all(registry);
     board_template::register_all(registry);
     checks_report::register_all(registry);
     document::register_all(registry);
@@ -62,7 +77,19 @@ pub fn register_all(registry: &mut Registry) {
     history::register_all(registry);
     import_part::register_all(registry);
     library::register_all(registry);
+    collection::register_all(registry);
+    contact_sheet::register_all(registry);
+    inspection::register_all(registry);
     models::register_all(registry);
+    appearance::register_all(registry);
+    authoring::register_all(registry);
+    contacts::register_all(registry);
+    backups::register_all(registry);
+    settings::register_all(registry);
+    compatibility::register_all(registry);
+    migration::register_all(registry);
+    model_package::register_all(registry);
+    measure_package::register_all(registry);
     where_used::register_all(registry);
     element_copy::register_all(registry);
     element_delete::register_all(registry);

@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "uuid": "8cfbe3b3-4804-424c-a322-21f2b77aca92",
   "name": "Board in Adafruit Feather format",
   "description": "A 50.8 x 22.86 mm board in the Adafruit Feather format, for Feather mainboards and FeatherWings, which share the outline. The USB end is at the left (X = 0). The male headers are on the bottom. Adafruit plates the two mounting holes at the USB end; swap in plated holes there if you need them. Adafruit and Feather are used only to describe compatibility.",

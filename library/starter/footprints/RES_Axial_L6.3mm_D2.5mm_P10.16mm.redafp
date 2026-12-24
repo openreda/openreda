@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "footprint": {"uuid":"afd4eee0-373d-4487-aade-3ad89f20f99d","name":"RES_Axial_L6.3mm_D2.5mm_P10.16mm","description":"Axial resistor, 0207 body (6.3 × 2.5 mm), leads 10.16 mm apart","height":2500000},
   "pads": [
     {"uuid":"670c3969-f1f4-4732-bbf4-a72a224e8ae3","number":"1","kind":"plated_through_hole","shape":"rect","at":{"x":-5080000,"y":0},"rotation":0,"width":1600000,"height":1600000,"hole":{"width":800000,"height":800000}},

@@ -14,16 +14,19 @@ pub enum Section {
     Pins,
     Units,
     Footprints,
+    /// How the Models and print look.
+    Appearance,
 }
 
 impl Section {
     /// Every section, in the order page 2 shows them.
-    pub const ALL: [Section; 5] = [
+    pub const ALL: [Section; 6] = [
         Section::Fields,
         Section::Symbol,
         Section::Pins,
         Section::Units,
         Section::Footprints,
+        Section::Appearance,
     ];
 
     /// The section's heading.
@@ -34,6 +37,7 @@ impl Section {
             Section::Pins => tr!("library-update-section-pins"),
             Section::Units => tr!("library-update-section-units"),
             Section::Footprints => tr!("library-update-section-footprints"),
+            Section::Appearance => tr!("library-update-section-appearance"),
         }
     }
 }
@@ -110,12 +114,63 @@ pub fn change(change: &Value) -> (Section, String) {
                     text += &crate::i18n::translate(label, &[("pads", crate::i18n::arg(pads))]);
                 }
             }
+            if change["graphics"] == true {
+                text += &tr!("library-update-graphics-changed");
+            }
+            for body in change["bodies"].as_array().into_iter().flatten() {
+                text += &tr!(
+                    "library-update-body",
+                    name = body["name"].as_str().unwrap_or_default().to_owned(),
+                    what = body_parts(body)
+                );
+            }
             (Section::Footprints, text)
         }
+        "look" => {
+            let mut what = Vec::new();
+            if change.get("revision").is_some() {
+                what.push(tr!("library-update-look-model"));
+            }
+            if change["finishes"] == true || change.get("finish").is_some() {
+                what.push(tr!("library-update-look-finishes"));
+            }
+            if change["material"] == true {
+                what.push(tr!("library-update-look-colour"));
+            }
+            (
+                Section::Appearance,
+                tr!(
+                    "library-update-look",
+                    name = s("name"),
+                    footprint = s("footprint_name"),
+                    what = what.join(", ")
+                ),
+            )
+        }
+        "print" => (Section::Appearance, tr!("library-update-print")),
         "footprint_order" => (Section::Footprints, tr!("library-update-footprint-order")),
         "footprint_choice" => (Section::Footprints, tr!("library-update-footprint-choice")),
         other => (Section::Fields, other.to_owned()),
     }
+}
+
+/// What changed of a Body, in words.
+fn body_parts(body: &Value) -> String {
+    match body["change"].as_str().unwrap_or_default() {
+        "added" => return tr!("library-update-body-added"),
+        "removed" => return tr!("library-update-body-removed"),
+        _ => {}
+    }
+    let parts = body["parts"].as_array().into_iter().flatten();
+    let parts = parts.filter_map(Value::as_str).map(|part| match part {
+        "geometry" => tr!("library-update-body-geometry"),
+        "configurations" => tr!("library-update-body-configurations"),
+        "contacts" => tr!("library-update-body-contacts"),
+        "placement" => tr!("library-update-body-placement"),
+        "pads" => tr!("library-update-body-pads"),
+        other => other.to_owned(),
+    });
+    parts.collect::<Vec<_>>().join(", ")
 }
 
 /// A Problem of a preview in words.
@@ -129,6 +184,31 @@ pub fn problem(problem: &Value) -> String {
         ),
         "placed_unit_removed" => tr!("library-update-placed-unit-removed", unit = s("unit")),
         "no_symbol" => tr!("library-update-no-symbol"),
+        "print_does_not_fit" => {
+            let (role, why) = (s("role"), s("why"));
+            match problem["aspect"].as_str() {
+                Some("footprints") => {
+                    tr!(
+                        "library-update-print-needs-footprints",
+                        role = role,
+                        why = why
+                    )
+                }
+                _ => tr!(
+                    "library-update-print-needs-appearance",
+                    role = role,
+                    why = why
+                ),
+            }
+        }
+        "look_needs_footprints" => {
+            tr!("library-update-look-needs-footprints", name = s("name"))
+        }
+        "choice_gone" => match problem["choice"].as_str() {
+            Some("configuration") => tr!("library-update-configuration-gone", name = s("name")),
+            _ => tr!("library-update-finish-gone", name = s("name")),
+        },
+        "dependency_lost" => tr!("library-update-dependency-lost", what = s("what")),
         other => other.to_owned(),
     }
 }

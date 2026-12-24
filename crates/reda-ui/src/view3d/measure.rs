@@ -12,6 +12,7 @@
 
 use egui::{Align2, Id, Order, Pos2, Rect, Stroke, Ui, pos2, vec2};
 use reda_3d::Span;
+use reda_engine::model::Uuid;
 use reda_engine::model::geom::Nm;
 use reda_engine::preferences::Units;
 
@@ -27,15 +28,22 @@ pub struct Measure {
     pub first: Option<[f64; 3]>,
     /// The last span taken, shown until the next first click.
     pub span: Option<Span>,
+    /// Whether an end taken is a place on the mesh of an imported Model and none of its
+    /// geometry: the span is an estimate then.
+    pub estimate: bool,
 }
 
 impl Measure {
     /// A click on the snapped `point`: the first end of a new span, or the second of the
     /// one being taken.
-    pub fn click(&mut self, point: [f64; 3]) {
+    pub fn click(&mut self, point: [f64; 3], estimate: bool) {
         match self.first.take() {
-            Some(from) => self.span = Some(Span { from, to: point }),
+            Some(from) => {
+                self.span = Some(Span { from, to: point });
+                self.estimate |= estimate;
+            }
             None => {
+                self.estimate = estimate;
                 self.first = Some(point);
                 self.span = None;
             }
@@ -74,7 +82,12 @@ pub(crate) fn ends_nothing(
 pub(crate) struct Hover {
     pub pointer: Pos2,
     pub point: [f64; 3],
+    /// Whether it is only a place on the mesh of an imported Model.
+    pub estimate: bool,
     pub height: Option<f64>,
+    /// The Component whose place this is and of which nothing is drawn: the point is the
+    /// board's, and the Component's own height is not known.
+    pub missing: Option<Uuid>,
 }
 
 /// Where board point `p` (mm) shows on a view in `rect`, in either projection; `None`
@@ -98,7 +111,7 @@ pub fn project(orbit: &Orbit, rect: Rect, p: [f64; 3]) -> Option<Pos2> {
 }
 
 /// A length in mm, written in `units`.
-fn length(mm: f64, units: Units) -> String {
+pub(crate) fn length(mm: f64, units: Units) -> String {
     format_length(Nm((mm * 1e6).round() as i64), units)
 }
 
@@ -116,6 +129,8 @@ pub(crate) fn span_text(span: &Span, units: Units) -> String {
 
 /// Draws Measure over canvas `rect` (id `id`) seen through `orbit`: the span taken, the
 /// span being taken out to the pointer, the snapped point and the readout by the pointer.
+/// `component` names a placed Footprint.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn show(
     ui: &Ui,
     id: Id,
@@ -123,6 +138,7 @@ pub(crate) fn show(
     orbit: &Orbit,
     measure: &Measure,
     hover: Option<Hover>,
+    component: &dyn Fn(Uuid) -> String,
     units: Units,
 ) {
     let t = ui.tokens();
@@ -142,6 +158,15 @@ pub(crate) fn show(
     };
     if let Some(span) = &measure.span {
         show_span(ui, id, rect, orbit, span, units);
+        if measure.estimate {
+            super::pick::floating(
+                ui,
+                id.with("view3d-measure-estimate"),
+                rect.center_top() + vec2(0.0, 12.0),
+                Align2::CENTER_TOP,
+                tr!("view3d-clearance-estimate"),
+            );
+        }
     }
     if let Some(first) = measure.first {
         match hover {
@@ -161,7 +186,15 @@ pub(crate) fn show(
     if let Some(h) = hover
         && let Some(height) = h.height
     {
-        let text = tr!("view3d-measure-height", height = length(height, units));
+        let mut text = tr!("view3d-measure-height", height = length(height, units));
+        if h.estimate {
+            text.push('\n');
+            text += &tr!("view3d-clearance-estimate");
+        }
+        if let Some(missing) = h.missing {
+            text.push('\n');
+            text += &tr!("view3d-missing-height", component = component(missing));
+        }
         label(
             ui,
             id.with("view3d-measure-height"),

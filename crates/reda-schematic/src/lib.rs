@@ -61,7 +61,7 @@ pub use ports::{
     PowerPortAdd, PowerPortAddParams, PowerPortAddResult, PowerPortSet, PowerPortSetParams,
     ProjectNets, ProjectNetsResult, SetResult, default_power_port_style,
 };
-pub use properties::{ComponentSet, ComponentSetParams, ComponentSetResult};
+pub use properties::{ComponentSet, ComponentSetParams, ComponentSetResult, chosen_footprint};
 pub use route::{
     Avoid, Obstacles, Options, Route, RouteError, WireRoute, WireRouteParams, WireRouteResult,
     route,
@@ -77,12 +77,14 @@ pub use similar::{
 pub use unit_cycle::{UnitCycle, UnitCycleParams, UnitCycleResult};
 pub use unit_move::{UnitMove, UnitMoveParams, UnitMoveResult};
 pub use update::{
-    Aspect, Cell, CellAction, CellCase, CellRef, ComponentAspects, ComponentStatus,
-    ComponentUpdate, FootprintChange, FromTo, LibraryStatus, LibraryStatusParams,
-    LibraryStatusQuery, LibraryStatusResult, LostLocalEdits, PartChange, PartsOf, Problem,
-    ResetSettingsParams, ResetUpdateSettings, SettingsParams, SettingsReset, UpdateApplied,
-    UpdateFromLibrary, UpdateFromLibraryParams, UpdateParams, UpdatePreview, UpdateResult,
-    footprint_change, library_statuses,
+    Aspect, BodyChange, BodyPart, Cell, CellAction, CellCase, CellRef, Choice, ComponentAspects,
+    ComponentStatus, ComponentUpdate, FootprintChange, FromTo, Held, LibraryStatus,
+    LibraryStatusParams, LibraryStatusQuery, LibraryStatusResult, Mechanical, Mixed, PartChange,
+    PartsOf, Problem, ResetSettingsParams, ResetUpdateSettings, Reviewed, SettingsParams,
+    SettingsReset, SharedChange, Side, Sides, Unprinted, UpdateApplied, UpdateFromLibrary,
+    UpdateFromLibraryParams, UpdateHost, UpdateParams, UpdatePreview, UpdateResult, check_reviewed,
+    footprint_change, gone_choices, has_native, has_step, library_statuses, look_changes, mix,
+    needs_footprints, print_problems, replaced, to_review, unreviewed, updated, why_blocked,
 };
 pub use update::{
     KeepFields, ReplaceParams, ReplacePart, ReplacePartParams, ReplacePreview,
@@ -95,19 +97,15 @@ pub use wiring::{
 
 /// Adds every Command defined in `reda-schematic`.
 pub fn register_all(registry: &mut Registry) {
-    register_all_with_user(
-        registry,
-        reda_command::os_user_name,
-        update::no_lost_local_edits,
-    );
+    register_all_with_user(registry, reda_command::os_user_name, UpdateHost::default());
 }
 
-/// Adds the Commands with a source for the Preference-backed Waiver author, and the PCB
-/// reader that tells which local edits an update removes (it lives in `reda-engine`).
+/// Adds the Commands with a source for the Preference-backed Waiver author, and what an
+/// update needs to know of Models and the PCB (it lives in `reda-engine`).
 pub fn register_all_with_user(
     registry: &mut Registry,
     user_name: reda_command::UserNameLookup,
-    lost_local_edits: LostLocalEdits,
+    host: UpdateHost,
 ) {
     registry.add(ComponentPlace);
     registry.add(UnitPlace);
@@ -116,11 +114,11 @@ pub fn register_all_with_user(
     registry.add(Find);
     registry.add(SelectSimilar);
     registry.add(LibraryStatusQuery);
-    registry.add(UpdatePreview { lost_local_edits });
-    registry.add(UpdateFromLibrary { lost_local_edits });
+    registry.add(UpdatePreview { host });
+    registry.add(UpdateFromLibrary { host });
     registry.add(ResetUpdateSettings);
-    registry.add(ReplacePreview { lost_local_edits });
-    registry.add(ReplacePart { lost_local_edits });
+    registry.add(ReplacePreview { host });
+    registry.add(ReplacePart { host });
     registry.add(LibraryElement);
     registry.add(SheetSetFrame);
     registry.add(SheetTitleBlock);

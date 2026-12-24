@@ -51,6 +51,12 @@ impl Command for DocumentRelink {
     type Params = DocumentRelinkParams;
     type Output = DocumentEntry;
 
+    fn needs(&self, params: &serde_json::Value) -> Vec<reda_command::Need> {
+        let mut needs = vec![reda_command::Need::own(reda_command::Permission::DraftEdit)];
+        needs.extend(reda_command::Need::reads(params, &["path"]));
+        needs
+    }
+
     fn available(&self, cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {
         match cx.project {
             Some(_) => Ok(()),
@@ -97,6 +103,10 @@ impl Command for DocumentRelink {
         }
         let folder = session.location.clone().unwrap_or_default();
         let in_folder = in_folder(&p.path, &folder);
+        if in_folder {
+            // Another REDA may have been stopped while saving this Project.
+            crate::store::transaction::settle(&folder, session.trash.as_deref())?;
+        }
         let stem = in_folder
             .then(|| {
                 p.path

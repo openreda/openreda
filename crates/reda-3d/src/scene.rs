@@ -4,8 +4,11 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 
 use reda_model::{Side, Uuid};
-use reda_render::Rgba;
+use reda_render::{Art, Print, Rgba, SurfaceMaterial, Texture};
 use reda_step::{Circle, Hotspot, Transform};
+
+use crate::mechanical::TrueShape;
+use crate::missing::Missing;
 
 /// A board drawn in 3D: every mesh a 3D view or a Board Image draws, in build order.
 ///
@@ -17,9 +20,17 @@ pub struct Scene {
     /// The PCB Document it was built from.
     pub document: Uuid,
     pub meshes: Vec<SceneMesh>,
+    /// The Bodies it should show and can't. Nothing is drawn for them.
+    pub missing: Vec<Missing>,
+    /// The true shapes of the Bodies and the board drawn, which distances and heights come
+    /// from. One that isn't here is only a mesh.
+    pub shapes: Vec<TrueShape>,
+    /// How many Models it places that are still being read or meshed. They are not drawn yet,
+    /// which is no fault of theirs.
+    pub pending: usize,
 }
 
-/// One mesh, placed and coloured.
+/// One mesh, placed, with its surface materials and print.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SceneMesh {
     /// What the mesh draws: the Show set kind and the snapshot name come from it.
@@ -30,9 +41,16 @@ pub struct SceneMesh {
     pub object: Option<Uuid>,
     /// Takes the mesh's own coordinates to the board's.
     pub transform: Transform,
-    /// sRGB with straight alpha; below 255 the mesh is translucent and is drawn after
-    /// the opaque ones, back to front ([`Scene::draw_order`]).
-    pub colour: Rgba,
+    /// The material of each of the mesh's surface regions ([`Mesh::regions`]), never none,
+    /// and then the ink of each of `prints`. Below 255 alpha a region is translucent and is
+    /// drawn after the opaque ones, the meshes back to front ([`Scene::draw_order`]).
+    pub materials: Arc<[SurfaceMaterial]>,
+    /// The text printed on it, the first undermost. It is no part of the mesh: nothing is
+    /// measured from it or picked on it.
+    pub prints: Arc<[Print]>,
+    /// What varies each of `materials` from place to place; empty when nothing does. It is no
+    /// part of the mesh either.
+    pub textures: Arc<[Option<Texture>]>,
     /// Shared with the build that made it when an edit left it unchanged.
     pub mesh: Arc<Mesh>,
 }
@@ -53,8 +71,6 @@ pub enum Source {
     /// the board solid, seen from either side when the board is faded.
     InnerCopper(Uuid),
     Silkscreen(Side),
-    /// The box drawn for a Footprint with no Body ([`crate::stand_in`]).
-    StandIn,
     /// One of a Footprint's Bodies, by the Body's UUID; its `object` is the placed
     /// Footprint.
     Body(Uuid),
@@ -71,8 +87,23 @@ impl Source {
             Source::SolderMask(_) => ShowKind::SolderMask,
             Source::Copper(_) | Source::Finish(_) | Source::InnerCopper(_) => ShowKind::Copper,
             Source::Silkscreen(_) => ShowKind::Silkscreen,
-            Source::StandIn | Source::Body(_) => ShowKind::Bodies,
+            Source::Body(_) => ShowKind::Bodies,
             Source::HeightArea(_) => ShowKind::HeightAreas,
+        }
+    }
+
+    /// Whether it throws shadows: the
+    /// solids do. A film lies on the board, whose shadow would hide its own, and a Height
+    /// Area is a mark, not a part.
+    pub fn casts(self) -> bool {
+        match self {
+            Source::Board | Source::Body(_) => true,
+            Source::SolderMask(_)
+            | Source::Copper(_)
+            | Source::Finish(_)
+            | Source::InnerCopper(_)
+            | Source::Silkscreen(_)
+            | Source::HeightArea(_) => false,
         }
     }
 
@@ -84,11 +115,9 @@ impl Source {
             | Source::Copper(s)
             | Source::Finish(s)
             | Source::Silkscreen(s) => Some(s),
-            Source::Board
-            | Source::InnerCopper(_)
-            | Source::StandIn
-            | Source::Body(_)
-            | Source::HeightArea(_) => None,
+            Source::Board | Source::InnerCopper(_) | Source::Body(_) | Source::HeightArea(_) => {
+                None
+            }
         }
     }
 
@@ -105,7 +134,6 @@ impl Source {
             Source::Finish(s) => format!("finish_{}", side(s)),
             Source::InnerCopper(_) => "copper_inner".into(),
             Source::Silkscreen(s) => format!("silkscreen_{}", side(s)),
-            Source::StandIn => "stand_in".into(),
             Source::Body(_) => "body".into(),
             Source::HeightArea(s) => format!("height_area_{}", side(s)),
         }
@@ -122,6 +150,9 @@ pub struct Mesh {
     pub positions: Vec<[f32; 3]>,
     pub normals: Vec<[f32; 3]>,
     pub indices: Vec<u32>,
+    /// Each vertex's surface region, an index into its [`SceneMesh::materials`]; a
+    /// triangle's vertices share one. Empty when the whole mesh is region 0.
+    pub regions: Vec<u16>,
     /// The Hotspots of the faces its triangles came from, for a mesh of a Model read
     /// with its exact geometry; `None` for one that has only triangles, whose Hotspots
     /// are its vertices ([`Scene::snap`]).
@@ -182,6 +213,12 @@ impl Mesh {
     /// Appends `other`'s vertices and triangles.
     pub(crate) fn append(&mut self, other: &Mesh) {
         let base = self.positions.len() as u32;
+        if !self.regions.is_empty() || !other.regions.is_empty() {
+            self.regions.resize(self.positions.len(), 0);
+            self.regions.extend_from_slice(&other.regions);
+            self.regions
+                .resize(self.positions.len() + other.positions.len(), 0);
+        }
         self.positions.extend_from_slice(&other.positions);
         self.normals.extend_from_slice(&other.normals);
         self.indices.extend(other.indices.iter().map(|i| i + base));
@@ -240,8 +277,26 @@ pub enum Facing {
 }
 
 impl SceneMesh {
+    /// Whether any of it is see-through.
     pub fn is_translucent(&self) -> bool {
-        self.colour.0[3] < 255
+        self.materials.iter().any(SurfaceMaterial::is_translucent)
+    }
+
+    /// The colour of its first surface region: the whole of it, for a mesh with one.
+    pub fn colour(&self) -> Rgba {
+        self.materials.first().map_or(Rgba([0; 4]), |m| m.base)
+    }
+
+    /// Gives every region the colour `f` makes of its own, its finish kept.
+    pub fn recolour(&mut self, f: impl Fn(Rgba) -> Rgba) {
+        self.materials = (self.materials.iter())
+            .map(|m| m.recoloured(f(m.base)))
+            .collect();
+    }
+
+    /// Gives every region `share` of the light it gives off.
+    pub fn dim_glow(&mut self, share: f32) {
+        self.materials = self.materials.iter().map(|m| m.glowing(share)).collect();
     }
 
     /// The box around it on the board; `None` for an empty mesh.
@@ -284,8 +339,8 @@ impl Scene {
     }
 
     /// The Scene as text for snapshot tests, one mesh per line in [`draw_order`] seen
-    /// from `facing`: its source, the object it selects, its transform, its colour and its
-    /// triangle count. Vertices are left out, so a snapshot does not churn with
+    /// from `facing`: its source, the object it selects, its transform, the colour of
+    /// each surface region and its triangle count. Vertices are left out, so a snapshot does not churn with
     /// tessellation details.
     ///
     /// [`draw_order`]: Scene::draw_order
@@ -298,16 +353,31 @@ impl Scene {
         for i in self.draw_order(direction) {
             let m = &self.meshes[i];
             let object = m.object.map_or("-".to_owned(), |o| o.to_string());
-            let [r, g, b, a] = m.colour.0;
-            writeln!(
+            let colours: Vec<String> = (m.materials.iter())
+                .map(|m| {
+                    let [r, g, b, a] = m.base.0;
+                    format!("#{r:02x}{g:02x}{b:02x}{a:02x}")
+                })
+                .collect();
+            write!(
                 out,
-                "{} {} {} #{r:02x}{g:02x}{b:02x}{a:02x} {}",
+                "{} {} {} {} {}",
                 m.source.name(),
                 object,
                 transform_text(&m.transform),
+                colours.join(","),
                 m.mesh.triangle_count(),
             )
             .expect("writing to a String");
+            for print in m.prints.iter() {
+                match &print.art {
+                    Art::Line(line) => write!(out, " {:?}", line.text()),
+                    Art::Round(line, _) => write!(out, " round {:?}", line.text()),
+                    Art::Band(b) => write!(out, " band {:.3}..{:.3}", b.from, b.to),
+                }
+                .expect("writing to a String");
+            }
+            out.push('\n');
         }
         out
     }

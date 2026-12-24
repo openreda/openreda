@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "footprint": {"uuid":"fc63d2e4-35d0-43e8-87a8-bd01d8595462","name":"DIO_Axial_DO-41_P10.16mm","description":"Diode, DO-41 axial, 5.2 × 2.7 mm body, leads 10.16 mm apart. Per onsemi DO-41 case 59-10","height":2700000},
   "pads": [
     {"uuid":"3a67c1de-871c-4e55-a73a-93d33be4bb7f","number":"1","kind":"plated_through_hole","shape":"rect","at":{"x":-5080000,"y":0},"rotation":0,"width":2000000,"height":2000000,"hole":{"width":1100000,"height":1100000}},

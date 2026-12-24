@@ -2,7 +2,8 @@
 //! `schematic.update_from_library.open` (Component ▸ Update from Library… on a selection,
 //! the Properties badge, a Library panel row, a Library editor's Update in Project…),
 //! `schematic.component.replace.open` (the Properties Part row's Replace…) and
-//! `pcb.update_from_library.open` (the PCB's Design ▸ Update from Library…).
+//! `pcb.update_from_library.open` (the PCB's Design ▸ Update from Library…) and
+//! `library.upgrade_appearance.open` (Design ▸ Upgrade Appearance… of both).
 
 use reda_engine::command::{
     AvailabilityContext, Command, CommandError, Context, Kind, Meta, Registry, Unavailable,
@@ -12,7 +13,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::{ReplaceDialog, SchematicDialog, UpdateDialog, UpdateScope};
+use super::{ReplaceDialog, SchematicDialog, UpdateDialog, UpdateScope, UpgradeAppearanceDialog};
 use crate::bars::{Request, request};
 use crate::shell::Shell;
 
@@ -30,12 +31,15 @@ pub enum LibraryDialog {
     Replace(Vec<Uuid>),
     /// The PCB's Update from Library.
     Board,
+    /// Native Models for the STEP Models of the Project.
+    UpgradeAppearance,
 }
 
 pub(super) fn register_all(registry: &mut Registry) {
     registry.add(OpenUpdate);
     registry.add(OpenReplace);
     registry.add(OpenBoardUpdate);
+    registry.add(OpenUpgradeAppearance);
 }
 
 /// What the opening Commands return.
@@ -169,6 +173,45 @@ impl Command for OpenBoardUpdate {
     }
 }
 
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OpenUpgradeAppearanceParams {}
+
+struct OpenUpgradeAppearance;
+
+impl Command for OpenUpgradeAppearance {
+    const META: Meta = Meta {
+        id: "library.upgrade_appearance.open",
+        title: "Upgrade Appearance…",
+        description: "Opens Upgrade Appearance: every Component and Mechanical Part that \
+                      shows a STEP Model, the Parts with one of REDA's own Models that the \
+                      Libraries offer for it, and how the two compare. Nothing is chosen \
+                      beforehand, and nothing changes until its mechanical differences are \
+                      reviewed.",
+        category: "library",
+        icon: "library_update",
+        kind: Kind::View,
+    };
+    type Params = OpenUpgradeAppearanceParams;
+    type Output = Opened;
+
+    fn available(&self, cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {
+        match cx.project.is_some_and(|p| p.pcb().is_some()) {
+            true => Ok(()),
+            false => has_sheet(cx),
+        }
+    }
+
+    fn run(
+        &self,
+        cx: &mut Context<'_>,
+        _: OpenUpgradeAppearanceParams,
+    ) -> Result<Opened, CommandError> {
+        request(cx, Request::Library(LibraryDialog::UpgradeAppearance))?;
+        Ok(Opened {})
+    }
+}
+
 impl LibraryDialog {
     /// The dialog this asks for, on the Shell's Project.
     pub fn open(self, shell: &mut Shell) -> Option<SchematicDialog> {
@@ -192,6 +235,9 @@ impl LibraryDialog {
                     return None;
                 }
                 SchematicDialog::Replace(Box::new(ReplaceDialog::new(shell, scope.components)))
+            }
+            LibraryDialog::UpgradeAppearance => {
+                SchematicDialog::UpgradeAppearance(Box::new(UpgradeAppearanceDialog::new(shell)))
             }
             LibraryDialog::Board => SchematicDialog::Board(Box::new(
                 crate::pcb::update_dialog::BoardUpdateDialog::new(shell),

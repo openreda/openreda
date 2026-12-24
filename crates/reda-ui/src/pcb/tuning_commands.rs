@@ -7,8 +7,8 @@
 //! the Tool's run with `tool.option.set` when Remember last used is off.
 
 use reda_engine::command::{
-    AvailabilityContext, Command, CommandError, Context, Kind, Meta, NoParams, Preset, Registry,
-    Unavailable,
+    AvailabilityContext, Command, CommandError, Context, Kind, Meta, Need, NoParams, Permission,
+    Preset, Registry, Unavailable,
 };
 use reda_engine::model::{Member, TuningAim};
 use schemars::JsonSchema;
@@ -31,6 +31,10 @@ pub fn register_all(registry: &mut Registry) {
     registry.add(ModeStep);
     registry.add(AimSet);
     registry.add(EndPattern);
+    // The Shell carries them out as edits of the user's, so an agent needs to be allowed
+    // those.
+    let edit = Need::own(Permission::DraftEdit);
+    registry.also_needs(|id| TuningCommand::from_id(id).is_some(), &edit);
 }
 
 fn needs_pcb(cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {

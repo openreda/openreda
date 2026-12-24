@@ -4,7 +4,7 @@
 //! them (Fab Notes [`fab_notes_file`], the drill report [`drill_report_file`] and the
 //! Gerber job file [`gerber_job_file`]) and the zip ([`zip`]); and beside the zip, for
 //! MCAD, the DXF of the board ([`dxf_file`]) and the STEP of the board and its Bodies
-//! ([`step_export`]).
+//! ([`step_export`]). [`model_step`] writes one of REDA's own Models as a STEP.
 //!
 //! `output.job.run` itself reads several Documents (Sync, ERC), so it lives in the engine.
 
@@ -18,9 +18,9 @@ mod gerber;
 mod instance;
 mod job_file;
 mod jobs;
+mod model_step;
 mod plot;
 mod presets;
-mod sha256;
 mod step;
 
 pub use archive::zip;
@@ -38,12 +38,15 @@ pub use jobs::{
     BoardImagesParam, StepParam, check_skip, job_destination, name_values, new_job, register_all,
     resolve_destination,
 };
+pub use model_step::{
+    ModelStep, ModelStepInput, SHARE_LIMIT, StepContact, model_step, verify_model_step,
+};
 pub use plot::{
     CoordinateOutOfRange, FileAttributes, GerberError, GerberLayer, Gerbers, OutputFile, Part,
     Plot, SkippedFile, copper_file_name, gerber_files, plated_edges_name,
 };
 pub use presets::{GENERIC_NAME, generic, shipped, shipped_named};
-pub use sha256::sha256_hex;
+pub use reda_package::sha256_hex;
 pub use step::{
-    STAND_IN_COLOUR, StepCompression, StepExport, StepInput, StepProblem, StepRefusal, step_export,
+    PartFinishes, StepCompression, StepExport, StepInput, StepProblem, StepRefusal, step_export,
 };

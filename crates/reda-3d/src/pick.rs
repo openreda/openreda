@@ -2,6 +2,7 @@
 //! face seen along a ray from the pointer, of the meshes the Show set draws.
 
 use reda_model::Uuid;
+use reda_render::SurfaceMaterial;
 
 use crate::scene::{Scene, SceneMesh, ShowKind};
 use crate::show::Show;
@@ -58,11 +59,11 @@ impl Scene {
             if !keep(m) {
                 continue;
             }
-            let Some(colour) = show.colour(m, false) else {
+            let Some(materials) = show.materials(m, false) else {
                 continue;
             };
             let see_through = m.object.is_none() || m.source.kind() == ShowKind::HeightAreas;
-            if see_through && colour.0[3] < 255 {
+            if see_through && materials.iter().any(SurfaceMaterial::is_translucent) {
                 continue;
             }
             let nearest = best.map_or(f64::INFINITY, |b| b.distance);

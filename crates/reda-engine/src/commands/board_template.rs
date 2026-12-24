@@ -198,7 +198,7 @@ pub fn list(index: &LibraryIndex, library: Option<Uuid>) -> ListResult {
         .collect();
     ListResult {
         templates,
-        problems: index.problems().to_vec(),
+        problems: index.problems(),
     }
 }
 
@@ -350,6 +350,10 @@ impl Command for BoardTemplateList {
     type Params = ListParams;
     type Output = ListResult;
 
+    fn needs(&self, _params: &serde_json::Value) -> Vec<reda_command::Need> {
+        vec![reda_command::Need::own(reda_command::Permission::Read)]
+    }
+
     fn run(&self, cx: &mut Context<'_>, p: ListParams) -> Result<ListResult, CommandError> {
         let index = scan_registered(cx.session()?);
         Ok(list(&index, p.library))
@@ -375,6 +379,10 @@ impl Command for BoardTemplatePreview {
     };
     type Params = BoardTemplateChoice;
     type Output = Frame;
+
+    fn needs(&self, _params: &serde_json::Value) -> Vec<reda_command::Need> {
+        vec![reda_command::Need::own(reda_command::Permission::Read)]
+    }
 
     fn run(&self, cx: &mut Context<'_>, p: BoardTemplateChoice) -> Result<Frame, CommandError> {
         let index = scan_registered(cx.session()?);

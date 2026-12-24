@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "part": {"uuid":"86097406-e09d-421b-bcec-85b562fcab20","name":"Diode","component_type":"standard","in_bom":true,"in_cpl":true,"symbol":"4b324015-989b-4479-95fe-83588e1620c6"},
   "footprints": [
     "994846c1-6dfb-48a2-babf-ae60f86398b2",

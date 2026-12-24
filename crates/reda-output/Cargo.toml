@@ -12,6 +12,7 @@ publish.workspace = true
 reda-3d = { path = "../reda-3d" }
 reda-command = { path = "../reda-command" }
 reda-model = { path = "../reda-model" }
+reda-package = { path = "../reda-package" }
 reda-pcb = { path = "../reda-pcb" }
 reda-step = { path = "../reda-step" }
 schemars.workspace = true

@@ -1,7 +1,7 @@
 //! What a Change List row shows in each column: Kind, Target, From → To and Status, and
 //! the one-line description the row's tick box is announced by.
 
-use reda_engine::model::{Fields, Package, Uuid};
+use reda_engine::model::{Appearance, Fields, Package, Uuid};
 use reda_engine::sync::{Change, ChangeKind, GroupKind, NetRef, Status};
 
 use crate::tr;
@@ -48,6 +48,16 @@ fn yes_no(on: bool) -> String {
     }
 }
 
+/// How a Component's print, finishes and states change.
+fn looks(from: &Appearance, to: &Appearance) -> String {
+    match (&from.part, &to.part) {
+        (a, b) if a == b => tr!("change-list-look-choice"),
+        (_, None) => tr!("change-list-look-none"),
+        (None, Some(_)) => tr!("change-list-look-new"),
+        (Some(_), Some(_)) => tr!("change-list-look-other"),
+    }
+}
+
 fn target_and_from_to(change: &ChangeKind, pcb_nets: &[(Uuid, String)]) -> (String, String) {
     let none = tr!("change-list-none");
     match change {
@@ -64,8 +74,15 @@ fn target_and_from_to(change: &ChangeKind, pcb_nets: &[(Uuid, String)]) -> (Stri
             designator,
             from,
             to,
+            appearance_only,
             ..
-        } => (designator.clone(), arrow(&from.name, &to.name)),
+        } => (
+            designator.clone(),
+            match appearance_only {
+                true => tr!("change-list-appearance-only", name = to.name.as_str()),
+                false => arrow(&from.name, &to.name),
+            },
+        ),
         ChangeKind::Designator { from, to, .. } => (from.clone(), arrow(from, to)),
         ChangeKind::Fields {
             designator,
@@ -115,6 +132,12 @@ fn target_and_from_to(change: &ChangeKind, pcb_nets: &[(Uuid, String)]) -> (Stri
             to,
             ..
         } => (designator.clone(), arrow(&yes_no(*from), &yes_no(*to))),
+        ChangeKind::Appearance {
+            designator,
+            from,
+            to,
+            ..
+        } => (designator.clone(), looks(from, to)),
         ChangeKind::AddNet { name } => (name.clone(), String::new()),
         ChangeKind::RenameNet { from, to, .. } => (from.clone(), arrow(from, to)),
         ChangeKind::RemoveNet {
@@ -192,6 +215,7 @@ fn kind_name(change: &ChangeKind) -> String {
         ChangeKind::InBom { .. } => tr!("change-kind-in-bom"),
         ChangeKind::InCpl { .. } => tr!("change-kind-in-cpl"),
         ChangeKind::NotFitted { .. } => tr!("change-kind-not-fitted"),
+        ChangeKind::Appearance { .. } => tr!("change-kind-appearance"),
         ChangeKind::AddNet { .. } => tr!("change-kind-add-net"),
         ChangeKind::RenameNet { .. } => tr!("change-kind-rename-net"),
         ChangeKind::RemoveNet { .. } => tr!("change-kind-remove-net"),
@@ -215,6 +239,7 @@ pub fn group_title(group: GroupKind) -> String {
         GroupKind::InBom => tr!("change-list-group-in-bom"),
         GroupKind::InCpl => tr!("change-list-group-in-cpl"),
         GroupKind::NotFitted => tr!("change-list-group-not-fitted"),
+        GroupKind::Appearances => tr!("change-list-group-appearances"),
         GroupKind::AddNets => tr!("change-list-group-add-nets"),
         GroupKind::RenameNets => tr!("change-list-group-rename-nets"),
         GroupKind::RemoveNets => tr!("change-list-group-remove-nets"),
@@ -303,6 +328,16 @@ pub fn describe(change: &Change, pcb_nets: &[(Uuid, String)]) -> String {
                 tr!("change-not-fitted-off", designator = designator.as_str())
             }
         }
+        ChangeKind::Appearance {
+            designator,
+            from,
+            to,
+            ..
+        } => tr!(
+            "change-appearance",
+            designator = designator.as_str(),
+            change = looks(from, to)
+        ),
         ChangeKind::AddNet { name } => tr!("change-add-net", net = name.as_str()),
         ChangeKind::RenameNet { from, to, .. } => {
             tr!("change-rename-net", from = from.as_str(), to = to.as_str())

@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! {
-//!   "format": 4,
+//!   "format": 5,
 //!   "sheet": {"uuid":"…"},
 //!   "frame": {"uuid":"…","size":"a4"},
 //!   "parts": [
@@ -61,9 +61,10 @@
 use std::path::Path;
 
 use reda_model::{
-    Body, EditedFrom, Fields, FootprintCopy, FootprintGraphic, FootprintText, InDocument, NetLabel,
-    NoConnect, Object, Pad, PartEntry, Pin, PinMap, Port, PowerPort, Provenance, SchematicSheet,
-    SheetFrame, SheetGraphic, SheetText, SymbolGraphic, Unit, UnitInstance, Uuid, Waiver, Wire,
+    Body, EditedFrom, Fields, FootprintCopy, FootprintGraphic, FootprintText, InDocument,
+    ModelHash, NetLabel, NoConnect, Object, Pad, PartEntry, Pin, PinMap, Port, PowerPort,
+    Provenance, SchematicSheet, SheetFrame, SheetGraphic, SheetText, SymbolGraphic, Unit,
+    UnitInstance, Uuid, Waiver, Wire,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -140,6 +141,9 @@ struct PartEntryRow {
     /// Where the Part was imported from, as in a `.redapart` file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     provenance: Option<Box<Provenance>>,
+    /// The record in `models/` that says how the Part looks, as in a `.redapart` file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    appearance: Option<ModelHash>,
     /// The alternate Footprints by Library UUID, the default first.
     footprints: Vec<Uuid>,
     /// The sheet's Footprint copy of each alternate, in the same order.
@@ -226,6 +230,7 @@ pub(crate) fn write_sheet_file(sheet: &SchematicSheet) -> Result<Vec<u8>, Canoni
         hash: e.hash.clone(),
         part: PartRow::of(&e.part),
         provenance: e.part.provenance.clone(),
+        appearance: e.part.appearance.clone(),
         footprints: e.part.footprints.clone(),
         copies: e.footprints.clone(),
         fields: e.part.fields.clone(),
@@ -303,9 +308,15 @@ pub(crate) fn read_sheet_file(
             .symbol
             .into_symbol(row.units, row.pins, row.graphics, row.symbol_provenance)
             .map_err(|e| invalid(format!("part entry {}: {e}", row.uuid)))?;
-        let part = row
-            .part
-            .into_part(row.footprints, row.fields, &row.pin_map, row.provenance);
+        super::library::look_problem(row.appearance.as_ref())
+            .map_err(|e| invalid(format!("part entry {}: {e}", row.uuid)))?;
+        let part = row.part.into_part(
+            row.footprints,
+            row.fields,
+            &row.pin_map,
+            row.provenance,
+            row.appearance,
+        );
         objects.push(Object::PartEntry(InDocument::new(
             sheet,
             PartEntry {
@@ -318,6 +329,14 @@ pub(crate) fn read_sheet_file(
         )));
     }
     for unit in file.units {
+        let uuid = unit.uuid;
+        if let Some(why) = unit.appearance.problem() {
+            return Err(invalid(format!("Unit {uuid}: {why}")));
+        }
+        if unit.appearance.part.is_some() {
+            let why = "how its Part looks is in the part table, not on a Unit";
+            return Err(invalid(format!("Unit {uuid}: {why}")));
+        }
         objects.push(Object::Unit(InDocument::new(sheet, unit)));
     }
     for wire in file.wires {

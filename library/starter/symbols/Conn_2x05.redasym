@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "symbol": {"uuid":"a9d8be65-99c1-4050-ae5a-2800ba0079ca","name":"Conn_2x05","designator_prefix":"J","description":"Generic connector, 2 × 5 pins"},
   "units": [
     {"uuid":"bc9ef14a-898a-4066-8d43-703795003358","name":"A"}

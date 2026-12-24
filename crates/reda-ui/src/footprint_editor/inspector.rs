@@ -7,7 +7,7 @@
 use egui::{Id, Role, Ui, WidgetInfo};
 use reda_engine::model::geom::{Millideg, Nm};
 use reda_engine::model::{
-    DESIGNATOR_FIELD, Footprint, FootprintLayer, FootprintText, LibraryElement, PadKind,
+    DESIGNATOR_FIELD, Footprint, FootprintLayer, FootprintText, LibraryElement, ModelUse, PadKind,
     TextHJustify, TextVJustify, Uuid, VALUE_FIELD,
 };
 use serde_json::{Value, json};
@@ -88,9 +88,14 @@ pub fn show(ui: &mut Ui, shell: &mut Shell, element: Uuid) -> Vec<Invocation> {
         if !read_only {
             footprint_section(ui, id, &footprint, &tool_settings(shell), &mut out);
             ui.separator();
-            let model = |hash: &str| shell.engine().model_info(hash);
-            let selected = element_editor::selected_on(shell, element);
-            super::bodies::list(ui, &footprint, &model, &selected, &mut out);
+            if shell.models_measured(ui.ctx(), &footprint) {
+                let model = |model: &ModelUse| shell.engine().model_info(model);
+                let selected = element_editor::selected_on(shell, element);
+                super::bodies::list(ui, &footprint, &model, &selected, &mut out);
+                super::contacts::sections(ui, id, shell, &footprint, &selected, &mut out);
+            } else {
+                layout::muted(ui, tr!("footprint-measuring"));
+            }
             ui.separator();
         }
         let before = tool_settings(shell);

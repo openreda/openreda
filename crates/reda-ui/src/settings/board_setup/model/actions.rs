@@ -228,7 +228,8 @@ impl BoardSetupDraft {
             }
             FileRequest::ExportChangeList
             | FileRequest::SaveDefaults
-            | FileRequest::LoadDefaults => {}
+            | FileRequest::LoadDefaults
+            | FileRequest::LibraryFile => {}
         }
     }
 

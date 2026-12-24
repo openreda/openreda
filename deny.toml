@@ -19,10 +19,6 @@ ignore = [
     # rmcp, the MCP server library reda-cli uses (rmcp depends on it and turns on schemars'
     # chrono support); REDA itself never calls it. Drop this once rmcp moves off chrono.
     { id = "RUSTSEC-2026-0543", reason = "via rmcp; awaiting upstream" },
-    # Two i_triangle functions that can write out of bounds when called with a corner above 2.
-    # REDA never calls them, and the crate's own calls pass 0 to 2. Drop this once i_triangle is
-    # at 0.53.
-    { id = "RUSTSEC-2026-0685", reason = "REDA does not call the affected functions" },
 ]
 
 [licenses]

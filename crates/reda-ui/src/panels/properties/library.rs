@@ -38,7 +38,7 @@ fn statuses(ui: &Ui, shell: &Shell) -> Statuses {
     let statuses: BTreeMap<Uuid, ComponentStatus> = match shell.engine().project() {
         Some(project) => {
             let index = shell.library_index();
-            reda_engine::library::library_statuses(project, &index)
+            reda_engine::library::library_statuses(project, &index, &shell.engine().likeness())
                 .into_iter()
                 .map(|s| (s.component, s))
                 .collect()

@@ -110,6 +110,7 @@
         { "id": "design.move_board", "command": "tool.move_board" },
         "separator",
         { "id": "design.update_from_library", "command": "pcb.update_from_library.open" },
+        { "id": "design.upgrade_appearance", "command": "library.upgrade_appearance.open" },
         "separator",
         { "id": "design.pairs_from_names", "command": "pcb.diff_pair.create_from_names" },
         { "id": "design.signal_path_add", "command": "pcb.signal_path.add", "title": "menu-design-add-signal-path" },

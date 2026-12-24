@@ -9,14 +9,13 @@
 //!   under `skip_holes_under` left uncut (slots always cut); blind and buried Vias never.
 //! - **Components:** every Footprint on the board, Mechanical ones included; Not Fitted
 //!   ones with `include_not_fitted`; only the selected ones for `selection_only`.
-//! - **Bodies:** each Extruded Body as an exact prism (a cylinder for a Circle outline) in
-//!   its Material's colour, numbered by its place in the Footprint's `bodies`. A Component
-//!   with no Body gets its Stand-in Body in neutral grey when `stand_ins` is on. A bottom-side
+//! - **Bodies:** each Extruded Body as the solid of its native construction
+//!   ([`reda_3d::extrusion`]), the one the 3D view draws, in its Material's colour, numbered by its place in the Footprint's `bodies`. A bottom-side
 //!   Footprint's Bodies are turned over about y as the 3D view turns them
-//!   ([`reda_3d::stand_in::placement`]), never mirrored.
+//!   ([`reda_3d::Placed`]), never mirrored.
 //!
 //! The tree is `<board>` holding `<board>_PCB` and one `<Designator>` per Component, which
-//! holds `<model file name>`, `<Designator> body <n>` or `<Designator> stand-in`; each of
+//! holds `<model file name>` or `<Designator> body <n>`; each of
 //! those names takes the name prefix (a Model's own products inside keep theirs). Coordinates are mm from the Output Origin (design zero without one), as DXF
 //! export measures them, with z = 0 at the board's bottom face.
 //!
@@ -25,20 +24,27 @@
 //!   named by its file name, placed by the Body's rotation and offset, in its own colours or
 //!   all in the Body's Material. A Model used by several Components is one product placed
 //!   in each. A Model that parses but draws nothing is still written. One that is missing or
-//!   does not parse is left out and listed in `problems` with its file; a Component left
-//!   with no Body gets its Stand-in Body.
+//!   does not parse is left out and listed in `problems` with its file.
+//!   One of REDA's own Models is first written as exact STEP and checked
+//!   ([`crate::model_step`]), then goes the same way.
+//! - **Nothing is made up:** a Component with no Body is not in the file. It is listed in
+//!   `problems` when it should have one ([`Placed::expects_body`]). Old files asked for a
+//!   box in its place with `stand_ins`, which format 5 drops.
 
 mod profile;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
-use reda_3d::{Colours, Placed, known_colour, material_colour, stand_in};
+use reda_3d::{
+    BodyShape, Colours, Fault, Placeable, Placed, Proofs, known_colour, material_colour,
+    write_solid,
+};
 use reda_model::geom::{Millideg, Nm, Point, Vertex};
 use reda_model::{
-    Body, BodyOutline, ExtrudedBody, ModelBody, ModelHash, PadKind, PcbDocument, Side, StepOptions,
-    Uuid,
+    FootprintInstance, ModelUse, NativeUse, PadKind, PcbDocument, Side, StepOptions, Uuid,
 };
+use reda_package::records::Material;
 use reda_pcb::placed::{self, PlacedPad};
 pub use reda_step::Compression as StepCompression;
 use reda_step::build::{Arc2, AssemblyBuilder, Prism, ProductId, ProfileEdge, Rgba};
@@ -46,6 +52,7 @@ use reda_step::{Header, StepModel, Transform};
 use schemars::JsonSchema;
 use serde::Serialize;
 
+use crate::model_step::{ModelStepInput, model_step};
 use profile::{Region, Seg, Wall};
 
 /// What a STEP export is made from besides the board and its options.
@@ -58,9 +65,24 @@ pub struct StepInput<'a> {
     /// Only these Footprint instances (or the Footprints of these Components) are
     /// exported; every one when `None`.
     pub selection: Option<&'a BTreeSet<Uuid>>,
-    /// The STEP text (plain or gzip) of the Model with this hash, as the Project's or a
+    /// The STEP text (plain or gzip) of the Model with this hash, or the record of a native
+    /// Model with it, as the Project's or a
     /// Library's `models/` holds it; `None` when there is none.
     pub models: &'a dyn Fn(&str) -> Option<Arc<[u8]>>,
+    /// The finishes that a Footprint instance's Part chooses for its Model, as the 3D view
+    /// shows them; `Err` says why they can't be told.
+    pub finishes: &'a dyn Fn(&FootprintInstance) -> Result<Option<PartFinishes>, String>,
+    /// The shapes that were proved before.
+    pub proofs: &'a Proofs,
+}
+
+/// The finishes a Part chooses for its Model.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PartFinishes {
+    /// The Model they are for: the persistent UUID of its shape. Another is left as it is.
+    pub shape: Uuid,
+    /// By the role of a surface.
+    pub by_role: BTreeMap<String, Material>,
 }
 
 impl std::fmt::Debug for StepInput<'_> {
@@ -90,15 +112,31 @@ impl StepExport {
     }
 }
 
-/// One thing the export left out or swapped for a Stand-in Body.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+/// One thing the export left out, or an option it did not follow.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct StepProblem {
-    /// The Component's Designator.
-    pub designator: String,
+    /// The Component's Designator; left out for a problem of no one Component.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub designator: Option<String>,
+    /// The Body left out; left out for a Component whose Footprint has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body: Option<Uuid>,
     /// The Model's file name, for a problem with a Model Body.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file: Option<String>,
     pub message: String,
+}
+
+impl StepProblem {
+    /// What a caller that asks for Stand-in Bodies is told: the option is retired.
+    pub fn stand_ins_retired() -> StepProblem {
+        StepProblem {
+            message: "`stand_ins` is no longer supported and has no effect: a Component \
+                      without a Model is listed here, and no Stand-in Body is written for it"
+                .into(),
+            ..StepProblem::default()
+        }
+    }
 }
 
 /// Why there is no export at all.
@@ -126,12 +164,6 @@ impl std::fmt::Display for StepRefusal {
         }
     }
 }
-
-/// Neutral grey, opaque: a Stand-in Body in STEP.
-pub const STAND_IN_COLOUR: [u8; 4] = {
-    let [r, g, b, _] = reda_3d::STAND_IN.0;
-    [r, g, b, 0xff]
-};
 
 /// The STEP export of `pcb` with `options`.
 pub fn step_export(
@@ -224,106 +256,63 @@ pub fn step_export(
         } else {
             instance.designator.clone()
         };
-        let placed = Placed {
-            instance: instance.uuid,
-            at: instance.at,
-            rotation: instance.rotation,
-            side: instance.side,
-            body_box: footprint.body_box(),
-            height: footprint.height,
-            bodies: footprint.bodies.clone(),
-        };
+        let placed = Placed::of_instance(pcb, instance);
         let mut parts: Vec<(String, ProductId, Transform)> = Vec::new();
-        let mut left_out: Vec<(&str, String)> = Vec::new();
-        for (i, body) in footprint.bodies.iter().enumerate() {
-            let extruded = match body {
-                Body::Extruded(extruded) => extruded,
-                Body::Model(body) => {
-                    let name = format!("{prefix}{}", body.file_name);
-                    match models.product(&mut b, body, &name, input) {
-                        Ok(product) => {
-                            let at = Transform {
-                                rotation: body.rotation_matrix(),
-                                translation: body.translation(),
-                            };
-                            parts.push((name, product, at));
-                        }
-                        Err(why) => left_out.push((&body.file_name, why)),
+        let finishes = (input.finishes)(instance).unwrap_or_else(|why| {
+            problems.push(StepProblem {
+                designator: Some(designator.clone()),
+                message: format!("its Models are without the finishes of its Part: {why}"),
+                ..StepProblem::default()
+            });
+            None
+        });
+        for (i, body) in placed.bodies.iter().enumerate() {
+            let extruded = match &body.shape {
+                BodyShape::Extruded(extruded) => extruded,
+                BodyShape::Model { model, file_name } => {
+                    let name = format!("{prefix}{file_name}");
+                    let colour = body.material.map(|m| Rgba(material_colour(m).0));
+                    // One chosen for this Component stands in place of its Part's.
+                    let choice = instance.appearance.choice(body.body);
+                    let chose = choice.is_some_and(|c| c.finish.is_some());
+                    let finishes = finishes.as_ref().filter(|_| !chose);
+                    match models.product(&mut b, (model, finishes), colour, &name, input) {
+                        Ok(product) => parts.push((name, product, body.local)),
+                        Err(why) => problems.push(StepProblem {
+                            designator: Some(designator.clone()),
+                            body: Some(body.body),
+                            file: Some(file_name.clone()),
+                            message: format!("{file_name} is left out: {why}"),
+                        }),
                     }
                     continue;
                 }
             };
-            // Checked before its product is added, so a Body left out leaves nothing behind.
-            match extruded_prism(extruded).and_then(|p| p.check().map(|()| p).map_err(|e| e.0)) {
-                Ok(p) => {
+            // Its construction is checked before its product is added, so a Body left out
+            // leaves nothing behind.
+            match reda_3d::extrusion(extruded) {
+                Ok(package) => {
                     let name = format!("{prefix}{designator} body {}", i + 1);
                     let product = b.product(&name);
-                    let faces = b.prism(product, &p).expect("checked");
-                    b.colour(faces.solid, Rgba(material_colour(extruded.material).0));
-                    parts.push((name, product, Transform::IDENTITY));
+                    let solid = reda_package::extrusion::id(extruded.uuid, "solid");
+                    let written = write_solid(&mut b, product, &package, solid)
+                        .expect("an outline that was checked");
+                    b.colour(written.solid, Rgba(body.colour(None).0));
+                    parts.push((name, product, body.local));
                 }
                 Err(why) => problems.push(StepProblem {
-                    designator: designator.clone(),
+                    designator: Some(designator.clone()),
+                    body: Some(body.body),
                     file: None,
                     message: format!("body {} is left out: {why}", i + 1),
                 }),
             }
         }
-        let stand_in = parts.is_empty() && options.stand_ins;
-        if stand_in {
-            match placed.body_box {
-                Some(body) => {
-                    let name = format!("{prefix}{designator} stand-in");
-                    let h = stand_in::height(placed.height);
-                    let (x0, y0, x1, y1) = (
-                        mm(body.min.x),
-                        mm(body.min.y),
-                        mm(body.max.x),
-                        mm(body.max.y),
-                    );
-                    let rect = profile::contour([
-                        Seg::line([x0, y0], [x1, y0], Wall::Substrate),
-                        Seg::line([x1, y0], [x1, y1], Wall::Substrate),
-                        Seg::line([x1, y1], [x0, y1], Wall::Substrate),
-                        Seg::line([x0, y1], [x0, y0], Wall::Substrate),
-                    ]);
-                    let built = profile::regions(&[rect], &[])
-                        .ok()
-                        .and_then(|r| r.into_iter().next())
-                        .map(|r| prism(&r, 0.0, h))
-                        .filter(|p| p.check().is_ok());
-                    match built {
-                        Some(p) => {
-                            let product = b.product(&name);
-                            let faces = b.prism(product, &p).expect("checked");
-                            b.colour(faces.solid, Rgba(STAND_IN_COLOUR));
-                            parts.push((name, product, Transform::IDENTITY));
-                        }
-                        None => problems.push(StepProblem {
-                            designator: designator.clone(),
-                            file: None,
-                            message: "its body box has no area, so it has no Stand-in Body".into(),
-                        }),
-                    }
-                }
-                None => problems.push(StepProblem {
-                    designator: designator.clone(),
-                    file: None,
-                    message: "it has no body box, so it has no Stand-in Body".into(),
-                }),
-            }
-        }
-        let stood_in = stand_in && !parts.is_empty();
-        for (file, why) in left_out {
-            let instead = if stood_in {
-                format!(", so {designator} has its Stand-in Body")
-            } else {
-                String::new()
-            };
+        if placed.bodies.is_empty() && placed.expects_body {
             problems.push(StepProblem {
-                designator: designator.clone(),
-                file: Some(file.to_owned()),
-                message: format!("{file} is left out: {why}{instead}"),
+                designator: Some(designator.clone()),
+                message: format!("it is left out: {}", Fault::NoBody),
+                ..StepProblem::default()
             });
         }
         if parts.is_empty() {
@@ -334,7 +323,7 @@ pub fn step_export(
         for (part_name, part, at) in &parts {
             b.place(assembly, *part, part_name, at);
         }
-        let mut at = stand_in::placement(&placed, thickness);
+        let mut at = placed.frame;
         at.translation[0] -= mm(origin.x);
         at.translation[1] -= mm(origin.y);
         b.place(top, assembly, &name, &at);
@@ -347,38 +336,71 @@ pub fn step_export(
     })
 }
 
+/// A Model as it is used, and the finishes of its Part that it is in, written out.
+type Finished = (ModelUse, String);
+
 /// The Models read so far, by hash, and the products made of them, so each Model is read
-/// once and written once for each Material and name it is used with.
+/// once for each set of finishes and written once for each Material and name it is used with.
 #[derive(Default)]
 struct Models {
-    read: HashMap<ModelHash, Result<StepModel, String>>,
-    products: HashMap<(ModelHash, Option<Rgba>, String), ProductId>,
+    read: HashMap<Finished, Result<StepModel, String>>,
+    products: HashMap<(Finished, Option<Rgba>, String), ProductId>,
 }
 
 impl Models {
-    /// The product of Model Body `body`, named `name`, or why its Model is left out.
+    /// The product of `what`, named `name`, all in `colour` or in its own colours, some of
+    /// which its Part may choose, or why it is left out.
     fn product(
         &mut self,
         b: &mut AssemblyBuilder,
-        body: &ModelBody,
+        (what, finishes): (&ModelUse, Option<&PartFinishes>),
+        colour: Option<Rgba>,
         name: &str,
         input: &StepInput<'_>,
     ) -> Result<ProductId, String> {
-        let model = self.read.entry(body.model.clone()).or_insert_with(|| {
-            let text = (input.models)(&body.model)
-                .ok_or_else(|| "its Model is not in the Project or a Library".to_owned())?;
+        // In one colour they don't show, and only a native Model has roles to finish.
+        let finishes = finishes.filter(|_| colour.is_none() && what.native.is_some());
+        let said = finishes.map(|f| format!("{f:?}")).unwrap_or_default();
+        let key: Finished = (what.clone(), said);
+        let model = self.read.entry(key.clone()).or_insert_with(|| {
+            let text = match &what.native {
+                Some(native) => native_step(&what.model, native, finishes, input)?.into(),
+                None => (input.models)(&what.model).ok_or_else(|| Fault::NotFound.to_string())?,
+            };
             reda_step::read(&text)
                 .map(|read| read.model)
-                .map_err(|e| format!("it can't be read as STEP ({e})"))
+                .map_err(|e| Fault::Unreadable(e.to_string()).to_string())
         });
         let model = model.as_ref().map_err(Clone::clone)?;
-        let colour = body.material.map(|m| Rgba(material_colour(m).0));
-        let key = (body.model.clone(), colour, name.to_owned());
+        let key = (key, colour, name.to_owned());
         Ok(*self
             .products
             .entry(key)
             .or_insert_with(|| b.model(model, name, colour)))
     }
+}
+
+/// One of REDA's own Models as exact STEP text, checked against the Model it was made from
+/// ([`model_step`]), or why it is left out.
+fn native_step(
+    pin: &str,
+    chosen: &NativeUse,
+    finishes: Option<&PartFinishes>,
+    input: &StepInput<'_>,
+) -> Result<Vec<u8>, String> {
+    let placed = Placeable::load(pin, chosen, input.models, input.proofs)
+        .map_err(|fault| fault.to_string())?;
+    let finishes = finishes.filter(|f| f.shape == placed.package.manifest.id);
+    let step = model_step(&ModelStepInput {
+        package: &placed.package,
+        configuration: placed.configuration(),
+        variant: placed.variant(),
+        finishes: finishes.map(|f| &f.by_role),
+        name: pin,
+        version: input.version,
+        compression: StepCompression::Plain,
+    })?;
+    Ok(step.bytes)
 }
 
 /// Board nanometres to mm from the export's origin.
@@ -474,27 +496,6 @@ fn holes(pcb: &PcbDocument, options: &StepOptions, to: &To) -> Vec<Vec<Seg>> {
     out
 }
 
-/// An Extruded Body's prism in its Footprint's frame.
-fn extruded_prism(body: &ExtrudedBody) -> Result<Prism, String> {
-    let contour = match &body.outline {
-        BodyOutline::Polygon { points } => {
-            let n = points.len();
-            let p = |i: usize| [mm(points[i % n].x), mm(points[i % n].y)];
-            profile::contour((0..n).map(|i| Seg::line(p(i), p(i + 1), Wall::Substrate)))
-        }
-        BodyOutline::Circle { center, radius } => {
-            profile::circle([mm(center.x), mm(center.y)], mm(*radius), Wall::Substrate)
-        }
-    };
-    let regions = profile::regions(&[contour], &[])?;
-    let mut regions = regions.into_iter();
-    match (regions.next(), regions.next()) {
-        (Some(region), None) => Ok(prism(&region, mm(body.bottom), mm(body.top))),
-        (None, _) => Err("its outline has no area".into()),
-        (Some(_), Some(_)) => Err("its outline falls apart into separate pieces".into()),
-    }
-}
-
 /// A region swept from `bottom` to `top`.
 fn prism(region: &Region, bottom: f64, top: f64) -> Prism {
     let edges = |segs: &[Seg]| {
@@ -503,6 +504,7 @@ fn prism(region: &Region, bottom: f64, top: f64) -> Prism {
                 from: s.a,
                 arc: s.arc.map(|a| Arc2 {
                     centre: a.c,
+                    radius: None,
                     ccw: a.ccw,
                 }),
             })

@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! {
-//!   "format": 4,
+//!   "format": 5,
 //!   "copper_layers": 4,
 //!   "net_classes": [{"name":"Power"}],
 //!   "matched_groups": [{"name":"Byte 0","tolerance":"0.5mm"}],

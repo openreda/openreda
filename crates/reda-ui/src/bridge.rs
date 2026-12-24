@@ -20,6 +20,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 
 use reda_control::{Admission, Agent, Call, ControlServer, client, protocol};
+use reda_engine::Actor;
 use reda_engine::command::{CommandError, UserDirs};
 use reda_engine::journal::Source;
 use reda_engine::model::DocumentKind;
@@ -191,8 +192,8 @@ impl Bridge {
                 call.reply(opened);
                 continue;
             }
-            let source = call.source;
-            let _ = call.run(|id, params, signals| shell.run_bridged(source, id, params, signals));
+            let actor = Actor::new(call.agent.name.clone(), call.agent.source);
+            let _ = call.run(|id, params, signals| shell.run_bridged(&actor, id, params, signals));
         }
         if let Some(running) = &mut self.running {
             running.publish(shell);

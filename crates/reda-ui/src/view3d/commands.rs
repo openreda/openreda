@@ -178,7 +178,7 @@ pub struct ShowParams {
     #[serde(default)]
     on: Option<bool>,
     /// In whole percent, from 0 (clear) to 100, as `document.render` and an Output Job
-    /// take it; `solder_mask` and `height_areas` have a switch only.
+    /// take it; `solder_mask`, `height_areas` and `missing_models` have a switch only.
     #[serde(default)]
     #[schemars(range(min = 0, max = 100))]
     opacity: Option<u8>,
@@ -190,7 +190,7 @@ pub struct ShowResult {
     document: Uuid,
     kind: ShowKind,
     on: bool,
-    /// In whole percent; left out for `solder_mask` and `height_areas`.
+    /// In whole percent; left out for a kind with a switch only.
     #[serde(skip_serializing_if = "Option::is_none")]
     opacity: Option<u8>,
 }
@@ -202,9 +202,10 @@ impl Command for ShowKindCommand {
         id: "view.3d.show",
         title: "Show in 3D",
         description: "Sets a row of a board's 3D Show set: switches Bodies, Silkscreen, \
-                      Copper, Board, Solder mask or Height Areas on or off, and sets the \
-                      first four's opacity. Height Areas (Keepouts with a `max_height`, \
-                      drawn as see-through prisms) are off until switched on. With the \
+                      Copper, Board, Solder mask, Height Areas or Missing Models on or \
+                      off, and sets the first four's opacity. Height Areas (Keepouts with a `max_height`, \
+                      drawn as see-through prisms) are off until switched on, as are Missing Models: a mark around each \
+                      Component whose Model is missing, which no image or export has. With the \
                       board faded, inner copper shows through it. Every view of the board \
                       shares the Show set.",
         category: "view",
@@ -476,11 +477,15 @@ impl Command for MeasureClearance {
         id: "view.3d.measure_clearance",
         title: "Measure Clearance",
         description: "Measures the clearance between two objects on a board's canvas in 3D: \
-                      each click picks a Body (Stand-in Bodies included) or the board, \
-                      through the copper, mask and silkscreen over it, and the shortest \
-                      distance between the two objects' meshes shows as a span with its \
+                      each click picks a Body or the board, through the copper, mask \
+                      and silkscreen over it, and the shortest \
+                      distance between the two objects shows as a span with its \
                       length and its X, Y and Z parts (0 where they touch or pass through \
-                      each other). Clicks go on measuring pairs until view.3d.measure with \
+                      each other). It comes from the exact shapes, each as large as its \
+                      drawing allows. From an imported Model, of which there is only a \
+                      mesh, it is called an estimate. An unproven shape has no distance, \
+                      and the view says so. A Component whose Model is missing has no clearance: \
+                      it can't be picked, and the view says so. Clicks go on measuring pairs until view.3d.measure with \
                       `end` (Esc).",
         category: "view",
         icon: "measure",
@@ -546,7 +551,7 @@ impl Command for PickCommand {
                       centre, the origin, a Hotspot of its graphics) runs \
                       library.footprint.body.move_point_to. Esc (view.3d.measure with \
                       `end`) ends a pick with no edit. A PCB's 3D view has no picks, and \
-                      Extruded and Stand-in Bodies none either.",
+                      Extruded Bodies none either.",
         category: "view",
         icon: "view_3d",
         kind: Kind::View,

@@ -11,6 +11,9 @@
 //! | Measure Clearance | while measuring it ([`super::clearance`]), a click takes a Body or the board |
 //! | Pick | while placing a Model Body by picking ([`super::pick`]), a click takes what the pointer snaps to |
 //!
+//! While the GPU can't draw the board as it is ([`super::gpu_notice`]), a click and the
+//! measuring pointer do nothing.
+//!
 //! Nothing here runs a Tool: a left drag only turns the view, and a click only selects,
 //! measures, or ends a pick in its one edit Command.
 
@@ -25,9 +28,10 @@ use reda_engine::preferences::View3dBackground;
 use reda_engine::render::{Rgba, Theme};
 use serde_json::{Value, json};
 
+use super::gpu_notice::Pressed;
 use super::{Ask, View3d, ViewMode};
 use crate::canvas::interact::{Combine, click_selection};
-use crate::canvas::{BoardFrame, Camera, CanvasInput, canvas_id, paint_board, pixel_size};
+use crate::canvas::{BoardFrame, BoardView, Camera, canvas_id, paint_board, pixel_size};
 use crate::selection::picking;
 use crate::shell::Shell;
 use crate::theme::TokensExt as _;
@@ -86,8 +90,12 @@ pub(crate) fn show(
         shell.end_pick_3d(document);
     }
     let scene = shell.scene_3d(document);
+    let limits = shell.preferences().pcb.view3d.memory_limits();
+    let quality = shell.preferences().pcb.view3d.quality();
+    let moving_quality = shell.preferences().pcb.view3d.moving_quality();
     let show_set = shell.show_3d(document);
     let bounds = scene.scene.as_ref().and_then(|s| s.bounds());
+    let pending = scene.scene.as_ref().map_or(0, |s| s.pending);
     let Some(tab) = shell.document_tab_mut(document) else {
         return Vec::new();
     };
@@ -125,6 +133,10 @@ pub(crate) fn show(
         _ => {}
     }
     let asks = std::mem::take(&mut tab.asks_3d);
+    // What a click or the pointer finds is the Scene's, so it waits for the picture of it.
+    let status = tab.status_3d.clone();
+    let gpu_view = status.view();
+    let current = gpu_view == BoardView::Ready;
     let selected: Arc<BTreeSet<Uuid>> = Arc::new(tab.selection.objects.iter().copied().collect());
     let Some(view) = tab.view3d.as_mut() else {
         return Vec::new();
@@ -156,72 +168,63 @@ pub(crate) fn show(
     if view.tilt.is_some() {
         ui.ctx().request_repaint();
     } else if tab.mode == ViewMode::ThreeD {
-        let mut input = CanvasInput::default();
-        if response.hovered() {
-            input.pointer = response.hover_pos();
-            let gesture = crate::wheel::read(ui.ctx(), &wheel, &mut tab.wheel);
-            input.scroll = gesture.zoom;
-            input.zoom = gesture.pinch;
-            input.pan = gesture.pan;
-        }
+        let gesture = super::gesture::read(ui, &response, &wheel, &mut tab.wheel);
         let modifiers = ui.input(|i| i.modifiers);
-        let delta = response.drag_delta();
         // A drag (turn or pan) or a wheel zoom or pan starts: Alt+← comes back to the
         // view before it.
-        let gesture = response.dragged()
-            || input.pan != Vec2::ZERO
-            || input.scroll != 0.0
-            || (input.zoom > 0.0 && input.zoom != 1.0);
-        if gesture && !tab.navigating {
+        if gesture.active && !tab.navigating {
             super::remember(&mut tab.history_3d, view.orbit);
         }
-        tab.navigating = gesture;
-        if response.dragged_by(PointerButton::Secondary)
-            || response.dragged_by(PointerButton::Middle)
-            || (response.dragged_by(PointerButton::Primary) && modifiers.shift)
-        {
-            input.pan += delta;
-        } else if response.dragged_by(PointerButton::Primary) && delta != Vec2::ZERO {
-            view.orbit.turn_by(delta * turn_speed);
+        tab.navigating = gesture.active;
+        if gesture.turn != Vec2::ZERO {
+            view.orbit.turn_by(gesture.turn * turn_speed);
         }
-        view.orbit.apply(rect, &input);
-        if response.clicked_by(PointerButton::Primary)
+        view.orbit.apply(rect, &gesture.input);
+        if current
+            && response.clicked_by(PointerButton::Primary)
             && let Some(at) = response.interact_pointer_pos()
         {
             click = Some((at, modifiers));
         }
-        if let Some(measure) = view.measure.as_mut() {
+        if current && let Some(measure) = view.measure.as_mut() {
             // While measuring, the pointer snaps and a click takes the point.
             let pointer = click.map(|(at, _)| at).or(response.hover_pos());
             hover = (pointer.zip(scene.scene.as_deref())).and_then(|(pointer, scene)| {
-                let snap = scene.snap(&view.orbit.ray(rect, pointer), &show_set)?;
+                let ray = view.orbit.ray(rect, pointer);
+                let snap = scene.snap(&ray, &show_set)?;
                 Some(super::measure::Hover {
                     pointer,
                     point: snap.point,
+                    estimate: snap.estimate,
                     height: scene.height_above_board(snap.point),
+                    missing: super::missing::hidden_under(scene, &snap, &ray, &show_set),
                 })
             });
             if click.take().is_some()
                 && let Some(h) = hover
             {
-                measure.click(h.point);
+                measure.click(h.point, h.estimate);
             }
         }
-        if let Some(clearance) = view.clearance.as_mut() {
+        if current && let Some(clearance) = view.clearance.as_mut() {
             // While measuring clearance, a click takes the object under the pointer.
             let pointer = click.map(|(at, _)| at).or(response.hover_pos());
             let scene = scene.scene.as_deref();
             clearance_hover = (pointer.zip(scene)).and_then(|(pointer, scene)| {
                 let ray = view.orbit.ray(rect, pointer);
-                Some((pointer, scene.solid_at(&ray, &show_set)?))
+                let target = scene.target_at(&ray, &show_set)?;
+                Some((pointer, super::clearance::Hover::of(target)))
             });
             if click.take().is_some()
-                && let (Some((_, solid)), Some(scene)) = (clearance_hover, scene)
+                && let (Some((_, hover)), Some(scene)) = (clearance_hover, scene)
             {
-                clearance.click(scene, solid);
+                match hover {
+                    super::clearance::Hover::Solid(solid) => clearance.click(scene, solid),
+                    super::clearance::Hover::Missing(instance) => clearance.miss(instance),
+                }
             }
         }
-        if let Some(pick) = view.pick.as_mut() {
+        if current && let Some(pick) = view.pick.as_mut() {
             // While picking, the pointer snaps to what the pick takes, and a click takes it.
             pointer = click.map(|(at, _)| at).or(response.hover_pos());
             pick_hover = (pointer.zip(scene.scene.as_deref())).and_then(|(at, scene)| {
@@ -254,6 +257,11 @@ pub(crate) fn show(
             Rgba([0, 0, 0, 0])
         }
     };
+    // The gizmo is shown after the board, so what holds it is known from the last frame.
+    let on_gizmo = id.with("gizmo-held");
+    let held = response.dragged()
+        || tab.view3d.is_some_and(|v| v.tilt.is_some())
+        || ui.data(|d| d.get_temp(on_gizmo)).unwrap_or(false);
     let frame = BoardFrame {
         canvas: id,
         scene: scene.clone(),
@@ -263,16 +271,49 @@ pub(crate) fn show(
         background: behind,
         show: show_set,
         selected,
+        quality,
+        moving_quality,
+        held,
+        limits,
+        status: status.clone(),
     };
     paint_board(ui.painter(), rect, frame);
+    let component = |instance| super::missing::component(shell.engine(), document, instance);
+    if let Some(scene) = scene.scene.as_deref()
+        && show_set.missing_models
+    {
+        super::missing::show(ui, id, rect, &orbit, scene, &component);
+    }
     if let Some(measure) = &measure {
-        super::measure::show(ui, id, rect, &orbit, measure, hover, units);
+        super::measure::show(ui, id, rect, &orbit, measure, hover, &component, units);
     }
     if let Some(clearance) = &clearance {
         let name = |solid| super::clearance::name(shell.engine(), document, solid);
-        let first = clearance.first.map(name);
-        let hovered = clearance_hover.map(|(at, solid)| (at, name(solid)));
-        super::clearance::show(ui, id, rect, &orbit, clearance, (first, hovered), units);
+        let texts = super::clearance::Texts {
+            first: clearance.first.map(name),
+            hover: clearance_hover.map(|(at, hover)| {
+                let what = match hover {
+                    super::clearance::Hover::Solid(solid) => Ok(name(solid)),
+                    super::clearance::Hover::Missing(instance) => Err(component(instance)),
+                };
+                (at, what)
+            }),
+            missed: clearance.missed.map(component),
+            unknown: clearance.unknown.map(|why| match why {
+                reda_3d::Unknown::Nothing(solid) => {
+                    tr!("view3d-clearance-nothing", what = name(solid))
+                }
+                reda_3d::Unknown::Unproven(solid) => {
+                    tr!("view3d-clearance-unproven", what = name(solid))
+                }
+            }),
+            incomplete: (scene.scene.as_deref())
+                .map_or_else(Vec::new, |scene| clearance.incomplete(scene))
+                .into_iter()
+                .map(component)
+                .collect(),
+        };
+        super::clearance::show(ui, id, rect, &orbit, clearance, texts, units);
     }
     if let Some(pick) = &pick
         && picked.is_none()
@@ -311,6 +352,7 @@ pub(crate) fn show(
             orbit.projection,
         ));
         let gizmo = super::gizmo::show(ui, id, super::gizmo::rect(rect, chip), &orbit);
+        ui.data_mut(|d| d.insert_temp(on_gizmo, gizmo.held));
         if let Some(face) = gizmo.look {
             out.push(super::menu::look(document, face));
         }
@@ -326,6 +368,18 @@ pub(crate) fn show(
                 ui.ctx().request_repaint();
             }
         }
+    }
+    super::gpu_notice::show_status(ui, id, rect, pending, &status.fallbacks());
+    match super::gpu_notice::show(ui, id, rect, &gpu_view) {
+        Some(Pressed::Retry) => {
+            status.retry();
+            ui.ctx().request_repaint();
+        }
+        Some(Pressed::Preferences) => {
+            let params = json!({ "dialog": "view3d_preferences" });
+            out.push(("app.dialog.open".to_owned(), params));
+        }
+        None => {}
     }
     if let (Some((at, modifiers)), Some(scene)) = (click, scene.scene.as_deref()) {
         let ray = orbit.ray(rect, at);
@@ -445,7 +499,7 @@ fn select(
 }
 
 /// [`select`] in the Footprint editor's view, where a Body selects itself and a Pad,
-/// graphic or text itself too, as in 2D. The Stand-in Body and the board select nothing.
+/// graphic or text itself too, as in 2D. The board selects nothing.
 fn select_in_footprint(
     shell: &Shell,
     footprint: Uuid,

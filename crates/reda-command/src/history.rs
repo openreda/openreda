@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use reda_model::{ChangeSet, Scope};
+use reda_model::{ChangeSet, Object, Scope};
 
 /// One undo or redo step on one stack: the part of a committed edit that landed in that
 /// stack's scope.
@@ -226,6 +226,17 @@ impl History {
     /// Marks `scope` as never saved, such as every file of a new Project.
     pub fn mark_unsaved(&mut self, scope: Scope) {
         self.stacks.entry(scope).or_default().saved = None;
+    }
+
+    /// Lets `change` rewrite every object the steps of `scope` hold, for something about them
+    /// that moved outside the design, such as the folder the Project is in. The states and
+    /// what is saved stay as they are.
+    pub fn amend(&mut self, scope: Scope, mut change: impl FnMut(&mut Object)) {
+        if let Some(stack) = self.stacks.get_mut(&scope) {
+            for entry in stack.undo.iter_mut().chain(&mut stack.redo) {
+                entry.changes.amend(&mut change);
+            }
+        }
     }
 
     /// Where the history stands now, for [`History::prefix_labels_since`].

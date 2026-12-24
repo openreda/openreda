@@ -17,6 +17,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use egui::Modifiers;
+use reda_engine::model::look::Exactly;
 use reda_engine::model::{Project, Uuid};
 use reda_engine::sync::{self, Change, ChangeList, GroupKind, Status};
 use serde_json::json;
@@ -445,7 +446,8 @@ impl Page for ChangeListPage {
         // window is open arrive through the Shell's list (`follow`, as it draws).
         if reset {
             self.stale = false;
-            let fresh = sync::plan(project).unwrap_or_else(|| ChangeListPage::default().list);
+            let fresh =
+                sync::plan(project, &Exactly).unwrap_or_else(|| ChangeListPage::default().list);
             // After an Apply, the ticked changes no longer pending were carried out.
             let excluded = self.excluded();
             let still: BTreeSet<&str> = fresh.changes().map(|c| c.id.as_str()).collect();
@@ -483,7 +485,7 @@ impl Page for ChangeListPage {
     /// Nothing was applied: the list is planned afresh, keeping the unticks of the changes
     /// it still has, and the banner says so.
     fn conflict(&mut self, project: &Project) -> bool {
-        let fresh = sync::plan(project).unwrap_or_else(|| ChangeListPage::default().list);
+        let fresh = sync::plan(project, &Exactly).unwrap_or_else(|| ChangeListPage::default().list);
         self.follow(Some(&fresh));
         self.stale = true;
         true

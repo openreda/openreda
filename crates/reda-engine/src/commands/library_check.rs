@@ -6,7 +6,9 @@ use std::collections::BTreeMap;
 
 use reda_command::{Command, CommandError, Context, Kind, Meta, PartSource, Registry};
 use reda_library::{ElementKind, Elements, LibraryIndex, ScanProblem, check};
-use reda_model::{Footprint, LibraryElement, ModelInfo, Part, Project, Symbol, Uuid, Violation};
+use reda_model::{
+    Footprint, LibraryElement, ModelInfo, ModelUse, Part, Project, Symbol, Uuid, Violation,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -25,7 +27,8 @@ pub struct LibraryCheckParams {
     /// Library.
     pub element: Option<Uuid>,
     /// Check every element of this registered Library. With neither `element` nor
-    /// `library`, every registered Library is checked.
+    /// `library`, every registered Library is checked. A Library collection was checked
+    /// when it was built, and is left out.
     pub library: Option<Uuid>,
 }
 
@@ -95,8 +98,22 @@ impl Elements for Overlay<'_> {
         }
     }
 
-    fn model(&self, hash: &str) -> Option<ModelInfo> {
-        self.models.model_info(hash)
+    fn symbol_of(&self, part: &Part) -> Option<&Symbol> {
+        match self.index.accepted_part(part.uuid) {
+            Some(_) => self.index.symbol_of(part),
+            None => self.symbol(part.symbol?),
+        }
+    }
+
+    fn footprint_of(&self, part: &Part, uuid: Uuid) -> Option<&Footprint> {
+        match self.index.accepted_part(part.uuid) {
+            Some(_) => self.index.footprint_of(part, uuid),
+            None => self.footprint(uuid),
+        }
+    }
+
+    fn model(&self, model: &ModelUse) -> Option<ModelInfo> {
+        self.models.model_info(model)
     }
 
     fn parts(&self) -> Vec<&Part> {
@@ -134,6 +151,10 @@ impl Command for LibraryCheck {
     type Params = LibraryCheckParams;
     type Output = LibraryCheckResult;
 
+    fn needs(&self, _params: &serde_json::Value) -> Vec<reda_command::Need> {
+        vec![reda_command::Need::own(reda_command::Permission::Read)]
+    }
+
     fn run(
         &self,
         cx: &mut Context<'_>,
@@ -168,6 +189,15 @@ impl Command for LibraryCheck {
                         "no registered Library has UUID {uuid}"
                     )));
                 }
+                if let Some(one) = index.library(uuid).filter(|l| l.packed.is_some()) {
+                    return Err(CommandError::rejected(format!(
+                        "{} is one file, checked when it was built. Use \
+                         library.collection.verify on {}, or check the Library it was built \
+                         from",
+                        one.info.name,
+                        one.root.display()
+                    )));
+                }
                 overlay.library_elements(uuid)
             }
             (None, None) => {
@@ -185,7 +215,7 @@ impl Command for LibraryCheck {
             .collect();
         Ok(LibraryCheckResult {
             violations,
-            problems: index.problems().to_vec(),
+            problems: index.problems(),
         })
     }
 }

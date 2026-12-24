@@ -40,6 +40,13 @@ pub struct UserState {
     /// other region is open.
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub properties_collapsed: std::collections::BTreeSet<String>,
+    /// The folder the last Upgrade backup went under, when the user chose one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upgrade_backup_root: Option<PathBuf>,
+    /// Which REDA's settings the config folder holds ([`settings`](crate::settings)); those of
+    /// v0.4 and earlier don't say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings_format: Option<u32>,
     /// Fields written by another version of REDA, kept as they are.
     #[serde(flatten)]
     pub other: BTreeMap<String, Value>,

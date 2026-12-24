@@ -258,6 +258,35 @@ pub fn clip_silkscreen(
     out
 }
 
+/// The Silkscreen lines along the long sides of a 2-terminal chip, `y` either side of its
+/// axis, reaching `half_length` at most. They keep [`SILKSCREEN_CLEARANCE`] from the
+/// copper of `pad` (terminal 1, on the left) and follow its rounded corners, so that a
+/// small chip gets lines too. None where what is left is no longer than the line's width.
+pub fn side_lines(pad: &PadSpec, y: Nm, half_length: Nm, finish: &Finish) -> Vec<(Point, Point)> {
+    let width = finish.silkscreen_width.0;
+    let (_, _, x1, y1) = pad.bounds();
+    let ratio = finish.smd_shape(pad.width, pad.height).1;
+    let radius = ratio.map_or(0, |r| r.of(pad.width, pad.height).0);
+    // From the centre of the corner's rounding to the line's centre, and how far apart
+    // they must be.
+    let up = (y.0 - (y1 - radius)).max(0);
+    let keep = radius + SILKSCREEN_CLEARANCE.0 + width / 2;
+    let beside = match up >= keep {
+        true => half_length.0,
+        false => {
+            let along = ((keep * keep - up * up) as f64).sqrt().ceil() as i64;
+            -(x1 - radius) - along
+        }
+    };
+    let half = beside.min(half_length.0);
+    if 2 * half <= width {
+        return vec![];
+    }
+    [y.0, -y.0]
+        .map(|y| (Point::new(Nm(-half), Nm(y)), Point::new(Nm(half), Nm(y))))
+        .into()
+}
+
 /// A 2-terminal part's polarity mark: a Silkscreen bar `width` wide across the outer end
 /// of `pad` (terminal 1, on the left), [`SILKSCREEN_CLEARANCE`] beyond its copper,
 /// reaching `half_height` either side of the axis, or past the Pad if that is taller.
@@ -451,7 +480,12 @@ impl FootprintPlan {
             .is_some_and(|spec| spec.at.x.0 > 0)
     }
 
-    pub fn into_footprint(self, name: String, mut new_id: impl FnMut() -> Uuid) -> Footprint {
+    /// The Footprint, or why its package has a part without a size.
+    pub fn into_footprint(
+        self,
+        name: String,
+        mut new_id: impl FnMut() -> Uuid,
+    ) -> Result<Footprint, CommandError> {
         let uuid = new_id();
         let pads: Vec<Pad> = self
             .pad_specs
@@ -513,7 +547,7 @@ impl FootprintPlan {
             .bodies
             .into_iter()
             .map(|body| body.into_body(new_id()))
-            .collect();
+            .collect::<Result<_, _>>()?;
         let mut footprint = Footprint {
             uuid,
             name,
@@ -530,7 +564,7 @@ impl FootprintPlan {
         footprint.pads.sort_by_key(|p| p.uuid);
         footprint.graphics.sort_by_key(|g| g.uuid);
         footprint.texts.sort_by_key(|t| t.uuid);
-        footprint
+        Ok(footprint)
     }
 }
 

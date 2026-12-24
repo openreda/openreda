@@ -86,7 +86,7 @@ impl Shell {
             let reads = self.change_list.as_ref().is_some_and(|l| l.reads_copper());
             self.notes_stale |= reads;
         } else {
-            self.change_list = self.engine.project().and_then(reda_engine::sync::plan);
+            self.change_list = self.engine.change_list();
             self.notes_stale = false;
         }
         self.planned_at = self.engine.history().states();

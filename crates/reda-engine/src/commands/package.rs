@@ -152,7 +152,7 @@ fn same_file(a: &Path, b: &Path) -> bool {
 
 /// Every file under `dir` that `skip` keeps, as `(path relative to the Project folder,
 /// bytes)`. Symbolic links are not followed.
-fn walk(
+pub(crate) fn walk(
     dir: &Path,
     prefix: &str,
     skip: &dyn Fn(&str, &Path) -> bool,

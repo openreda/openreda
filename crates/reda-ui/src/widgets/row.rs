@@ -106,6 +106,31 @@ pub fn rows<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     .inner
 }
 
+/// Lists longer than this draw only the rows in view.
+const DRAWN: usize = 200;
+
+/// [`rows`] of a list that may be long, inside a scroll area: row `i` of `count`, each one
+/// row high, is drawn by `add`. A long list draws only those in view, so that a Library of
+/// 100,000 Parts scrolls like a short one.
+pub fn long_rows(ui: &mut Ui, count: usize, mut add: impl FnMut(&mut Ui, usize)) {
+    rows(ui, |ui| {
+        if count <= DRAWN {
+            (0..count).for_each(|i| add(ui, i));
+            return;
+        }
+        let height = ui.tokens().row_height();
+        let (top, view) = (ui.cursor().top(), ui.clip_rect());
+        let at = |y: f32| (((y - top) / height).max(0.0) as usize).min(count);
+        let shown = at(view.top())..at(view.bottom() + height);
+        ui.add_space(shown.start as f32 * height);
+        for i in shown.clone() {
+            // A row keeps its id while others scroll past.
+            ui.push_id(i, |ui| add(ui, i));
+        }
+        ui.add_space((count - shown.end) as f32 * height);
+    });
+}
+
 /// What a row leads with, before its text.
 enum Lead<'a> {
     Icon(&'a str),

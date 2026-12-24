@@ -83,6 +83,12 @@ impl Command for JobRunAll {
     type Params = JobRunAllParams;
     type Output = JobRunAllResult;
 
+    fn needs(&self, _params: &serde_json::Value) -> Vec<reda_command::Need> {
+        vec![reda_command::Need::project(
+            reda_command::Permission::FileWrite,
+        )]
+    }
+
     fn available(&self, cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {
         match cx.project {
             None => Err(Unavailable {
@@ -117,7 +123,7 @@ impl Command for JobRunAll {
                 error: None,
             };
             if !out.stopped {
-                match run_job(cx, job) {
+                match run_job(cx, Self::META.id, job) {
                     Ok(result) => {
                         outcome.status = JobStatus::Written;
                         outcome.result = Some(result);

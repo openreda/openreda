@@ -1,9 +1,9 @@
 //! Library Status: how a placed Component's part-table copy compares with its Part in the
-//! registered Libraries, aspect by aspect. Each aspect's hash is computed from the copy
-//! itself, so no source hashes are stored and a partially updated (mixed) entry compares
-//! correctly.
+//! registered Libraries, aspect by aspect. The copies themselves are compared, so no source
+//! hashes are stored and a partially updated (mixed) entry compares correctly.
 
 use reda_command::{Fingerprint, PartCopy};
+use reda_model::look::{Likeness, other_look, same_layout};
 use reda_model::{Footprint, Part, PartEntry, SchematicSheet, Symbol, Uuid};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -18,13 +18,32 @@ pub enum Aspect {
     Symbol,
     /// The Part's name, default fields, Component Type, In BOM and In CPL.
     Fields,
-    /// The alternate Footprints, their order and geometry, and the pin-map overrides.
+    /// The alternate Footprints, their order, layout and the geometry of their Models, and
+    /// the pin-map overrides.
     Footprints,
+    /// How they look: the finishes and visual detail of Models that keep their geometry,
+    /// and what the Part prints.
+    Appearance,
 }
 
 impl Aspect {
     /// Every aspect: Full Replace.
-    pub const ALL: [Aspect; 3] = [Aspect::Symbol, Aspect::Fields, Aspect::Footprints];
+    pub const ALL: [Aspect; 4] = [
+        Aspect::Symbol,
+        Aspect::Fields,
+        Aspect::Footprints,
+        Aspect::Appearance,
+    ];
+
+    /// Its name in params and results.
+    pub fn name(self) -> &'static str {
+        match self {
+            Aspect::Symbol => "symbol",
+            Aspect::Fields => "fields",
+            Aspect::Footprints => "footprints",
+            Aspect::Appearance => "appearance",
+        }
+    }
 }
 
 /// How a placed Component compares with the Libraries.
@@ -72,43 +91,49 @@ pub(crate) fn copy_footprints(copy: &PartCopy) -> Vec<&Footprint> {
 }
 
 impl Content<'_> {
-    /// The content hash of one aspect.
-    pub fn hash(&self, aspect: Aspect) -> String {
-        let mut f = Fingerprint::new();
-        let part = self.part;
-        match aspect {
-            Aspect::Symbol => f.add(&part.symbol).add(&self.symbol),
-            Aspect::Fields => f
-                .add(&part.name)
-                .add(&part.component_type)
-                .add(&part.in_bom)
-                .add(&part.in_cpl)
-                .add(&part.fields)
-                .add(&part.provenance),
-            Aspect::Footprints => f
-                .add(&part.footprints)
-                .add(&part.pin_map)
-                .add(&self.footprints),
+    /// The aspects in which `new` differs, in [`Aspect::ALL`] order.
+    pub fn differs(&self, new: &Content<'_>, alike: &dyn Likeness) -> Vec<Aspect> {
+        let (a, b) = (self.part, new.part);
+        // Each Footprint with the one it becomes.
+        let pairs = || {
+            (self.footprints.iter()).filter_map(|old| {
+                let new = new.footprints.iter().find(|n| n.uuid == old.uuid)?;
+                Some((*old, *new))
+            })
         };
-        f.finish()
+        let differs = |aspect: &Aspect| match aspect {
+            Aspect::Symbol => (a.symbol, self.symbol) != (b.symbol, new.symbol),
+            Aspect::Fields => {
+                a.name != b.name
+                    || (a.component_type, a.in_bom, a.in_cpl)
+                        != (b.component_type, b.in_bom, b.in_cpl)
+                    || a.fields != b.fields
+                    || a.provenance != b.provenance
+            }
+            Aspect::Footprints => {
+                a.footprints != b.footprints
+                    || a.pin_map != b.pin_map
+                    || pairs().any(|(old, new)| !same_layout(old, new, alike))
+            }
+            Aspect::Appearance => {
+                !alike.same_print(a.appearance.as_ref(), b.appearance.as_ref())
+                    || pairs().any(|(old, new)| other_look(old, new, alike))
+            }
+        };
+        Aspect::ALL.into_iter().filter(differs).collect()
     }
 
-    /// The aspects whose hashes differ from `other`'s, in [`Aspect::ALL`] order.
-    pub fn differs(&self, other: &Content<'_>) -> Vec<Aspect> {
-        Aspect::ALL
-            .into_iter()
-            .filter(|a| self.hash(*a) != other.hash(*a))
-            .collect()
+    /// A digest of all of it.
+    pub fn digest(&self) -> String {
+        let mut f = Fingerprint::new();
+        f.add(self.part).add(&self.symbol).add(&self.footprints);
+        f.finish()
     }
 
     /// A hash of the whole content for a mixed part-table entry: one no Library holds as
     /// it is, because only some aspects were taken.
     pub fn mixed_hash(&self) -> String {
-        let mut f = Fingerprint::new();
-        for aspect in Aspect::ALL {
-            f.add(&self.hash(aspect));
-        }
-        format!("mixed-{}", f.finish())
+        format!("mixed-{}", self.digest())
     }
 }
 

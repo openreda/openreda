@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "footprint": {"uuid":"05961479-c2ed-4f9e-9d0e-a89337f482e1","name":"XTAL_HC-49US_P4.88mm","description":"Crystal, HC-49/US low-profile can, leads 4.88 mm apart. Per Abracon ABL datasheet, Mechanical Dimensions","height":3500000},
   "pads": [
     {"uuid":"58a10db1-5cc5-411e-9dd1-a8319b32223b","number":"1","kind":"plated_through_hole","shape":"rect","at":{"x":-2440000,"y":0},"rotation":0,"width":1500000,"height":1500000,"hole":{"width":800000,"height":800000}},

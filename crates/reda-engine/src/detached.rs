@@ -3,13 +3,18 @@
 //! progress bar with Cancel), then hand the outcome back to the engine's Journal.
 //!
 //! Only Commands that read the Project and write files elsewhere may be detached (today
-//! `output.job.run`, `pcb.zone.fill`, the window's background refill, and
-//! `pcb.fanout.preview`, the Fanout window's live preview): an edit must run on the
-//! engine's own session. The one thing such a
+//! `output.job.run`, `library.collection.install`, `library.resolve`, the `authoring` and
+//! `library.generator` Commands, whose drafts and Libraries are files outside the session,
+//! `pcb.zone.fill`, the window's background refill, and `pcb.fanout.preview`, the Fanout
+//! window's live preview): an edit must run on the
+//! engine's own session. A front end may detach a view Command of its own that writes files
+//! elsewhere, on a copy of the view state it reads ([`Engine::detach_view`]). The one thing such a
 //! run may change in its copy is derived data, the Zone fills it computed, and
 //! [`Engine::finish`] keeps those, as a run on the engine would have.
 
-use reda_command::{CommandError, Env, FixedClock, Fonts, Registry, Session, Signals};
+use reda_command::{
+    CommandError, Env, FixedClock, Fonts, Registry, Session, Signals, Unrestricted, ViewState,
+};
 use reda_model::{Uuid, ZoneFills};
 use serde_json::Value;
 
@@ -20,6 +25,10 @@ use crate::journal::JournalEntry;
 fn detachable() -> Registry {
     let mut registry = Registry::new();
     crate::commands::output_run::register_all(&mut registry);
+    crate::commands::inspection::register_all(&mut registry);
+    crate::commands::collection::register_detachable(&mut registry);
+    crate::commands::library::register_detachable(&mut registry);
+    crate::commands::authoring::register_all(&mut registry);
     crate::commands::zone_fill::register_all(&mut registry);
     reda_pcb::register_detachable(&mut registry);
     registry
@@ -68,6 +77,8 @@ impl Detached {
             fonts: &self.fonts,
             version: &self.version,
             headless: self.headless,
+            // Only the app detaches runs, for its own user.
+            authority: &Unrestricted,
         };
         let outcome = self.registry.run_with(
             &mut self.session,
@@ -94,7 +105,28 @@ impl Engine {
     /// per-user folders, with the time fixed to now. The params and availability are
     /// checked here; a Command that cannot be detached is `rejected`.
     pub fn detach(&self, id: &str, params: Value) -> Result<Detached, CommandError> {
-        let registry = detachable();
+        self.split(detachable(), ViewState::default(), id, params)
+    }
+
+    /// [`detach`](Self::detach) for a front end's own Command, one of `registry`, on `view`:
+    /// what the Command reads of the view state, as it is now.
+    pub fn detach_view(
+        &self,
+        registry: Registry,
+        view: ViewState,
+        id: &str,
+        params: Value,
+    ) -> Result<Detached, CommandError> {
+        self.split(registry, view, id, params)
+    }
+
+    fn split(
+        &self,
+        registry: Registry,
+        view: ViewState,
+        id: &str,
+        params: Value,
+    ) -> Result<Detached, CommandError> {
         let base = id.split(':').next().unwrap_or(id);
         if registry.get(base).is_none() {
             return Err(CommandError::rejected(format!(
@@ -118,8 +150,10 @@ impl Engine {
                 location: session.location.clone(),
                 user_dirs: session.user_dirs.clone(),
                 starter_library: session.starter_library.clone(),
+                collection: session.collection.clone(),
                 models: session.models.clone(),
                 files: session.files.clone(),
+                view,
                 ..Session::default()
             },
             clock: FixedClock(self.now()),

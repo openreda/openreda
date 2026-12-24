@@ -7,6 +7,8 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::quality::{Antialiasing, Shadows};
+
 /// The 3D view's face views, as the 3D view, Board Images and `view.3d.look` name them:
 /// each looks along an axis from its end (+Z `top`, −Z `bottom`, −Y `front`, +Y `back`,
 /// −X `left`, +X `right`), and the three-quarter view. `bottom` is the board turned over
@@ -70,21 +72,25 @@ pub enum ShowKind {
     SolderMask,
     /// Height Areas: Keepouts with a `max_height` (component-height.md#in-3d).
     HeightAreas,
+    /// A mark around each Component whose Model is missing. Only an editor draws it: no
+    /// image or export has it.
+    MissingModels,
 }
 
 impl ShowKind {
     /// Every kind, in the menu's order.
-    pub const ALL: [ShowKind; 6] = [
+    pub const ALL: [ShowKind; 7] = [
         ShowKind::Bodies,
         ShowKind::Silkscreen,
         ShowKind::Copper,
         ShowKind::Board,
         ShowKind::SolderMask,
         ShowKind::HeightAreas,
+        ShowKind::MissingModels,
     ];
 
     /// The name Commands and files use: `bodies`, `silkscreen`, `copper`, `board`,
-    /// `solder_mask`, `height_areas`.
+    /// `solder_mask`, `height_areas`, `missing_models`.
     pub fn name(self) -> &'static str {
         match self {
             ShowKind::Bodies => "bodies",
@@ -93,6 +99,7 @@ impl ShowKind {
             ShowKind::Board => "board",
             ShowKind::SolderMask => "solder_mask",
             ShowKind::HeightAreas => "height_areas",
+            ShowKind::MissingModels => "missing_models",
         }
     }
 
@@ -101,10 +108,13 @@ impl ShowKind {
         ShowKind::ALL.into_iter().find(|k| k.name() == name)
     }
 
-    /// Whether it has an opacity as well as a switch: the solder mask and Height Areas
-    /// have a switch only.
+    /// Whether it has an opacity as well as a switch: the solder mask, Height Areas and
+    /// Missing Models have a switch only.
     pub fn fades(self) -> bool {
-        !matches!(self, ShowKind::SolderMask | ShowKind::HeightAreas)
+        !matches!(
+            self,
+            ShowKind::SolderMask | ShowKind::HeightAreas | ShowKind::MissingModels
+        )
     }
 }
 
@@ -255,6 +265,15 @@ pub struct BoardImagesOptions {
     /// Not Fitted Components are drawn too; off by default.
     #[serde(default, skip_serializing_if = "is_false")]
     pub include_not_fitted: bool,
+    /// The manufacturers' logos that Parts brought with them are drawn; on by default.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub logos: bool,
+    /// How the edges are smoothed, as `document.render` takes it; `progressive_32` by default.
+    #[serde(default, skip_serializing_if = "is_default_level")]
+    pub antialiasing: Antialiasing,
+    /// How the shadows are drawn, as `document.render` takes it; `area_64_ao` by default.
+    #[serde(default, skip_serializing_if = "is_default_level")]
+    pub shadows: Shadows,
 }
 
 /// The views a new job draws.
@@ -287,6 +306,18 @@ fn is_transparent(background: &RenderBackground) -> bool {
     *background == RenderBackground::Transparent
 }
 
+fn yes() -> bool {
+    true
+}
+
+fn is_true(value: &bool) -> bool {
+    *value
+}
+
+fn is_default_level<T: Default + PartialEq>(level: &T) -> bool {
+    *level == T::default()
+}
+
 fn is_false(value: &bool) -> bool {
     !*value
 }
@@ -299,6 +330,9 @@ impl Default for BoardImagesOptions {
             background: RenderBackground::Transparent,
             show: RenderShow::default(),
             include_not_fitted: false,
+            logos: true,
+            antialiasing: Antialiasing::default(),
+            shadows: Shadows::default(),
         }
     }
 }
@@ -311,5 +345,8 @@ impl BoardImagesOptions {
             && is_transparent(&self.background)
             && self.show.is_default()
             && !self.include_not_fitted
+            && self.logos
+            && is_default_level(&self.antialiasing)
+            && is_default_level(&self.shadows)
     }
 }

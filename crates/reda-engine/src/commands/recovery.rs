@@ -47,6 +47,10 @@ impl Command for RecoveryRestore {
     type Params = RecoveryRestoreParams;
     type Output = RecoveryRestoreResult;
 
+    fn needs(&self, _params: &serde_json::Value) -> Vec<reda_command::Need> {
+        vec![reda_command::Need::own(reda_command::Permission::DraftEdit)]
+    }
+
     fn run(
         &self,
         cx: &mut Context<'_>,

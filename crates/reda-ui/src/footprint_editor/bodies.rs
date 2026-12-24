@@ -2,12 +2,13 @@
 //!
 //! - the Bodies list, in their order: a row selects its Body, and each row moves its Body
 //!   up or down (`library.footprint.body.reorder`) or removes it (`.remove`); Add Body
-//!   (`.add`, an Extruded Body over the body box up to `height`) and From Courtyard
-//!   (`.from_courtyard`) under it, then Add Model Body… (`.add_model`, which picks the
-//!   file); a STEP file dropped on the list attaches it ([`super::model_files`]);
+//!   (`.add`, an Extruded Body over the body box up to `height`), Add Cylinder (the same
+//!   round) and From Courtyard (`.from_courtyard`) under it, then Add Model Body…
+//!   (`.add_model`, which picks the file); a STEP file dropped on the list attaches it ([`super::model_files`]);
 //! - the hint with Set height from Bodies (`library.footprint.set_height_from_bodies`)
 //!   while the top of the Bodies is not the Footprint's `height`;
-//! - the selected Body's numbers (`.edit`): an Extruded Body's bottom and top Z, a Model
+//! - the selected Body's numbers (`.edit`): an Extruded Body's outline (a circle's centre
+//!   and radius, or a list of corners as a Wire's) and its bottom and top Z, a Model
 //!   Body's offset and rotation about X, Y and Z, and either's Material. The 3D view
 //!   rebuilds from each edit as it commits. A Model Body adds Seat on board
 //!   (`.seat_on_board`), Centre on pads (`.centre_on_pads`), Replace Model… and Save
@@ -16,13 +17,16 @@
 use egui::{Id, Role, Ui, WidgetInfo};
 use reda_engine::model::geom::{Nm, Point};
 use reda_engine::model::{
-    Body, ExtrudedBody, Footprint, Material, ModelBody, ModelInfo, NamedMaterial, Rgb, Uuid,
+    Body, BodyOutline, ExtrudedBody, Footprint, Material, ModelBody, ModelInfo, ModelUse,
+    NamedMaterial, Rgb, Uuid,
 };
+use reda_engine::preferences::Units;
 use serde_json::{Value, json};
 
 use super::inspector::{angle, cmd, combo, format_mm, length, text_field};
 use super::model_files;
 use crate::element_editor::Invocation;
+use crate::panels::properties::vertices;
 use crate::settings::layout;
 use crate::theme::TokensExt as _;
 use crate::tr;
@@ -38,7 +42,7 @@ const NEW_BODY: Nm = Nm(1_000_000);
 pub(super) fn list(
     ui: &mut Ui,
     footprint: &Footprint,
-    model: &dyn Fn(&str) -> Option<ModelInfo>,
+    model: &dyn Fn(&ModelUse) -> Option<ModelInfo>,
     selected: &[Uuid],
     out: &mut Vec<Invocation>,
 ) {
@@ -114,9 +118,18 @@ pub(super) fn list(
         if ui.add(widgets::button(tr!("footprint-body-add"))).clicked() {
             out.push(cmd(
                 "library.footprint.body.add",
-                json!({"footprint": fp, "body": new_body(footprint)}),
+                json!({"footprint": fp, "body": new_body(footprint, false)}),
             ));
         }
+        let cylinder = widgets::button(tr!("footprint-body-add-cylinder"));
+        if ui.add(cylinder).clicked() {
+            out.push(cmd(
+                "library.footprint.body.add",
+                json!({"footprint": fp, "body": new_body(footprint, true)}),
+            ));
+        }
+    });
+    ui.horizontal(|ui| {
         if ui
             .add(widgets::button(tr!("footprint-body-from-courtyard")))
             .clicked()
@@ -171,8 +184,8 @@ fn row_label(i: usize, body: &Body) -> String {
 
 /// Add Body's Body: an Extruded Body over the Footprint's body box (a 1 mm square at the
 /// origin without one), from the board up to `height` (1 mm without one), in the default
-/// Material.
-fn new_body(footprint: &Footprint) -> Value {
+/// Material. Add Cylinder's is `round`: the largest circle in the middle of that box.
+fn new_body(footprint: &Footprint, round: bool) -> Value {
     let half = Nm(NEW_BODY.0 / 2);
     let (lo, hi) = footprint
         .body_box()
@@ -180,15 +193,29 @@ fn new_body(footprint: &Footprint) -> Value {
             (b.min, b.max)
         });
     let p = |x: Nm, y: Nm| json!({"x": x.0, "y": y.0});
-    json!({"kind": "extruded",
-           "outline": {"kind": "polygon",
-                       "points": [p(lo.x, lo.y), p(hi.x, lo.y), p(hi.x, hi.y), p(lo.x, hi.y)]},
+    let outline = match round {
+        true => {
+            let radius = (hi.x - lo.x).min(hi.y - lo.y).0 / 2;
+            json!({"kind": "circle", "radius": radius.max(1),
+                   "center": p(middle(lo.x, hi.x), middle(lo.y, hi.y))})
+        }
+        false => json!({"kind": "polygon", "points": [
+            p(lo.x, lo.y), p(hi.x, lo.y), p(hi.x, hi.y), p(lo.x, hi.y)]}),
+    };
+    json!({"kind": "extruded", "outline": outline,
            "top": footprint.height.unwrap_or(NEW_BODY).0})
+}
+
+fn middle(a: Nm, b: Nm) -> Nm {
+    Nm((a.0 + b.0) / 2)
 }
 
 /// The hint shown while the top of the Bodies is not `height` (bodies.md#height), or
 /// `None`. Bodies that draw nothing have no top, and give no hint.
-fn height_hint(footprint: &Footprint, model: &dyn Fn(&str) -> Option<ModelInfo>) -> Option<String> {
+fn height_hint(
+    footprint: &Footprint,
+    model: &dyn Fn(&ModelUse) -> Option<ModelInfo>,
+) -> Option<String> {
     let top = footprint.bodies_top(model)?;
     let mm = |nm: Nm| format!("{} mm", format_mm(nm));
     match footprint.height {
@@ -230,8 +257,13 @@ pub(super) fn selected(
             out.push(edit("material", json!(material)));
         }
     });
-    if let Body::Model(_) = body {
-        model_actions(ui, footprint.uuid, body.uuid(), out);
+    match body {
+        Body::Model(_) => model_actions(ui, footprint.uuid, body.uuid(), out),
+        Body::Extruded(e) => {
+            if let Some(outline) = corners(ui, e) {
+                out.push(edit("outline", json!(outline)));
+            }
+        }
     }
 }
 
@@ -291,7 +323,56 @@ fn model_actions(ui: &mut Ui, footprint: Uuid, body: Uuid, out: &mut Vec<Invocat
     }
 }
 
+/// The corners of a polygon outline as a Wire's are listed, with Add, which puts one in the
+/// middle of the side from the last to the first; and where an outline crosses itself.
+/// Returns the outline as changed.
+fn corners(ui: &mut Ui, e: &ExtrudedBody) -> Option<BodyOutline> {
+    let BodyOutline::Polygon { points } = &e.outline else {
+        return None;
+    };
+    if let Some(at) = e.outline.crossing() {
+        let (x, y) = (format_mm(at.x), format_mm(at.y));
+        layout::warning(ui, tr!("footprint-body-outline-crosses", x = x, y = y));
+    }
+    let change = vertices::table(ui, e.uuid, points, 3, Units::Mm);
+    let mut points = points.clone();
+    match change {
+        Some(vertices::Change::Move(i, to)) => points[i] = to,
+        Some(vertices::Change::Remove(i)) => {
+            points.remove(i);
+        }
+        None => {
+            let add = ui.add(widgets::button(tr!("properties-vertex-add")));
+            let (first, last) = (points.first()?, points.last()?);
+            let between = Point::new(middle(last.x, first.x), middle(last.y, first.y));
+            if !add.clicked() {
+                return None;
+            }
+            points.push(between);
+        }
+    }
+    Some(BodyOutline::Polygon { points })
+}
+
 fn extruded_rows(ui: &mut Ui, id: Id, e: &ExtrudedBody, edit: &mut dyn FnMut(&str, Value)) {
+    if let BodyOutline::Circle { center, radius } = e.outline {
+        for (key, label, value) in [
+            ("x", tr!("footprint-body-center-x"), center.x),
+            ("y", tr!("footprint-body-center-y"), center.y),
+            ("radius", tr!("footprint-body-radius"), radius),
+        ] {
+            if let Some(Some(v)) = length(ui, id.with(key), &label, Some(value), false) {
+                let (mut center, mut radius) = (center, radius);
+                match key {
+                    "x" => center.x = v,
+                    "y" => center.y = v,
+                    _ => radius = v,
+                }
+                edit("outline", json!(BodyOutline::Circle { center, radius }));
+            }
+            ui.end_row();
+        }
+    }
     for (key, label, value) in [
         ("bottom", tr!("footprint-body-bottom"), e.bottom),
         ("top", tr!("footprint-body-top"), e.top),

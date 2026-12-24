@@ -31,13 +31,17 @@ pub(crate) mod canvas;
 pub mod clearance;
 mod commands;
 pub mod footprint;
+pub(crate) mod gesture;
 pub(crate) mod gizmo;
 pub mod gpu;
+pub mod gpu_notice;
 pub mod measure;
 pub(crate) mod menu;
+pub(crate) mod missing;
 pub mod models;
 pub mod pick;
 pub mod save_image;
+pub mod saving;
 pub(crate) mod switch;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -158,8 +162,6 @@ pub struct View3dState {
     pub measuring: BTreeSet<Uuid>,
     pub picking: BTreeSet<Uuid>,
     pub on_screen: BTreeMap<Uuid, save_image::OnScreen>,
-    /// The open Project's folder, which Save image… takes a relative path from.
-    pub folder: Option<std::path::PathBuf>,
 }
 
 /// What a Command asks of a canvas in 3D, carried out as it next draws: a camera move,
@@ -299,6 +301,7 @@ fn arrival(from: &Orbit, below: bool, projection: Projection) -> Orbit {
         Turn {
             yaw: std::f64::consts::PI + THREE_QUARTER.yaw,
             tilt: std::f64::consts::PI - THREE_QUARTER.tilt,
+            roll: 0.0,
         }
     } else {
         THREE_QUARTER
@@ -335,19 +338,17 @@ impl PartialEq for Scene3dHandle {
 /// The job that makes PCB Document `document`'s 3D input from `project` on the worker's
 /// thread: its plain 2D Scene (text in `fonts`, the fabricated mask openings), what the
 /// 3D Scene reads of the Document, and the Models its Model Bodies place, meshed there
-/// from `models` ([`models::ModelCache::prepare`]).
+/// from `models` ([`models::ModelCache::prepare`]) and printed as their Parts are. While they
+/// load, the board is shown with those there are.
 pub fn scene_job(
     project: Project,
     document: Uuid,
     fonts: Fonts,
     options: reda_3d::Options,
     models: models::ModelLoad,
-) -> impl FnOnce() -> Option<reda_3d::Input> + Send + 'static {
-    move || {
-        let style = reda_3d::flat_style();
-        let flat = reda_engine::board_scene(&project, document, &fonts, &style).ok()?;
-        let input = reda_3d::Input::new(&project, document, Arc::new(flat), options)?;
-        let models = models.load(&input.wanted_models());
-        Some(input.with_models(models))
+) -> impl FnOnce(&mut reda_3d::Early<'_>) -> Option<reda_3d::Input> + Send + 'static {
+    move |early| {
+        let input = reda_engine::scene3d::board_input(&project, document, &fonts, options).ok()?;
+        models.dress(input, project.pcb_document(document)?, early)
     }
 }

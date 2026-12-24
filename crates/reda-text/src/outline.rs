@@ -14,6 +14,10 @@ use skrifa::{FontRef, GlyphId, MetadataProvider};
 
 const NOTO_SANS: &[u8] = include_bytes!("../fonts/noto-sans/NotoSans-Regular.ttf");
 
+/// The bundled Inter Medium, as a font file: the letters printed on devices, and the
+/// window's medium weight.
+pub static INTER_MEDIUM: &[u8] = include_bytes!("../fonts/inter/Inter-Medium.ttf");
+
 /// A TTF or OTF font. Holds the bytes plus the shaping tables built from them.
 pub struct OutlineFont {
     data: Arc<[u8]>,
@@ -65,6 +69,11 @@ impl OutlineFont {
         OutlineFont::from_bytes(NOTO_SANS).expect("the bundled Noto Sans loads")
     }
 
+    /// The bundled Inter Medium.
+    pub fn inter_medium() -> OutlineFont {
+        OutlineFont::from_bytes(INTER_MEDIUM).expect("the bundled Inter Medium loads")
+    }
+
     /// Loads a single font (TTF/OTF), or the first face of a collection.
     pub fn from_bytes(bytes: impl Into<Arc<[u8]>>) -> Result<OutlineFont, FontError> {
         OutlineFont::from_collection(bytes, 0)
@@ -112,8 +121,29 @@ impl OutlineFont {
         self.cap_height
     }
 
+    /// Whether the font itself says how high its capitals are.
+    pub fn says_cap_height(&self) -> bool {
+        let os2 = self.font_ref().os2().ok();
+        (os2.and_then(|os2| os2.s_cap_height())).is_some_and(|h| h > 0)
+    }
+
+    /// The font with capitals `height` font units high, for one that doesn't say.
+    pub fn with_cap_height(mut self, height: u16) -> OutlineFont {
+        self.cap_height = height.max(1);
+        self
+    }
+
     fn font_ref(&self) -> FontRef<'_> {
         FontRef::from_index(&self.data, self.index).expect("checked when loaded")
+    }
+
+    /// The glyph the font draws `c` with on its own, and how far it moves the pen in font
+    /// units: no kerning, no ligature. `None` for a character the font lacks.
+    pub fn letter(&self, c: char) -> Option<(u32, f32)> {
+        let font = self.font_ref();
+        let id = font.charmap().map(c).filter(|id| id.to_u32() != 0)?;
+        let metrics = font.glyph_metrics(Size::unscaled(), LocationRef::default());
+        Some((id.to_u32(), metrics.advance_width(id)?))
     }
 
     /// Shapes one run of text, from a cache. Positions are in font units, y-up, from the

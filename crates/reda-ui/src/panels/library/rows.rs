@@ -4,8 +4,9 @@
 
 use std::collections::BTreeMap;
 
-use reda_engine::library::{ElementKind, LibraryIndex, LibraryOrigin, SearchQuery};
-use reda_engine::model::{ComponentType, Part, Project, Uuid};
+use reda_engine::Engine;
+use reda_engine::library::{ElementKind, LibraryIndex, Matches, SearchHit, SearchQuery};
+use reda_engine::model::{ComponentType, Uuid};
 use reda_engine::schematic::{ComponentStatus, LibraryStatus};
 
 use super::Placing;
@@ -30,10 +31,14 @@ pub struct Entry {
     /// The name of the Library that holds it, and that Library.
     pub library_name: String,
     pub library: Uuid,
-    /// Whether that Library is the read-only starter Library.
+    /// Whether nothing can be written into that Library.
     pub read_only: bool,
-    /// The Part, for a Part row.
-    pub part: Option<Part>,
+    /// A Part's Value.
+    pub value: String,
+    /// A Part's datasheet.
+    pub datasheet: String,
+    /// A Part's Footprints, the default first.
+    pub footprints: Vec<Uuid>,
 }
 
 impl Entry {
@@ -56,95 +61,154 @@ impl Entry {
     /// The row's text: the label, with a Part's Value after it when it says more.
     pub fn text(&self, mode: Mode) -> String {
         let label = self.label(mode);
-        match &self.part {
-            Some(p) if !p.fields.value.is_empty() && p.fields.value != p.name => {
-                format!("{label} · {}", p.fields.value)
-            }
-            _ => label,
+        match self.value.is_empty() || self.value == self.name {
+            true => label,
+            false => format!("{label} · {}", self.value),
         }
     }
 }
 
-/// The rows a search finds in `mode`: on a sheet the Parts with a Symbol, on the board
+/// A Symbol, Footprint or Board Template a search found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Named {
+    kind: ElementKind,
+    uuid: Uuid,
+    name: String,
+}
+
+/// What a search found, in the order it is listed. A row is only made when it is shown: a
+/// list may have a million.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Found {
+    /// The Symbols and Footprints, before the Parts.
+    elements: Vec<Named>,
+    parts: Matches,
+    /// The Board Templates, after them.
+    templates: Vec<Named>,
+}
+
+/// What a search finds in `mode`: on a sheet the Parts with a Symbol, on the board
 /// Mechanical Parts; in Library mode that Library's Symbols, Footprints, Parts and Board
 /// Templates, in that order, each kind sorted by name. Symbols, Footprints and templates
 /// have no fields, so only plain and `name:` words reach them, and the Component Type
 /// filter only Parts. Board Templates are listed only in Library mode.
-pub fn entries(index: &LibraryIndex, mode: Mode, query: &SearchQuery) -> Vec<Entry> {
-    let entry = |library: &reda_engine::library::Library, kind, uuid, name: &str| Entry {
+pub fn found(index: &LibraryIndex, mode: Mode, query: &SearchQuery) -> Found {
+    let mut query = query.clone();
+    let library = match mode {
+        Mode::Place(target) => {
+            match target {
+                Placing::Sheet(_) => query.placeable = true,
+                Placing::Board(_) => {
+                    let mechanical = ComponentType::Mechanical;
+                    if query.component_type.is_some_and(|t| t != mechanical) {
+                        return Found::default();
+                    }
+                    query.component_type = Some(mechanical);
+                }
+                Placing::Nowhere => {}
+            }
+            return Found {
+                parts: index.find(&query),
+                ..Found::default()
+            };
+        }
+        Mode::Library(uuid) => index.library(uuid),
+    };
+    let Some(library) = library else {
+        return Found::default();
+    };
+    query.library = Some(library.info.uuid);
+    let parts = index.find(&query);
+    if query.component_type.is_some() {
+        return Found {
+            parts,
+            ..Found::default()
+        };
+    }
+    let named = |mut named: Vec<Named>| {
+        named.sort_by(|a, b| (a.kind as u8, &a.name, a.uuid).cmp(&(b.kind as u8, &b.name, b.uuid)));
+        named
+    };
+    let one = |kind: ElementKind, name: &str, uuid: Uuid| Named {
         kind,
         uuid,
         name: name.to_owned(),
-        library_name: library.info.name.clone(),
-        library: library.info.uuid,
-        read_only: library.origin == LibraryOrigin::Starter,
-        part: None,
     };
-    let part_entry = |library: &reda_engine::library::Library, part: &Part| Entry {
-        part: Some(part.clone()),
-        ..entry(library, ElementKind::Part, part.uuid, &part.name)
-    };
-    match mode {
-        Mode::Place(target) => index
-            .search(query)
-            .into_iter()
-            .filter(|hit| fits(hit.part, target))
-            .map(|hit| part_entry(hit.library, hit.part))
-            .collect(),
-        Mode::Library(uuid) => {
-            let Some(library) = index.library(uuid) else {
-                return Vec::new();
-            };
-            let mut rows = Vec::new();
-            if query.component_type.is_none() {
-                let mut named: Vec<(&str, Uuid, ElementKind)> = library
-                    .symbols
-                    .values()
-                    .map(|s| (s.name.as_str(), s.uuid, ElementKind::Symbol))
-                    .chain(
-                        (library.footprints.values())
-                            .map(|f| (f.name.as_str(), f.uuid, ElementKind::Footprint)),
-                    )
-                    .filter(|(name, _, _)| query.matches_name(name))
-                    .collect();
-                named.sort_by(|a, b| (a.2 as u8, a.0, a.1).cmp(&(b.2 as u8, b.0, b.1)));
-                rows.extend(
-                    named
-                        .into_iter()
-                        .map(|(name, uuid, kind)| entry(library, kind, uuid, name)),
-                );
+    let elements = (index.element_names())
+        .filter(|(l, _, _, name)| l.info.uuid == library.info.uuid && query.matches_name(name))
+        .map(|(_, kind, uuid, name)| one(kind, name, uuid));
+    let templates = (library.board_templates.values())
+        .filter(|t| query.matches_name(&t.name))
+        .map(|t| one(ElementKind::BoardTemplate, &t.name, t.uuid));
+    Found {
+        elements: named(elements.collect()),
+        parts,
+        templates: named(templates.collect()),
+    }
+}
+
+impl Found {
+    pub fn len(&self) -> usize {
+        self.elements.len() + self.parts.len() + self.templates.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// The row at `i`; `None` when it is gone or can't be read.
+    pub fn entry(&self, index: &LibraryIndex, i: usize) -> Option<Entry> {
+        if let Some(named) = self.elements.get(i) {
+            return named.entry(index);
+        }
+        let i = i - self.elements.len();
+        if i < self.parts.len() {
+            return self.parts.get(index, i).map(part_entry);
+        }
+        self.templates.get(i - self.parts.len())?.entry(index)
+    }
+
+    /// The row of `element`; `None` when the search didn't find it.
+    pub fn row_of(&self, index: &LibraryIndex, element: Uuid) -> Option<Entry> {
+        let mut named = self.elements.iter().chain(&self.templates);
+        match named.find(|n| n.uuid == element) {
+            Some(named) => named.entry(index),
+            None => {
+                let at = self.parts.place(index, element)?;
+                self.parts.get(index, at).map(part_entry)
             }
-            let query = SearchQuery {
-                library: Some(uuid),
-                ..query.clone()
-            };
-            rows.extend(
-                index
-                    .search(&query)
-                    .into_iter()
-                    .map(|hit| part_entry(hit.library, hit.part)),
-            );
-            if query.component_type.is_none() {
-                let mut templates: Vec<_> = (library.board_templates.values())
-                    .filter(|t| query.matches_name(&t.name))
-                    .collect();
-                templates.sort_by(|a, b| (&a.name, a.uuid).cmp(&(&b.name, b.uuid)));
-                rows.extend(
-                    templates
-                        .into_iter()
-                        .map(|t| entry(library, ElementKind::BoardTemplate, t.uuid, &t.name)),
-                );
-            }
-            rows
         }
     }
 }
 
-fn fits(part: &Part, target: Placing) -> bool {
-    match target {
-        Placing::Sheet(_) => part.symbol.is_some(),
-        Placing::Board(_) => part.component_type == ComponentType::Mechanical,
-        Placing::Nowhere => true,
+impl Named {
+    fn entry(&self, index: &LibraryIndex) -> Option<Entry> {
+        let library = index.library_of(self.uuid)?;
+        Some(Entry {
+            kind: self.kind,
+            uuid: self.uuid,
+            name: self.name.clone(),
+            library_name: library.info.name.clone(),
+            library: library.info.uuid,
+            read_only: library.origin.read_only().is_some(),
+            value: String::new(),
+            datasheet: String::new(),
+            footprints: Vec::new(),
+        })
+    }
+}
+
+fn part_entry(hit: SearchHit<'_>) -> Entry {
+    Entry {
+        kind: ElementKind::Part,
+        uuid: hit.part.uuid(),
+        name: hit.part.name().to_owned(),
+        library_name: hit.library.info.name.clone(),
+        library: hit.library.info.uuid,
+        read_only: hit.library.origin.read_only().is_some(),
+        value: hit.part.field("value").to_owned(),
+        datasheet: hit.part.field("datasheet").to_owned(),
+        footprints: hit.part.footprints(),
     }
 }
 
@@ -185,9 +249,10 @@ pub fn row_statuses(statuses: &[ComponentStatus]) -> BTreeMap<Uuid, RowStatus> {
     rows
 }
 
-/// The Library Statuses of `project`'s placed Components against `index`.
-pub fn statuses(project: Option<&Project>, index: &LibraryIndex) -> BTreeMap<Uuid, RowStatus> {
-    project.map_or_else(BTreeMap::new, |p| {
-        row_statuses(&reda_engine::library::library_statuses(p, index))
+/// The Library Statuses of the open Project's placed Components against `index`.
+pub fn statuses(engine: &Engine, index: &LibraryIndex) -> BTreeMap<Uuid, RowStatus> {
+    engine.project().map_or_else(BTreeMap::new, |p| {
+        let alike = engine.likeness();
+        row_statuses(&reda_engine::library::library_statuses(p, index, &alike))
     })
 }

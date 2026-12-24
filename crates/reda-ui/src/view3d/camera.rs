@@ -157,6 +157,7 @@ impl Orbit {
             turn: self.turn,
             mm_per_unit: self.mm_per_point,
             projection: self.projection,
+            field_of_view: FIELD_OF_VIEW,
         }
     }
 
@@ -194,6 +195,7 @@ impl Orbit {
             turn: Turn {
                 yaw: self.turn.yaw + yaw * share,
                 tilt: mix(self.turn.tilt, to.turn.tilt),
+                roll: 0.0,
             },
             // The zoom moves by ratio, so it changes evenly on screen.
             mm_per_point: self.mm_per_point * (to.mm_per_point / self.mm_per_point).powf(share),
@@ -221,6 +223,7 @@ pub fn turned_over(turn: Turn) -> Turn {
         // Kept in (−π, π], so turning over twice comes back to the same numbers.
         yaw: PI - (PI - (turn.yaw + PI)).rem_euclid(TAU),
         tilt: PI - turn.tilt,
+        roll: 0.0,
     }
 }
 

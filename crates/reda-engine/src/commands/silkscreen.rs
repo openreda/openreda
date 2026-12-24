@@ -8,9 +8,9 @@ use reda_command::{
 };
 use reda_model::geom::{Nm, Point};
 use reda_model::{
-    ComponentType, DocumentEntry, DocumentKind, FabRules, Fields, Footprint, FootprintCopy,
-    FootprintGraphic, FootprintInstance, GraphicShape, InDocument, Object, PcbGraphic,
-    PreferredSeeds, Project, ProjectProps, Side, TextOverride, Uuid,
+    Appearance, ComponentType, DocumentEntry, DocumentKind, FabRules, Fields, Footprint,
+    FootprintCopy, FootprintGraphic, FootprintInstance, GraphicShape, InDocument, Object,
+    PcbGraphic, PreferredSeeds, Project, ProjectProps, Side, TextOverride, Uuid,
 };
 use reda_pcb::silkscreen::{
     self, MAX_TEXT_DISTANCE, MIN_REMAINING_LENGTH, Options, Plan, Unplaced,
@@ -62,7 +62,7 @@ pub struct PrepareOptions {
     #[serde(default = "yes")]
     pub clip_to_exposed_copper: bool,
     /// Min Remaining Length: a line or arc shorter than this, end to end, goes, whether it
-    /// was clipped or not.
+    /// was clipped or not. A Footprint's own goes only when it was clipped.
     #[serde(default = "default_min_remaining_length")]
     pub min_remaining_length: Length,
     /// Delete Silkscreen Outside Board Shape.
@@ -455,6 +455,7 @@ fn board_holding(footprint: &Footprint) -> (Project, Uuid, Uuid) {
         in_bom: false,
         in_cpl: false,
         not_fitted: false,
+        appearance: Appearance::default(),
         text_overrides: Vec::new(),
         pads: footprint
             .pads

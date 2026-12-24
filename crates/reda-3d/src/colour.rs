@@ -1,8 +1,11 @@
-//! Material colours: the defaults the Preferences start from, and the colour names a
-//! Stackup's mask and silkscreen fields are matched against.
+//! Material colours and finishes: the defaults the Preferences start from, the colour names a
+//! Stackup's mask and silkscreen fields are matched against, and how each named Material and
+//! board layer takes the light.
+//! A finish comes from what a surface is, never from its colour. The roughness values are
+//! visual defaults, not measurements.
 
 use reda_model::{Material, NamedMaterial};
-use reda_render::Rgba;
+use reda_render::{Rgba, SurfaceMaterial};
 
 /// The material colours a Stackup doesn't name (3d-view.md#preferences). The 3D view
 /// Preferences (`pcb.view3d.colour.*`) fill these in; [`Default`] is their defaults.
@@ -35,9 +38,6 @@ pub const COPPER: Rgba = Rgba::rgb(0xc8, 0x75, 0x33);
 /// How opaque the solder mask film is: a little of the copper and board under it shows
 /// through, as on a real board.
 pub const MASK_ALPHA: u8 = 0xd9;
-
-/// A Stand-in Body: muted grey, translucent, so it reads as a stand-in (bodies.md).
-pub const STAND_IN: Rgba = Rgba([0x9a, 0x9e, 0xa6, 0x8c]);
 
 /// A Height Area's prism: the 2D canvas's Keepout yellow, see-through, so the Components
 /// inside it show.
@@ -86,4 +86,38 @@ pub fn material_colour(material: Material) -> Rgba {
             Rgba::rgb(r, g, b)
         }
     }
+}
+
+/// How rough bare copper, a surface finish and other plated metal are.
+const PLATED: f32 = 0.333;
+/// How rough cured solder mask is: satin.
+const MASK: f32 = 0.416;
+
+/// How an Extruded Body of `material`, or a Model Body it overrides, takes the light: its
+/// [colour](material_colour) with the finish the Material names. A custom colour names none.
+pub fn material_surface(material: Material) -> SurfaceMaterial {
+    let base = material_colour(material);
+    match material {
+        Material::Named(named) => match named {
+            NamedMaterial::BlackPlastic | NamedMaterial::GreyPlastic => {
+                SurfaceMaterial::dielectric(base, 0.7)
+            }
+            NamedMaterial::Tin => SurfaceMaterial::metal(base, 0.353),
+            NamedMaterial::Gold | NamedMaterial::Copper => SurfaceMaterial::metal(base, PLATED),
+            NamedMaterial::Ceramic => SurfaceMaterial::dielectric(base, 0.49),
+            NamedMaterial::Glass => SurfaceMaterial::dielectric(base, 0.216),
+        },
+        Material::Custom(_) => SurfaceMaterial::matte(base),
+    }
+}
+
+/// Exposed metal on the board in `colour`: copper, or a Pad's surface finish.
+pub(crate) fn exposed_metal(colour: Rgba) -> SurfaceMaterial {
+    SurfaceMaterial::metal(colour, PLATED)
+}
+
+/// Solder mask of `colour`, as see-through as [`MASK_ALPHA`].
+pub(crate) fn solder_mask(colour: Rgba) -> SurfaceMaterial {
+    let [r, g, b, _] = colour.0;
+    SurfaceMaterial::dielectric(Rgba([r, g, b, MASK_ALPHA]), MASK)
 }

@@ -384,7 +384,13 @@ impl PreferencesDialog {
         if let Some(warning) = self.appearance_warning(ui, cx, setting) {
             layout::caption_warning(ui, indent, warning);
         }
+        if let Some(warning) = self.view3d_warning(cx, setting) {
+            layout::caption_warning(ui, indent, warning);
+        }
         if let Some(caption) = self.appearance_caption(ui, cx, setting) {
+            layout::caption(ui, indent, caption);
+        }
+        if let Some(caption) = self.view3d_caption(cx, setting) {
             layout::caption(ui, indent, caption);
         }
         if let Some(caption) = self.refused_caption(ui, setting) {
@@ -497,7 +503,7 @@ impl PreferencesDialog {
             Kind::Number | Kind::Count | Kind::Text => {
                 let mut text = self.text(cx.shell, key);
                 let problem = self.problem(key).map(|p| Problem::new(key, p));
-                let hint = (setting.kind == Kind::Count).then(schema::unlimited);
+                let hint = (setting.kind == Kind::Count).then(|| schema::blank_count(key));
                 let response = text_editor(ui, &setting.label, &mut text, hint, problem.as_ref());
                 if response.changed() {
                     self.edit_text(key, text.clone());

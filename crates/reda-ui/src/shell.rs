@@ -13,6 +13,7 @@ mod board_edit;
 mod checks;
 mod cross_select;
 mod grid_snap;
+mod measuring;
 mod pcb_input;
 mod prefs;
 mod projects;
@@ -30,7 +31,6 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use reda_engine::command::{CommandError, FontFace, Kind, Signals};
-use reda_engine::journal::Source;
 use reda_engine::library::LibraryIndex;
 use reda_engine::model::Project;
 use reda_engine::model::geom::{Nm, Point};
@@ -158,6 +158,8 @@ pub struct DocumentTab {
     /// The 3D view's earlier cameras, latest last: Alt+← (`view.previous`) goes back
     /// through them in 3D.
     pub history_3d: Vec<crate::view3d::Orbit>,
+    /// Whether the GPU could draw the canvas in 3D as last asked.
+    pub status_3d: crate::canvas::BoardStatus,
     /// The projection the view is in, or was last in while in 3D; `.reda/view.json`
     /// keeps it.
     pub projection: crate::view3d::Projection,
@@ -232,6 +234,7 @@ impl DocumentTab {
             view3d: None,
             asks_3d: Vec::new(),
             history_3d: Vec::new(),
+            status_3d: Default::default(),
             projection: Default::default(),
             own_grid: Default::default(),
         }
@@ -290,6 +293,19 @@ pub struct Shell {
     /// Impedance Profile rows whose figures moved when the Project was opened, until the
     /// user has seen them.
     impedance_moved: Vec<crate::impedance_moved::Line>,
+    pub(crate) refused: Vec<crate::permissions::Refused>,
+    /// A save that waits for a yes to a newer file format, and how the last one was answered.
+    pub(crate) format_upgrade: Option<crate::format_upgrade::FormatUpgrade>,
+    pub(crate) format_upgrade_answered: Option<bool>,
+    pub(crate) interrupted_save: Option<crate::interrupted_save::InterruptedSave>,
+    /// A Project that couldn't be opened, whose files may be looked at instead.
+    pub(crate) unopened: Option<crate::inspection::Unopened>,
+    /// The Upgrade Backups window.
+    pub(crate) upgrade_backups: Option<crate::upgrade_backups::UpgradeBackups>,
+    pub(crate) drafts: Option<crate::drafts::Drafts>,
+    measuring: measuring::Measuring,
+    /// The dialog on a design's files.
+    pub(crate) inspection: Option<crate::inspection::Inspection>,
     /// The preview of the Tool in use.
     tool: Option<ToolPreview>,
     messages: Messages,
@@ -330,6 +346,8 @@ pub struct Shell {
     pub(crate) zone_refill: Option<crate::zone_refill::ZoneRefill>,
     /// An edit was committed while a refill ran, or a drag cancelled one: refill again.
     pub(crate) zone_refill_again: bool,
+    /// The user's own Library collection being checked (see [`crate::library_file`]).
+    pub library_install: crate::library_file::LibraryInstall,
     /// Whether a PCB drag is in progress (the button is down and the pointer moved).
     pub(crate) pcb_dragging: bool,
     /// The pending Sync changes (what `sync.preview` returns), renewed after every edit;
@@ -366,6 +384,8 @@ pub struct Shell {
     library_index: std::cell::RefCell<Option<(u64, Arc<LibraryIndex>)>>,
     /// A notice for the window to show once, such as Import part's vendor-terms notice.
     notice: Option<String>,
+    /// What bringing an earlier REDA's settings forward changed, until OK.
+    pub(crate) settings_notice: Vec<String>,
     /// Commands to call from the GUI after the frame (asking for missing params in a
     /// dialog), such as the Extract that Edit in Library offers on Source Missing.
     calls: Vec<(String, Value)>,
@@ -375,6 +395,8 @@ pub struct Shell {
     boards3d: HashMap<Uuid, view3d::Board3d>,
     /// The embedded Models meshed for 3D views, by hash, shared by every one.
     models3d: crate::view3d::models::ModelCache,
+    /// Where their meshes come from, held so that everyone in this process shares them.
+    meshes3d: Option<reda_3d::MeshCache>,
     /// The Document view whose tab is being drawn: while it is, a lookup of its Document's
     /// tab finds it rather than the view in use.
     drawing: Option<TabKey>,
@@ -570,6 +592,15 @@ impl Shell {
             loop_retry: None,
             note: None,
             impedance_moved: Vec::new(),
+            refused: Vec::new(),
+            format_upgrade: None,
+            format_upgrade_answered: None,
+            interrupted_save: None,
+            unopened: None,
+            inspection: None,
+            upgrade_backups: None,
+            drafts: None,
+            measuring: Default::default(),
             tool: None,
             messages: Messages::default(),
             marked: SelectionHandle::default(),
@@ -589,6 +620,7 @@ impl Shell {
             zones_stale: false,
             zone_refill: None,
             zone_refill_again: false,
+            library_install: Default::default(),
             pcb_dragging: false,
             change_list: None,
             planned_at: Vec::new(),
@@ -605,13 +637,16 @@ impl Shell {
             library_panel: Default::default(),
             library_index: Default::default(),
             notice: None,
+            settings_notice: Vec::new(),
             calls: Vec::new(),
             settings_titles: BTreeMap::new(),
             boards3d: HashMap::new(),
             models3d: Default::default(),
+            meshes3d: None,
             drawing: None,
             views_in_use: BTreeMap::new(),
         };
+        shell.bring_settings_forward();
         shell.load_preference_warnings();
         shell.reload_keymap();
         shell.palette = pcb::view::palette_handle(shell.preferences.values(), 0);
@@ -811,6 +846,11 @@ impl Shell {
         self.notice.take()
     }
 
+    /// What of an earlier REDA's settings has no effect any more, until the user has seen it.
+    pub fn settings_notice(&self) -> &[String] {
+        &self.settings_notice
+    }
+
     /// Asks the window to call `id` after the frame, opening a dialog for the params it
     /// lacks.
     pub(crate) fn queue_call(&mut self, id: &str, params: Value) {
@@ -923,7 +963,7 @@ impl Shell {
     /// Document.
     pub fn change_list(&mut self) -> Option<&ChangeList> {
         if std::mem::take(&mut self.notes_stale) {
-            self.change_list = self.engine.project().and_then(reda_engine::sync::plan);
+            self.change_list = self.engine.change_list();
         }
         self.change_list.as_ref()
     }
@@ -994,6 +1034,8 @@ const MISSING_DOCUMENTS: &str = "documents";
 /// The `source` of Preference warnings.
 const PREFERENCES: &str = "preferences";
 const KEYMAP: &str = "keymap";
+/// The `source` of what bringing an earlier REDA's settings forward changed.
+const SETTINGS: &str = "settings";
 
 /// The open Project's PCB Document; only called when there is one.
 fn pcb_of(engine: &Engine) -> &reda_engine::model::PcbDocument {

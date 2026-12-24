@@ -13,6 +13,12 @@ pub fn mesh(text: &[u8]) -> Result<MeshedModel, String> {
     Ok(loaded.meshed)
 }
 
+/// The mesh cache's key of what [`mesh`] makes of `text`: its bytes and how it is meshed.
+pub(crate) fn key(text: &[u8]) -> crate::mesh_cache::Key {
+    let options = format!("{:?}", MeshOptions::default());
+    crate::mesh_cache::Key::of("step", &[text, options.as_bytes()])
+}
+
 /// The STEP file `bytes` (`.step` text or `.stpz`) scaled by `factor` about its origin and
 /// written back out as Part 21 text in millimetres.
 pub fn scaled(bytes: &[u8], factor: f64) -> Result<Vec<u8>, String> {

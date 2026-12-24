@@ -17,7 +17,7 @@ use reda_engine::journal;
 use reda_engine::model::Scope;
 use reda_engine::recovery::{self as snapshots, Found, JOURNAL, State, Target};
 use reda_engine::{Engine, store};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::shell::Shell;
 use crate::writer::Writer;
@@ -242,6 +242,19 @@ impl Recorder {
         self.first_change = None;
         self.last_change = None;
         self.prompt = None;
+    }
+
+    /// Command `id` is about to run. A save that leaves edits of other files unsaved keeps
+    /// their snapshots in step with what it rewrites under them, so those taken so far have
+    /// to be on disk first. Any other Command waits for nothing.
+    pub fn before_save(&self, id: &str, params: &Value) {
+        let some = |key: &str| params.get(key).is_some_and(|v| !v.is_null());
+        if matches!(id, "project.save" | "migration.apply")
+            && some("document")
+            && let Some(dir) = &self.dir
+        {
+            self.writer.wait_for(dir);
+        }
     }
 
     pub fn prompt(&self) -> Option<&Prompt> {

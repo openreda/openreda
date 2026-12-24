@@ -89,6 +89,8 @@ pub struct Gizmo {
     pub turn: Vec2,
     /// A drag on it starts this frame: Alt+← comes back to the view before it.
     pub started: bool,
+    /// A drag is on it.
+    pub held: bool,
 }
 
 /// Where an end shows: from the middle, as the view sees the axis (screen y down), and
@@ -123,6 +125,7 @@ pub(crate) fn show(ui: &Ui, id: Id, at: Rect, orbit: &Orbit) -> Gizmo {
             drag.widget_info(|| WidgetInfo::labeled(Role::Group, true, tr!("view3d-gizmo")));
             out.turn = drag.drag_delta();
             out.started = drag.drag_started();
+            out.held = drag.dragged();
             let middle = rect.center();
             let painter = ui.painter();
             painter.circle_filled(middle, SIZE / 2.0, t.color.surface.scrim);

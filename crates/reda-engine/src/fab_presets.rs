@@ -146,9 +146,17 @@ fn check_user_name(pointer: &str, name: &str) -> Result<(), CommandError> {
     Ok(())
 }
 
+/// Is asked before an existing file is replaced, and may refuse.
+type Replaces<'a> = &'a dyn Fn(&Path) -> Result<(), CommandError>;
+
 /// Renames the user preset `name` to `new_name`, file included; returns the new file. A
 /// shipped preset's name or another user preset's is refused.
-pub fn rename_user(dirs: &UserDirs, name: &str, new_name: &str) -> Result<PathBuf, CommandError> {
+pub fn rename_user(
+    dirs: &UserDirs,
+    name: &str,
+    new_name: &str,
+    replaces: Replaces<'_>,
+) -> Result<PathBuf, CommandError> {
     let (mut preset, old) = user_preset(dirs, name)?;
     let new_name = new_name.trim();
     check_user_name("/new_name", new_name)?;
@@ -159,6 +167,7 @@ pub fn rename_user(dirs: &UserDirs, name: &str, new_name: &str) -> Result<PathBu
             format!("there is already a user Fab Preset {new_name:?}"),
         ));
     }
+    replaces(&old)?;
     preset.name = new_name.to_owned();
     // A change of case only keeps the file: on a case-insensitive disk the new file name
     // would be the old file.
@@ -188,7 +197,11 @@ fn write_user(path: &Path, preset: &FabPreset) -> Result<(), CommandError> {
 
 /// Writes `preset` as the user preset `<config>/fab-presets/<name>.redafab`, replacing a
 /// user preset of the same name. A shipped preset's name is refused.
-pub fn save_user(dirs: &UserDirs, preset: &FabPreset) -> Result<PathBuf, CommandError> {
+pub fn save_user(
+    dirs: &UserDirs,
+    preset: &FabPreset,
+    replaces: Replaces<'_>,
+) -> Result<PathBuf, CommandError> {
     let name = preset.name.trim();
     check_user_name("/name", name)?;
     let folder = dir(dirs);
@@ -199,6 +212,7 @@ pub fn save_user(dirs: &UserDirs, preset: &FabPreset) -> Result<PathBuf, Command
         .find(|a| a.preset.name.eq_ignore_ascii_case(name))
         .and_then(|a| a.path);
     let path = existing.unwrap_or_else(|| folder.join(format!("{name}.{EXTENSION}")));
+    replaces(&path)?;
     write_user(&path, preset)?;
     Ok(path)
 }
@@ -398,9 +412,11 @@ pub fn edit_user(
     dirs: &UserDirs,
     name: &str,
     values: &serde_json::Value,
+    replaces: Replaces<'_>,
 ) -> Result<PathBuf, CommandError> {
     let (preset, path) = user_preset(dirs, name)?;
     let preset = edited(&preset, values)?;
+    replaces(&path)?;
     write_user(&path, &preset)?;
     Ok(path)
 }

@@ -1,6 +1,6 @@
-//! Measure Clearance: the shortest distance
-//! between the meshes of two [`Solid`]s, each a Body (Stand-in Bodies included) or the
-//! board, as a [`Span`] from the one to the other.
+//! What Measure Clearance picks, and the shortest span
+//! between the meshes of two [`Solid`]s, each a Body or the board. The meshes are measured
+//! only for an imported Model; [`mechanical`](crate::mechanical) measures the rest.
 //!
 //! Each solid's triangles go into a box tree, and the two trees are walked together,
 //! nearest boxes first, leaving out every pair of boxes farther apart than the best span
@@ -14,19 +14,19 @@ use std::collections::BinaryHeap;
 
 use reda_model::Uuid;
 
+use crate::missing::Missing;
 use crate::pick::Ray;
 use crate::scene::{Bounds3, Scene, SceneMesh, Source};
 use crate::show::Show;
 use crate::snap::Span;
 use closest::{P, Triangle};
 
-/// What Measure Clearance takes: one Body of a placed Footprint, its Stand-in Body, or the
-/// board, with every mesh of it.
+/// What Measure Clearance takes: one Body of a placed Footprint, or the board, with every mesh of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Solid {
-    /// [`Source::Body`], [`Source::StandIn`] or [`Source::Board`].
+    /// [`Source::Body`] or [`Source::Board`].
     pub source: Source,
-    /// The placed Footprint, for a Body or Stand-in; `None` for the board.
+    /// The placed Footprint, for a Body; `None` for the board.
     pub object: Option<Uuid>,
 }
 
@@ -34,22 +34,40 @@ impl Solid {
     /// The solid `mesh` belongs to; `None` for a mesh that is no solid (copper, the
     /// mask, silkscreen, a Height Area).
     pub fn of(mesh: &SceneMesh) -> Option<Solid> {
-        matches!(
-            mesh.source,
-            Source::Body(_) | Source::StandIn | Source::Board
-        )
-        .then_some(Solid {
+        matches!(mesh.source, Source::Body(_) | Source::Board).then_some(Solid {
             source: mesh.source,
             object: mesh.object,
         })
     }
 
-    fn has(&self, mesh: &SceneMesh) -> bool {
+    pub(crate) fn has(&self, mesh: &SceneMesh) -> bool {
         mesh.source == self.source && mesh.object == self.object
     }
 }
 
+/// What Measure Clearance finds under the pointer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Target<'s> {
+    Solid(Solid),
+    /// A Component nothing is drawn of: it has no surface to measure to, and the board
+    /// under it is not what the pointer is on.
+    Missing(&'s Missing),
+}
+
 impl Scene {
+    /// What `ray` meets first, of the solids drawn with `show` and the Components whose
+    /// Models are missing. A Body in front of a missing one still takes the ray.
+    pub fn target_at(&self, ray: &Ray, show: &Show) -> Option<Target<'_>> {
+        let solid = self.solid_at(ray, show);
+        if show.bodies.on
+            && solid.is_none_or(|s| s.object.is_none())
+            && let Some(missing) = self.missing_at(ray)
+        {
+            return Some(Target::Missing(missing));
+        }
+        solid.map(Target::Solid)
+    }
+
     /// The solid `ray` meets first, of those drawn with `show`. Nothing else takes the
     /// ray or stops it, so a ray through the mask, copper or silkscreen reaches the
     /// board under them. `None` when it meets no solid.
@@ -61,7 +79,7 @@ impl Scene {
     /// The shortest span between the meshes of `a` and `b`, from `a` to `b`: 0 long
     /// where they touch or pass through each other. `None` when either has no
     /// triangles in the Scene.
-    pub fn clearance(&self, a: Solid, b: Solid) -> Option<Span> {
+    pub(crate) fn mesh_span(&self, a: Solid, b: Solid) -> Option<Span> {
         let (ta, tb) = (Tree::of(self, a)?, Tree::of(self, b)?);
         let (_, from, to) = nearest(&ta, &tb);
         Some(Span { from, to })

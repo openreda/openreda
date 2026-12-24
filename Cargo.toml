@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.4.0"
+version = "0.4.5"
 edition = "2024"
 rust-version = "1.96"
 license = "GPL-3.0-or-later"
@@ -19,7 +19,7 @@ proptest = { version = "1.12", default-features = false, features = ["std"] }
 # harfrust and skrifa must share one read-fonts: harfrust 0.12 pairs with skrifa 0.44.
 harfrust = "=0.12.0"
 skrifa = "=0.44.0"
-i_triangle = "0.51"
+i_triangle = "0.53"
 # Polygon booleans and offsets for Zone fill (reda-pcb), on the i64 nm engine.
 i_overlay = "9.1"
 # The spatial index behind PCB copper connectivity and clearance queries (reda-pcb).
@@ -28,7 +28,7 @@ toml_edit = "0.25"
 # The Output Job zip (reda-output). Default features pull in aes/bzip2/lzma/zstd and C code;
 # pure-Rust deflate is all a fab zip needs, and it builds on wasm.
 zip = { version = "9.2", default-features = false, features = ["deflate-flate2-zlib-rs"] }
-# `.stpz` (gzip STEP) in reda-step: the same flate2 and pure-Rust zlib-rs backend `zip` uses
+# `.stpz` (gzip STEP) in reda-step and the mesh cache of reda-3d: the same flate2 and pure-Rust zlib-rs backend `zip` uses
 # above, so it adds no crate to the build.
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 # Constrained Delaunay triangulation of trimmed STEP faces in reda-step (the one
@@ -47,6 +47,13 @@ trash = { version = "5.2", default-features = false, features = ["coinit_apartme
 # 30.0); png encodes `document.render` output.
 wgpu = "30.0.1"
 png = "0.18.1"
+# JPEG previews of `inspection.render` and `inspection.save`: REDA uses its encoder only, but its
+# `jpeg` feature brings the decoder, zune-jpeg, along. eframe's clipboard brings both in already.
+# MIT or Apache-2.0.
+image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
+# SMAA antialiasing of the 3D view (reda-render's `gpu` feature); built on the same wgpu 30.
+# It turns on naga's GLSL reader, which adds pp-rs (BSD-3-Clause) and unicode-xid. MIT.
+smaa = "0.21"
 # The window and UI (reda-ui, reda-app): egui/eframe/egui-wgpu move together, and egui-wgpu
 # 0.37 is built on wgpu 30, the version above. eframe's glow backend stays off.
 egui = "0.37"
@@ -59,6 +66,9 @@ winit = { version = "0.30.13", default-features = false, features = ["wayland-cs
 # SVG icons, rendered by resvg through egui's image loaders.
 egui_extras = { version = "0.37", default-features = false, features = ["svg"] }
 egui_kittest = { version = "0.37", features = ["wgpu", "snapshot"] }
+# Reads a JPEG laid over a Model while a Part draft is reviewed (reda-ui): the decoder below
+# `image`, used directly for its limit on the size. MIT, Apache-2.0 or Zlib.
+zune-jpeg = "0.5"
 # Native file dialogs (xdg-portal on Linux, no GTK).
 rfd = "0.17"
 # The UI's string catalogue.
@@ -88,3 +98,8 @@ lto = "thin"
 # debug build.
 [profile.dev.package.reda-impedance]
 opt-level = 3
+
+# Proving a solid with splines bounds thousands of cells: 0.4 s for a wound coil
+# optimised, over ten seconds not.
+[profile.dev.package.reda-package]
+opt-level = 2

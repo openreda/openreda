@@ -9,7 +9,7 @@ use crate::geom::Nm;
 
 /// A STEP export's options: an Output Job's `step` block. Each is left out of the file at
 /// its default.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StepOptions {
     /// Through Via holes are cut in the board; off by default. Blind and buried Vias
@@ -23,10 +23,6 @@ pub struct StepOptions {
     /// Not Fitted Components are written too; off by default.
     #[serde(default, skip_serializing_if = "is_false")]
     pub include_not_fitted: bool,
-    /// A Component with no Body is written as its Stand-in Body, in neutral grey; on by
-    /// default.
-    #[serde(default = "yes", skip_serializing_if = "is_true")]
-    pub stand_ins: bool,
     /// Text put in front of every product name, so two boards in one MCAD file do not
     /// collide; none by default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -35,26 +31,6 @@ pub struct StepOptions {
 
 fn is_false(value: &bool) -> bool {
     !*value
-}
-
-fn is_true(value: &bool) -> bool {
-    *value
-}
-
-fn yes() -> bool {
-    true
-}
-
-impl Default for StepOptions {
-    fn default() -> StepOptions {
-        StepOptions {
-            via_holes: false,
-            skip_holes_under: None,
-            include_not_fitted: false,
-            stand_ins: true,
-            name_prefix: None,
-        }
-    }
 }
 
 impl StepOptions {

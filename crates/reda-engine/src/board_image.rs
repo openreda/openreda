@@ -11,17 +11,22 @@
 //!
 //! `document.render` with `mode: "3d"` runs all three ([`render`]).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use reda_3d::camera::{Camera, Projection, Turn};
-use reda_3d::{Builder, Input, Model, Models, Options, Scene, SceneMesh, Show, ShowKind};
-use reda_command::{CommandError, Context, Fonts};
-use reda_model::{Body, ModelHash, PcbDocument, Project, Uuid};
-use reda_render::{
-    Palette, Render3d, RenderBackground, RenderCamera, RenderProblem, RenderProjection, RenderShow,
-    Rendered3d, RenderedCamera, Rgba, Theme,
+use reda_3d::camera::{Camera, FIELD_OF_VIEW, Projection, Turn};
+use reda_3d::{
+    Builder, MeshCache, Missing, Model, Models, Options, Scene, SceneMesh, Show, ShowKind,
 };
+use reda_command::{CommandError, Context, Fonts};
+use reda_model::{PcbDocument, Project, Uuid};
+use reda_render::{
+    Image, MemoryLimits, Palette, Quality, QualityFallback, Render3d, RenderBackground,
+    RenderCamera, RenderProblem, RenderProjection, RenderShow, Rendered3d, RenderedCamera, Rgba,
+    Theme,
+};
+
+use crate::appearance::LookCache;
 
 /// How far the objects a highlight leaves out are blended towards the background, as
 /// the 2D canvas dims them.
@@ -32,7 +37,7 @@ pub const DIM_STRENGTH: f64 = 0.6;
 pub struct Board3d {
     /// As built: every kind, in its own colours.
     pub scene: Scene,
-    /// Each Model left out or replaced by a Stand-in Body, Component by Component.
+    /// Each Model left out or drawn in part, Component by Component.
     pub problems: Vec<RenderProblem>,
 }
 
@@ -64,100 +69,84 @@ pub struct Framed {
     pub height: u32,
     /// What the frame clears to: transparent, or the theme's background.
     pub background: Rgba,
+    pub lighting: Lighting,
+}
+
+/// How the Studio's light falls on an image.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lighting {
+    /// The way towards the key light, in the Scene's coordinates; `None` for over the viewer's
+    /// left shoulder, wherever they stand.
+    pub from: Option<[f64; 3]>,
+    /// How strong all of it is, 1 as the Studio has it.
+    pub power: f64,
+}
+
+impl Default for Lighting {
+    fn default() -> Lighting {
+        Lighting {
+            from: None,
+            power: 1.0,
+        }
+    }
 }
 
 /// The 3D Scene of PCB Document `document`, with the Model text `models` gives by hash
-/// (as the Project's or a Library's `models/` holds it), Not Fitted Components only
-/// with `include_not_fitted`.
+/// (as the Project's or a Library's `models/` holds it) in the meshes `meshes` has, Not
+/// Fitted Components only with `include_not_fitted`, and manufacturers' logos only with
+/// `logos`.
 pub fn build(
     project: &Project,
     document: Uuid,
     fonts: &Fonts,
     models: &dyn Fn(&str) -> Option<Arc<[u8]>>,
+    meshes: &MeshCache,
     include_not_fitted: bool,
+    logos: bool,
 ) -> Result<Board3d, CommandError> {
     let pcb = project
         .pcb_document(document)
         .ok_or_else(|| CommandError::not_found(format!("no PCB Document {document}")))?;
-    let flat = crate::board_scene(project, document, fonts, &reda_3d::flat_style())?;
     let options = Options {
         show_not_fitted: include_not_fitted,
+        hide_logos: !logos,
         ..Options::default()
     };
-    let input = Input::new(project, document, Arc::new(flat), options)
-        .ok_or_else(|| CommandError::not_found(format!("no PCB Document {document}")))?;
+    let input = crate::scene3d::board_input(project, document, fonts, options)?;
     let mut loaded = Models::default();
-    let mut missing: BTreeMap<ModelHash, String> = BTreeMap::new();
-    for hash in input.wanted_models() {
-        let model = models(&hash)
-            .ok_or_else(|| "its Model is not in the Project or a Library".to_owned())
-            .and_then(|text| {
-                Model::from_step(&text).map_err(|e| format!("it can't be read as STEP ({e})"))
-            });
-        match model {
-            Ok(model) if model.draws_nothing() => {
-                missing.insert(hash, "it draws nothing".to_owned());
-            }
-            Ok(model) => loaded.insert(hash, Arc::new(model)),
-            Err(why) => {
-                missing.insert(hash, why);
-            }
-        }
+    for what in input.wanted_models() {
+        let model = Arc::new(Model::load(meshes, &what, models));
+        loaded.insert(what, model);
     }
     let input = input.with_models(loaded);
+    // What a Part leaves out of its print is for the editor, not for an image's report.
+    let (input, _) = crate::appearance::dress(input, pcb, models, &LookCache::default());
     let (scene, _) = Builder::new().build(&input);
-    Ok(Board3d {
-        scene,
-        problems: problems(pcb, &missing, include_not_fitted),
-    })
+    let problems = problems(pcb, &scene.missing);
+    Ok(Board3d { scene, problems })
 }
 
-/// One problem per Model Body whose Model `missing` names, as the STEP export words
-/// them: a Component none of whose Bodies drew gets its Stand-in Body when it has a
-/// body box.
-fn problems(
-    pcb: &PcbDocument,
-    missing: &BTreeMap<ModelHash, String>,
-    include_not_fitted: bool,
-) -> Vec<RenderProblem> {
-    let mut out = Vec::new();
-    for instance in pcb.footprints() {
-        if instance.not_fitted && !include_not_fitted {
-            continue;
-        }
-        let Some(footprint) = pcb.footprint_copy(instance.footprint).map(|c| &c.footprint) else {
-            continue;
-        };
-        let designator = if instance.designator.is_empty() {
-            footprint.name.clone()
-        } else {
-            instance.designator.clone()
-        };
-        let mut left_out = Vec::new();
-        let mut drew = false;
-        for body in &footprint.bodies {
-            match body {
-                Body::Extruded(_) => drew = true,
-                Body::Model(b) => match missing.get(&b.model) {
-                    Some(why) => left_out.push((b.file_name.clone(), why)),
-                    None => drew = true,
-                },
-            }
-        }
-        let instead = if !drew && footprint.body_box().is_some() {
-            format!(", so {designator} has its Stand-in Body")
-        } else {
-            String::new()
-        };
-        for (file, why) in left_out {
-            out.push(RenderProblem {
-                designator: designator.clone(),
-                message: format!("{file} is left out: {why}{instead}"),
-                file: Some(file),
-            });
-        }
+/// `missing` of a Scene of `pcb`, as `document.render` and an Output Job report it.
+pub fn problems(pcb: &PcbDocument, missing: &[Missing]) -> Vec<RenderProblem> {
+    (missing.iter())
+        .map(|m| RenderProblem {
+            designator: designator(pcb, m.instance),
+            body: m.body,
+            file: m.file.clone(),
+            message: m.message(),
+        })
+        .collect()
+}
+
+/// What a placed Footprint is called: its Designator, or its Footprint's name without one.
+pub(crate) fn designator(pcb: &PcbDocument, instance: Uuid) -> String {
+    let Some(instance) = pcb.footprint(instance) else {
+        return String::new();
+    };
+    if !instance.designator.is_empty() {
+        return instance.designator.clone();
     }
-    out
+    (pcb.footprint_copy(instance.footprint)).map_or_else(String::new, |c| c.footprint.name.clone())
 }
 
 /// The Show set `show` asks for, from the default; `invalid_params` at the kind whose
@@ -216,7 +205,8 @@ pub fn frame(board: &Board3d, shot: &Shot) -> Result<Framed, CommandError> {
     if !shot.highlight.is_empty() {
         for mesh in &mut scene.meshes {
             if !mesh.object.is_some_and(|o| shot.highlight.contains(&o)) {
-                mesh.colour = dimmed(mesh.colour, backdrop);
+                mesh.recolour(|c| dimmed(c, backdrop));
+                mesh.dim_glow(1.0 - DIM_STRENGTH as f32);
             }
         }
     }
@@ -242,6 +232,7 @@ pub fn frame(board: &Board3d, shot: &Shot) -> Result<Framed, CommandError> {
         turn: shot.turn,
         mm_per_unit: 1.0,
         projection: shot.projection,
+        field_of_view: FIELD_OF_VIEW,
     };
     camera.fit([f64::from(width), f64::from(height)], bounds);
     Ok(Framed {
@@ -254,6 +245,7 @@ pub fn frame(board: &Board3d, shot: &Shot) -> Result<Framed, CommandError> {
         } else {
             backdrop
         },
+        lighting: Lighting::default(),
     })
 }
 
@@ -266,75 +258,89 @@ fn dimmed(colour: Rgba, towards: Rgba) -> Rgba {
     Rgba([mix(r, tr), mix(g, tg), mix(b, tb), a])
 }
 
-/// The framed Scene drawn as a PNG on the shared headless device; `unavailable` (cause
-/// `no_renderer`) when there is no GPU or software adapter.
-#[cfg(not(target_arch = "wasm32"))]
-pub fn draw(framed: &Framed) -> Result<Vec<u8>, CommandError> {
-    use reda_render::gpu::{
-        GpuMeshes, Headless, MeshCanvas, MeshData, MeshInstance, MeshView, RenderError,
-    };
+/// The limits the user's Preferences put on 3D GPU memory (`pcb.view3d.memory_budget`,
+/// `pcb.view3d.max_buffer`), which a Board Image keeps to as the 3D view does; Auto with no
+/// user profile.
+pub fn memory_limits(cx: &Context<'_>) -> MemoryLimits {
+    let preferences = crate::preferences::current(cx.user_dirs());
+    preferences.pcb.view3d.memory_limits()
+}
 
-    let gpu = Headless::shared().map_err(|e| reda_render::no_renderer(e.to_string()))?;
-    let scene = &framed.scene;
-    let mut index: std::collections::HashMap<*const reda_3d::Mesh, usize> = Default::default();
-    let mut distinct: Vec<&reda_3d::Mesh> = Vec::new();
-    let instances: Vec<MeshInstance> = (scene.meshes.iter())
-        .map(|m| {
-            let mesh = *index.entry(Arc::as_ptr(&m.mesh)).or_insert_with(|| {
-                distinct.push(&m.mesh);
-                distinct.len() - 1
-            });
-            let t = &m.transform;
-            MeshInstance {
-                mesh,
-                transform: std::array::from_fn(|r| {
-                    let row = t.rotation[r];
-                    [row[0], row[1], row[2], t.translation[r]].map(|v| v as f32)
-                }),
-                colour: m.colour,
-            }
-        })
-        .collect();
-    let data: Vec<MeshData> = (distinct.iter())
-        .map(|m| MeshData {
-            positions: &m.positions,
-            normals: &m.normals,
-            indices: &m.indices,
-        })
-        .collect();
-    let meshes = GpuMeshes::new(gpu.device(), &data, &instances);
+/// `quality` as the shared headless device can draw it, each setting falling back on its own
+/// as in the 3D view, and what was given up: for an image of what the 3D view shows. Other
+/// images are drawn as asked or not at all ([`draw`]).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn nearest_quality(quality: Quality) -> Result<(Quality, Vec<QualityFallback>), CommandError> {
+    let gpu = reda_render::gpu::Headless::shared().map_err(reda_render::render_failed)?;
+    Ok(gpu.context().support().resolve(quality))
+}
+
+/// A browser build has no headless renderer to ask; [`draw`] says so.
+#[cfg(target_arch = "wasm32")]
+pub fn nearest_quality(quality: Quality) -> Result<(Quality, Vec<QualityFallback>), CommandError> {
+    Ok((quality, Vec::new()))
+}
+
+/// [`draw_image`] as a PNG.
+pub fn draw(
+    framed: &Framed,
+    limits: &MemoryLimits,
+    quality: Quality,
+) -> Result<Vec<u8>, CommandError> {
+    draw_image(framed, limits, quality).map(|image| image.to_png())
+}
+
+/// The framed Scene drawn at `quality` on the shared headless device, within `limits`;
+/// `unavailable` when there is no GPU or software adapter (cause `no_renderer`),
+/// it can't draw that quality (`quality_unsupported`) or the GPU can't draw the Scene whole
+/// ([`reda_render::render_failed`]).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn draw_image(
+    framed: &Framed,
+    limits: &MemoryLimits,
+    quality: Quality,
+) -> Result<Image, CommandError> {
+    use reda_render::gpu::{Headless, MeshCanvas, MeshView, RenderError};
+    use reda_render::render_failed;
+
+    let gpu = Headless::shared().map_err(render_failed)?;
+    (gpu.context().support().check(quality)).map_err(|e| render_failed(RenderError::Quality(e)))?;
+    let meshes = crate::board_meshes::upload(gpu.context(), limits, &framed.scene)
+        .map_err(|e| render_failed(RenderError::Failed(e)))?;
+    (meshes.ready(gpu.context(), limits, &framed.scene, quality))
+        .map_err(|e| render_failed(RenderError::Failed(e)))?;
     let mut canvas = MeshCanvas::new(gpu.device(), gpu.mesh_renderer());
     canvas.set_background(framed.background);
-    let bounds = scene.bounds().unwrap_or(reda_3d::Bounds3 {
-        min: [0.0; 3],
-        max: [1.0; 3],
-    });
+    canvas.set_power(framed.lighting.power as f32);
     let size = [f64::from(framed.width), f64::from(framed.height)];
+    let camera = &framed.camera;
     let view = MeshView {
-        view_proj: framed.camera.view_proj(size, bounds),
-        light: framed.camera.light(),
+        view_proj: camera.view_proj(size, meshes.bounds()),
+        light: (framed.lighting.from).map_or_else(|| camera.light(), |l| l.map(|v| v as f32)),
+        eye: camera.viewer(size),
     };
-    let order = scene.draw_order(framed.camera.basis().forward);
+    let order = meshes.order(camera.basis().forward, camera.eye(size));
+    let pixels = (framed.width, framed.height);
     let image = gpu
         .render_meshes(
-            &meshes,
+            limits,
+            quality,
+            &meshes.meshes,
             &mut canvas,
-            &view,
-            &order,
-            (framed.width, framed.height),
+            (&view, &order),
+            pixels,
         )
-        .map_err(|e| match e {
-            RenderError::NoAdapter(_) | RenderError::NoDevice(_) => {
-                reda_render::no_renderer(e.to_string())
-            }
-            _ => CommandError::internal(e.to_string()),
-        })?;
-    Ok(image.to_png())
+        .map_err(render_failed)?;
+    Ok(image)
 }
 
 /// A browser build has no headless renderer.
 #[cfg(target_arch = "wasm32")]
-pub fn draw(_framed: &Framed) -> Result<Vec<u8>, CommandError> {
+pub fn draw_image(
+    _framed: &Framed,
+    _limits: &MemoryLimits,
+    _quality: Quality,
+) -> Result<Image, CommandError> {
     Err(reda_render::no_renderer(
         "no GPU or software renderer is available: this build has no GPU backend".into(),
     ))
@@ -360,11 +366,13 @@ pub(crate) fn render(cx: &mut Context<'_>, r: &Render3d<'_>) -> Result<Rendered3
         r.document,
         cx.fonts(),
         &models,
+        &crate::mesh_cache::mesh_cache(cx.user_dirs()),
         r.include_not_fitted,
+        r.logos,
     )?;
     let framed = frame(&board, &shot)?;
     cx.check_cancelled()?;
-    let png = draw(&framed)?;
+    let png = draw(&framed, &memory_limits(cx), r.quality)?;
     Ok(Rendered3d {
         png,
         width: framed.width,

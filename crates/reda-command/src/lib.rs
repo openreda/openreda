@@ -4,6 +4,7 @@
 //! implementing [`Command`] and adds them in its own `register_all(&mut Registry)`; the
 //! engine assembles the full [`Registry`] from every crate's `register_all()`.
 
+mod appearance;
 mod batch;
 mod command;
 mod context;
@@ -17,6 +18,8 @@ mod inputs;
 mod library;
 mod models;
 mod pad;
+pub mod permission;
+mod places;
 mod registry;
 mod schema;
 mod signals;
@@ -26,6 +29,7 @@ mod user;
 mod view;
 mod waivers;
 
+pub use appearance::{BodyChoiceEdit, ModelChoice, ModelChoices, nullable};
 pub use command::{
     AvailabilityContext, Command, Kind, Meta, NO_ELEMENTS, NO_PROJECT, NoParams, Preset,
     Unavailable,
@@ -41,13 +45,17 @@ pub use history::{Entry, History, HistoryStep};
 pub use inputs::SystemClock;
 pub use inputs::{Clock, FixedClock, IdSource, RandomIds, SeededIds, Timestamp};
 pub use library::{ElementLocation, FootprintCopyData, NoLibraries, PartCopy, PartSource};
-pub use models::{Models, Points};
+pub use models::{Contacts, Models, Points};
 pub use pad::{
     HoleParam, HoleToleranceParam, MaskParam, PadCopperParam, PasteParam, RatioParam,
     ZoneConnectionParam, mask, paste, zone_connection,
 };
+pub use permission::{Authority, Need, Permission, Unrestricted};
+pub use places::Places;
 pub use registry::{Registry, Settle, scope_key};
-pub use schema::{Mismatch as SchemaMismatch, check as check_schema};
+pub use schema::{
+    Mismatch as SchemaMismatch, check as check_schema, check_part as check_schema_part,
+};
 pub use signals::{CancelToken, Progress, Signals};
 pub use trash::Trash;
 pub use units::{Angle, AreaValue, CopperThickness, Delay, Length};

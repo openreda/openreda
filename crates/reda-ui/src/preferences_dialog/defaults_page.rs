@@ -242,11 +242,12 @@ impl PreferencesDialog {
         }
     }
 
-    /// A file picked for the Defaults page.
+    /// A file picked for the Defaults or the Libraries page.
     pub fn picked_file(&mut self, shell: &mut Shell, request: FileRequest, path: &Path) {
         match request {
             FileRequest::SaveDefaults => self.save_defaults(shell, path),
             FileRequest::LoadDefaults => self.load_defaults(shell, path),
+            FileRequest::LibraryFile => shell.install_library_file(path),
             _ => {}
         }
     }

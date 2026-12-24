@@ -195,6 +195,8 @@ pub struct PreferencesDialog {
     font_lists: Option<draw::FontLists>,
     /// The Defaults page.
     pub defaults: DefaultsPage,
+    /// What the mesh cache had on disk, and when that was looked up.
+    meshes_seen: Option<(std::time::Instant, reda_3d::StoredMeshes)>,
 }
 
 impl Default for PreferencesDialog {
@@ -217,6 +219,7 @@ impl PreferencesDialog {
             preset_pages: None,
             font_lists: None,
             defaults: DefaultsPage::default(),
+            meshes_seen: None,
         }
     }
 
@@ -560,6 +563,9 @@ pub const LIBRARY_INACTIVE: &str = "libraries.inactive";
 
 /// The Starter Library's Active checkbox.
 pub const LIBRARY_STARTER_ACTIVE: &str = "libraries.starter_active";
+
+/// The key of the Library collection's Active checkbox.
+pub const LIBRARY_COLLECTION_ACTIVE: &str = "libraries.collection_active";
 
 /// The folder of the user's KiCad 3D model library, which Import part resolves KiCad's
 /// model path variables to.

@@ -11,7 +11,7 @@ use reda_engine::schematic::{Aspect, LibraryStatus};
 use serde_json::Value;
 
 use super::describe::{Section, case, cell_name};
-use super::{Page, UpdateDialog, edited_footprint};
+use super::{Page, PicturesOf, UpdateDialog, edited_footprint, review};
 use crate::schematic_dialogs::replace::Outcome;
 use crate::schematic_dialogs::{error, strong, warning};
 use crate::shell::Shell;
@@ -36,15 +36,17 @@ enum Click {
     Cell(reda_engine::model::Uuid, String, bool),
     UpdateSelected,
     RejectSelected,
+    Reviewed(reda_engine::model::Uuid, bool),
     Choose,
     ReturnToDefault,
 }
 
-pub(super) fn aspect_name(aspect: Aspect) -> String {
+pub(crate) fn aspect_name(aspect: Aspect) -> String {
     match aspect {
         Aspect::Symbol => tr!("library-update-aspect-symbol"),
         Aspect::Fields => tr!("library-update-aspect-fields"),
         Aspect::Footprints => tr!("library-update-aspect-footprints"),
+        Aspect::Appearance => tr!("library-update-aspect-appearance"),
     }
 }
 
@@ -143,6 +145,7 @@ impl UpdateDialog {
                 Click::Cell(c, cell, add) => self.select_cell(c, &cell, add),
                 Click::UpdateSelected => self.update_selected(),
                 Click::RejectSelected => self.reject_selected(),
+                Click::Reviewed(c, on) => self.set_reviewed(shell, c, on),
                 Click::Choose => self.open_picker(shell),
                 Click::ReturnToDefault => self.return_selected_to_default(shell),
             }
@@ -328,7 +331,7 @@ impl UpdateDialog {
         }
     }
 
-    fn preview_page(&self, ui: &mut Ui, shell: &Shell, clicks: &mut Vec<Click>) {
+    fn preview_page(&mut self, ui: &mut Ui, shell: &mut Shell, clicks: &mut Vec<Click>) {
         if self.rows.is_empty() {
             ui.label(tr!("library-update-none"));
             return;
@@ -354,7 +357,9 @@ impl UpdateDialog {
                             "library-update-include",
                             designator = row.designator.clone()
                         );
-                        if cells.ui(|ui| tick(ui, &mut on, "", &name, !row.blocked)) {
+                        if cells
+                            .ui(|ui| tick(ui, &mut on, "", &name, !self.is_blocked(row.component)))
+                        {
                             clicks.push(Click::Include(row.component, on));
                         }
                         let selected = self.selected_rows.contains(&row.component);
@@ -396,12 +401,14 @@ impl UpdateDialog {
                                     designator = row.designator.clone(),
                                     aspect = aspect_name(aspect)
                                 );
+                                // A blocked one can still take another mix, which may not be.
                                 let enabled = differs
-                                    && !row.blocked
+                                    && row.status == LibraryStatus::LibraryDiffers
                                     && self.replacement(row.component).is_none();
                                 if tick(ui, &mut on, &aspect_name(aspect), &name, enabled) {
                                     clicks.push(Click::Aspect(row.component, aspect, on));
                                 }
+                                ui.add_space(t.space.gap);
                             }
                         });
                     });
@@ -432,9 +439,20 @@ impl UpdateDialog {
             None => (&row.changes, &row.problems),
         };
         for section in Section::ALL {
-            let lines: Vec<&String> = (changes.iter())
-                .filter(|(s, _)| *s == section)
-                .map(|(_, t)| t)
+            let others = |i: usize| match replacement {
+                Some(_) => 1,
+                None => row.shared.get(i).copied().unwrap_or(1),
+            };
+            let lines: Vec<String> = (changes.iter().enumerate())
+                .filter(|(_, (s, _))| *s == section)
+                .map(|(i, (_, text))| match others(i) {
+                    0 | 1 => text.clone(),
+                    count => tr!(
+                        "library-update-shared",
+                        change = text.clone(),
+                        count = count
+                    ),
+                })
                 .collect();
             let grid = section == Section::Fields && replacement.is_none() && !row.cells.is_empty();
             if lines.is_empty() && !grid {
@@ -455,6 +473,33 @@ impl UpdateDialog {
             strong(ui, tr!("library-update-section-local-edits"));
             let compare = edited_footprint(shell, row.component);
             local_edits(ui, row.component, &row.lost_local_edits, compare.as_ref());
+        }
+        let (review, reviewed) = match replacement {
+            Some(r) => (&r.review, r.reviewed),
+            None => (&row.review, row.reviewed),
+        };
+        let drawn = |(section, _): &(Section, String)| {
+            matches!(section, Section::Footprints | Section::Appearance)
+        };
+        let of = PicturesOf {
+            of: row.component,
+            aspects: row.aspects.clone(),
+            part: replacement.map(|r| (r.part, None)),
+            preview_hash: match replacement {
+                Some(r) => r.preview_hash.clone(),
+                None => self.preview_hash.clone(),
+            },
+            linked: true,
+        };
+        let pictured = changes.iter().any(drawn);
+        let (component, designator) = (row.component, row.designator.clone());
+        let review = review.clone();
+        if pictured {
+            self.pictures.show(ui, shell, of, !review.is_empty());
+        }
+        let tick = review::tick(ui, &designator, &review, reviewed);
+        if let Some(on) = tick {
+            clicks.push(Click::Reviewed(component, on));
         }
     }
 
@@ -598,7 +643,7 @@ pub(crate) fn local_edits(
 }
 
 /// The width of a list row that shows the widest of `texts` whole.
-fn row_width<'a>(ui: &Ui, texts: impl Iterator<Item = &'a str>) -> f32 {
+pub(crate) fn row_width<'a>(ui: &Ui, texts: impl Iterator<Item = &'a str>) -> f32 {
     let t = ui.tokens();
     let widest = texts
         .map(|text| {

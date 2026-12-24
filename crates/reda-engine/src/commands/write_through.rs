@@ -8,9 +8,9 @@ use std::collections::BTreeMap;
 
 use reda_command::{
     AvailabilityContext, Command, CommandError, Context, Kind, Meta, NO_PROJECT, Registry,
-    Unavailable,
+    Unavailable, nullable,
 };
-use reda_model::{FootprintInstance, Uuid};
+use reda_model::{FinishChoice, FootprintInstance, Uuid};
 use reda_pcb::{MechanicalSet, MechanicalSetParams};
 use reda_schematic::{ComponentSet, ComponentSetParams};
 use schemars::JsonSchema;
@@ -50,6 +50,20 @@ pub struct FootprintSetParams {
     /// CPL. A Net Tie refuses it.
     #[serde(default)]
     pub not_fitted: Option<bool>,
+    /// The Body whose configuration or finish to change: one of REDA's own Models on the Footprint. Left
+    /// out, the only one that can be meant.
+    #[serde(default)]
+    pub body: Option<Uuid>,
+    /// The state to show it in, by the UUID `appearance.choices` gives; `null` goes back to
+    /// the Footprint's. Left out, kept.
+    #[serde(default, deserialize_with = "nullable")]
+    #[schemars(with = "Option<Uuid>")]
+    pub configuration: Option<Option<Uuid>>,
+    /// The finish to show it in, by UUID, or `base` for the one it was made in; `null` goes
+    /// back to what the Part and the Footprint say. Left out, kept.
+    #[serde(default, deserialize_with = "nullable")]
+    #[schemars(with = "Option<FinishChoice>")]
+    pub finish: Option<Option<FinishChoice>>,
     /// The Footprint, by Library Footprint UUID: one of each Component's Part's
     /// alternates. Only for synced Footprints; it is swapped in place as Sync would.
     #[serde(default)]
@@ -71,8 +85,8 @@ impl Command for FootprintSet {
     const META: Meta = Meta {
         id: "pcb.footprint.set",
         title: "Edit Footprint Properties",
-        description: "Sets the Designator, value, fields, In BOM, In CPL, Not Fitted or \
-                      Footprint of Footprints from the PCB side. A Footprint synced from \
+        description: "Sets the Designator, value, fields, In BOM, In CPL, Not Fitted, \
+                      Footprint, configuration or finish of Footprints from the PCB side. A Footprint synced from \
                       the schematic writes through: every Unit of its Component changes too, and the \
                       board takes the change as Sync would (a new Footprint is swapped in \
                       place and its Pads rejoin their Nets), with one undo entry in each \
@@ -130,6 +144,9 @@ impl Command for FootprintSet {
                     in_bom: p.in_bom,
                     in_cpl: p.in_cpl,
                     not_fitted: p.not_fitted,
+                    body: p.body,
+                    configuration: p.configuration,
+                    finish: p.finish,
                 },
             )?;
         }
@@ -152,6 +169,9 @@ impl Command for FootprintSet {
                 in_bom: p.in_bom,
                 in_cpl: p.in_cpl,
                 not_fitted: p.not_fitted,
+                body: p.body,
+                configuration: p.configuration,
+                finish: p.finish,
                 visible: BTreeMap::new(),
                 locked: BTreeMap::new(),
             };

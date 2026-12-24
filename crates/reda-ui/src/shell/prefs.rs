@@ -1,7 +1,12 @@
 //! The Shell's Preferences and keymap: reading them, reloading them when their files
 //! change, their warnings, and the UI scale.
 
+use reda_engine::fs::display_path;
+use reda_engine::preferences::KeyFate;
+use reda_engine::settings;
+
 use super::*;
+use crate::layout::saved;
 
 impl Shell {
     /// The Keymap in force: the base Keymap the Preferences pick, with the user's
@@ -111,9 +116,9 @@ impl Shell {
             self.update_markers();
         }
         let (view3d, before) = (&now.pcb.view3d, &reloaded.before.pcb.view3d);
-        if view3d.colour != before.colour || view3d.show_not_fitted != before.show_not_fitted {
-            // The material colours, and the Not Fitted Components shown, are in the 3D
-            // Scenes.
+        if view3d.scene_options() != before.scene_options() {
+            // The material colours, and the Not Fitted Components and logos shown, are in
+            // the 3D Scenes.
             self.submit_3d();
         }
         // The route or copper drag in flight is worked again where the pointer is, with
@@ -123,6 +128,58 @@ impl Shell {
             self.with_pcb_tool(|t, shell| t.preferences_changed(shell));
         }
         true
+    }
+
+    /// Brings the settings of an earlier REDA forward, once, and lists in Messages what of
+    /// them has no effect any more. When they can't be copied first they stay as they are,
+    /// and what can't be read is at its default for the session.
+    pub(super) fn bring_settings_forward(&mut self) {
+        let Some(dirs) = self.engine.user_dirs().cloned() else {
+            return;
+        };
+        let now = settings::system_time();
+        let mut lines = Vec::new();
+        match settings::bring_forward(&dirs, now) {
+            Ok(upgrade) if upgrade.files.is_empty() => {}
+            Ok(upgrade) => {
+                for key in &upgrade.keys {
+                    let value = key.value.to_string();
+                    let why = key.detail.clone().unwrap_or_default();
+                    match key.now {
+                        KeyFate::Dropped => {
+                            let key = key.key.as_str();
+                            lines.push(tr!(
+                                "settings-dropped",
+                                key = key,
+                                value = value,
+                                why = why
+                            ));
+                        }
+                        KeyFate::Reset => {
+                            let key = key.key.as_str();
+                            lines.push(tr!("settings-reset", key = key, value = value, why = why));
+                        }
+                        // A renamed key means what it meant, and loading names the unknown.
+                        KeyFate::Renamed | KeyFate::Unknown => {}
+                    }
+                }
+                let layouts = saved::unreadable(&dirs).into_iter();
+                lines.extend(layouts.map(|why| tr!("settings-layout", why = why)));
+                if let Some(backup) = &upgrade.backup
+                    && (upgrade.loses() || !lines.is_empty())
+                {
+                    let folder = display_path(&backup.path);
+                    lines.push(tr!("settings-kept", folder = folder));
+                }
+            }
+            Err(e) => lines.push(tr!("settings-not-kept", why = e.message)),
+        }
+        // Said in a window too, once: a layout may have no Messages.
+        self.settings_notice = lines.clone();
+        let lines = (lines.into_iter())
+            .map(|line| (Severity::Warning, line))
+            .collect();
+        self.set_load_messages(SETTINGS, lines);
     }
 
     /// Lists the warnings reading `preferences.toml` gave.

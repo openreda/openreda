@@ -257,6 +257,10 @@ pub(super) const ICONS: &[(&str, egui::ImageSource<'static>)] = &[
         egui::include_image!("../../icons/part_edit.svg"),
     ),
     ("paste", egui::include_image!("../../icons/paste.svg")),
+    (
+        "permission_add",
+        egui::include_image!("../../icons/permission_add.svg"),
+    ),
     ("pin", egui::include_image!("../../icons/pin.svg")),
     (
         "place_guides",

@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "footprint": {"uuid":"cd0be5b4-30b8-43a1-86a0-04fe884fe2c5","name":"CAP_Disc_D5.0mm_W2.5mm_P5.08mm","description":"Ceramic disc capacitor, 5.0 × 2.5 mm body, leads 5.08 mm apart","height":5000000},
   "pads": [
     {"uuid":"6ba85f01-5e09-4497-997a-ab6908cad773","number":"2","kind":"plated_through_hole","shape":"circle","at":{"x":2540000,"y":0},"rotation":0,"width":1600000,"height":1600000,"hole":{"width":800000,"height":800000}},

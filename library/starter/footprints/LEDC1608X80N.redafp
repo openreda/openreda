@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "footprint": {"uuid":"dc181a05-7861-4a1b-b740-ff448eb58ad6","name":"LEDC1608X80N","description":"Chip LED, 1608 metric, IPC-7351 Nominal","height":800000},
   "generator": {"command":"library.footprint.generate.chip","params":{"class":"capacitor","description":"Chip LED, 1608 metric, IPC-7351 Nominal","dimensions":{"height":800000,"length":{"max":1700000,"min":1500000},"terminal":{"max":400000,"min":200000},"width":{"max":900000,"min":700000}},"goals":{"density":"nominal","fillet":{"heel":0,"side":0,"toe":350000}},"library":"5a7e0000-0000-4000-8000-000000000001","name":"LEDC1608X80N","outputs":{"assembly":true,"assembly_width":100000,"courtyard":true,"courtyard_width":50000,"silkscreen":true,"silkscreen_width":150000},"pads":{"corner_ratio":25000,"length":825000,"max_corner_radius":250000,"paste_coverage":50,"shape":"rounded_rect","spacing":1625000,"trim":true,"width":950000},"polarity_mark":true,"standoff":0,"tolerances":{"component":{"inner":346410,"span":200000,"width":200000},"courtyard_excess":250000,"fabrication":100000,"placement":50000,"round_off":{"place":50000,"size":50000}}}},
   "pads": [
@@ -9,7 +9,9 @@
   "graphics": [
     {"uuid":"21fd2982-c15f-4ec3-ad3c-af15a6130fb9","layer":"assembly_top","shape":{"kind":"rect","start":{"x":-800000,"y":-400000},"end":{"x":800000,"y":400000}},"width":100000},
     {"uuid":"2ab07252-ab3d-4a95-9ee7-87caa212790c","layer":"courtyard_top","shape":{"kind":"rect","start":{"x":-1500000,"y":-750000},"end":{"x":1500000,"y":750000}},"width":50000},
-    {"uuid":"97e0fd39-2f51-4d23-98ba-6e9bb646d80e","layer":"silkscreen_top","shape":{"kind":"line","start":{"x":-1500000,"y":550000},"end":{"x":-1500000,"y":-550000}},"width":150000}
+    {"uuid":"8c66a1e3-31c9-4e85-9a8e-7873716ac740","layer":"silkscreen_top","shape":{"kind":"line","start":{"x":-157392,"y":525000},"end":{"x":157392,"y":525000}},"width":150000},
+    {"uuid":"97e0fd39-2f51-4d23-98ba-6e9bb646d80e","layer":"silkscreen_top","shape":{"kind":"line","start":{"x":-1500000,"y":550000},"end":{"x":-1500000,"y":-550000}},"width":150000},
+    {"uuid":"cfe651f5-7afe-48fc-8e2e-a2f5b64150a9","layer":"silkscreen_top","shape":{"kind":"line","start":{"x":-157392,"y":-525000},"end":{"x":157392,"y":-525000}},"width":150000}
   ],
   "texts": [
     {"uuid":"3cb82ba6-ff6c-4132-b12c-8dd7fb9851a0","field":"Designator","at":{"x":0,"y":1450000},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":1000000,"thickness":150000,"justify":{"h":"center","v":"center"}},"layer":"silkscreen_top"},

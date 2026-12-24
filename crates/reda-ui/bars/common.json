@@ -8,6 +8,8 @@
         { "id": "file.open_project", "command": "app.dialog.open:open_project" },
         { "id": "file.save_all", "command": "project.save" },
         { "id": "file.close_project", "command": "project.close" },
+        { "id": "file.check_compatibility", "command": "app.inspection.open" },
+        { "id": "file.upgrade_backups", "command": "app.upgrade_backups.open" },
         "separator",
         { "id": "file.preferences", "command": "app.dialog.open:preferences" },
         "separator",
@@ -70,7 +72,9 @@
       "id": "tools",
       "title": "menu-tools",
       "items": [
-        { "id": "tools.keyboard_shortcuts", "command": "app.dialog.open:keyboard_shortcuts" }
+        { "id": "tools.keyboard_shortcuts", "command": "app.dialog.open:keyboard_shortcuts" },
+        "separator",
+        { "id": "tools.model_package", "command": "model.package.preview" }
       ]
     },
     {

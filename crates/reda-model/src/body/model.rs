@@ -12,7 +12,7 @@ use super::Material;
 use crate::Uuid;
 
 // The name of an embedded Model: SHA-256 over its uncompressed STEP text, as 64
-// lowercase hex digits (`is_model_hash`). It reads as a `&str`; in files and Command
+// lowercase hex digits (`is_digest`). It reads as a `&str`; in files and Command
 // params it is a plain string.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
@@ -97,9 +97,10 @@ impl PartialEq<&str> for ModelHash {
 #[serde(deny_unknown_fields)]
 pub struct ModelBody {
     pub uuid: Uuid,
-    /// The Model's hash: SHA-256 over its uncompressed STEP text, as 64 lowercase hex
-    /// digits. The Model is `models/<model>.stpz` beside the Library's `footprints/`, or
-    /// in the Project's `models/` for a Document's copy.
+    /// The Model's hash, as 64 lowercase hex digits: SHA-256 over its uncompressed STEP
+    /// text, or over the `package.json` of a `native` one. A STEP Model is
+    /// `models/<model>.stpz` beside the Library's `footprints/`, or in the Project's
+    /// `models/` for a Document's copy.
     pub model: ModelHash,
     /// The name of the file the Model was attached from, for display.
     pub file_name: String,
@@ -113,6 +114,125 @@ pub struct ModelBody {
     /// Overrides every colour of the Model, for Models that carry none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub material: Option<Material>,
+    /// Set for one of REDA's own Models, left out for STEP.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native: Option<Native>,
+}
+
+/// What a Model Body keeps of a native Model besides its place: which Model it is, what of
+/// it is shown, and which Pads its contacts are soldered to. `model` is then the SHA-256
+/// of its `package.json`, which pins everything else of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Native {
+    /// The Model's own UUID, the same over all its revisions.
+    pub id: Uuid,
+    /// The Named configuration shown, unless the Component chooses another.
+    pub configuration: Uuid,
+    /// The finishes at hand, sorted by UUID.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub variants: Vec<PinnedVariant>,
+    /// The finish shown, one of `variants`; the base finish when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finish: Option<Uuid>,
+    /// The Pads each contact is soldered to, sorted by contact. A contact that is not here
+    /// has no Pad yet.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub contacts: Vec<ContactPads>,
+}
+
+/// A finish of a native Model, held to one revision.
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(deny_unknown_fields)]
+pub struct PinnedVariant {
+    pub id: Uuid,
+    /// The SHA-256 of its record.
+    pub record: ModelHash,
+}
+
+/// The Pads one contact of a native Model is soldered to.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ContactPads {
+    pub contact: Uuid,
+    /// UUIDs of the Footprint's Pads, sorted.
+    pub pads: Vec<Uuid>,
+}
+
+impl Native {
+    /// Why it is not valid, if it is not.
+    fn problem(&self) -> Option<String> {
+        if !self.variants.is_sorted_by(|a, b| a.id < b.id) {
+            return Some("its finishes are not sorted, or repeat".into());
+        }
+        if let Some(bad) = self.variants.iter().find(|v| !is_digest(&v.record)) {
+            return Some(format!(
+                "the record of finish {} is not a SHA-256 hash",
+                bad.id
+            ));
+        }
+        if let Some(finish) = self.finish
+            && !self.variants.iter().any(|v| v.id == finish)
+        {
+            return Some(format!("its finish {finish} is not one it has"));
+        }
+        if !self.contacts.is_sorted_by(|a, b| a.contact < b.contact) {
+            return Some("its contacts are not sorted, or repeat".into());
+        }
+        let bad = (self.contacts.iter())
+            .find(|c| c.pads.is_empty() || !c.pads.is_sorted_by(|a, b| a < b));
+        bad.map(|c| format!("the Pads of contact {} are none, or not sorted", c.contact))
+    }
+
+    /// The finish shown, with its record.
+    pub fn finish(&self) -> Option<&PinnedVariant> {
+        self.variants.iter().find(|v| Some(v.id) == self.finish)
+    }
+}
+
+/// A Model as it is drawn: which one, and for a native Model in which configuration and finish. Two
+/// Bodies with the same use share one mesh.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ModelUse {
+    pub model: ModelHash,
+    /// `None` for STEP.
+    pub native: Option<NativeUse>,
+}
+
+/// The configuration and finish of a native Model.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct NativeUse {
+    pub configuration: Uuid,
+    pub finish: Option<PinnedVariant>,
+}
+
+impl NativeUse {
+    /// The record of a chosen finish that the Body doesn't list: no file has this digest.
+    pub const GONE: &str = "";
+}
+
+impl ModelUse {
+    /// STEP Model `hash`.
+    pub fn step(hash: impl Into<ModelHash>) -> ModelUse {
+        ModelUse {
+            model: hash.into(),
+            native: None,
+        }
+    }
+}
+
+impl From<ModelHash> for ModelUse {
+    fn from(hash: ModelHash) -> ModelUse {
+        ModelUse::step(hash)
+    }
+}
+
+impl From<&str> for ModelUse {
+    fn from(hash: &str) -> ModelUse {
+        ModelUse::step(hash)
+    }
 }
 
 /// A 3D offset, in nm.
@@ -157,13 +277,27 @@ impl ModelBox {
 /// What is known of an embedded Model once it has been read and meshed.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ModelInfo {
-    /// The box around what it draws; `None` when it parses but draws nothing, so the
-    /// Footprint shows its Stand-in Body and `model_unreadable` reports it.
+    /// The box around what it draws; `None` when it parses but draws nothing, which
+    /// `model_unreadable` reports.
     pub bounds: Option<ModelBox>,
+    /// The same, as large as the part's drawing allows where the Model records that. Heights
+    /// are checked with it.
+    pub largest: Option<ModelBox>,
 }
 
-/// Whether `text` can name a Model: 64 lowercase hex digits.
-pub fn is_model_hash(text: &str) -> bool {
+impl ModelInfo {
+    /// Of a Model that records no more than its own size.
+    pub fn sized(bounds: Option<ModelBox>) -> ModelInfo {
+        ModelInfo {
+            bounds,
+            largest: bounds,
+        }
+    }
+}
+
+/// Whether `text` is a SHA-256 as REDA writes and compares it, such as the name of a Model
+/// or a record: 64 lowercase hex digits.
+pub fn is_digest(text: &str) -> bool {
     text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
@@ -171,7 +305,7 @@ impl ModelBody {
     /// Why it is not a valid Model Body, if it is not.
     pub fn problem(&self) -> Option<String> {
         let uuid = self.uuid;
-        if !is_model_hash(&self.model) {
+        if !is_digest(&self.model) {
             return Some(format!(
                 "Body {uuid}: its model `{}` is not a SHA-256 hash in lowercase hex",
                 self.model
@@ -180,7 +314,19 @@ impl ModelBody {
         if let Some(why) = file_name_problem(&self.file_name) {
             return Some(format!("Body {uuid}: {why}"));
         }
-        None
+        let why = self.native.as_ref().and_then(Native::problem)?;
+        Some(format!("Body {uuid}: {why}"))
+    }
+
+    /// Its Model as it is drawn here.
+    pub fn uses(&self) -> ModelUse {
+        ModelUse {
+            model: self.model.clone(),
+            native: self.native.as_ref().map(|n| NativeUse {
+                configuration: n.configuration,
+                finish: n.finish().cloned(),
+            }),
+        }
     }
 
     /// The rotation that takes Model coordinates into the Footprint's frame, in KiCad's

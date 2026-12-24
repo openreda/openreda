@@ -44,7 +44,13 @@ pub struct Mismatch {
 
 /// Checks `value` against the root schema `root`.
 pub fn check(root: &Value, value: &Value) -> Result<(), Mismatch> {
-    Checker { root }.check(root, value, &mut Vec::new())
+    check_part(root, root, value)
+}
+
+/// Checks `value` against `part`, a schema within the root schema `root`, whose definitions
+/// its references name.
+pub fn check_part(root: &Value, part: &Value, value: &Value) -> Result<(), Mismatch> {
+    Checker { root }.check(part, value, &mut Vec::new())
 }
 
 /// Checks `value` as the top-level property `name` of params fitting the root schema
@@ -355,8 +361,8 @@ impl<'r> Checker<'r> {
     }
 
     /// `oneOf`/`anyOf`: at least one branch must fit (serde settles any overlap). When none
-    /// fits and exactly one branch has the value's JSON type, that branch's complaint is the
-    /// most useful one, so it is reported.
+    /// fits and exactly one branch has the value's JSON type and tag, that branch's complaint
+    /// is the most useful one, so it is reported.
     fn check_branches(
         &self,
         branches: &[Value],
@@ -367,17 +373,36 @@ impl<'r> Checker<'r> {
         for branch in branches {
             match self.check(branch, value, path) {
                 Ok(()) => return Ok(()),
-                Err(mismatch) if self.shape_fits(branch, value) => candidates.push(mismatch),
+                Err(mismatch) if self.shape_fits(branch, value) => {
+                    candidates.push((self.has_other_tag(branch, value), mismatch));
+                }
                 Err(_) => {}
             }
         }
+        if candidates.len() > 1 {
+            candidates.retain(|(other_tag, _)| !other_tag);
+        }
         if candidates.len() == 1 {
-            return Err(candidates.remove(0));
+            return Err(candidates.remove(0).1);
         }
         Self::fail(
             path,
             format!("{} does not fit any allowed form", type_name(value)),
         )
+    }
+
+    /// Whether `schema` is of an object with a fixed field, such as `"kind": "circle"`, that
+    /// `value` has another value in.
+    fn has_other_tag(&self, schema: &Value, value: &Value) -> bool {
+        let target = (schema["$ref"].as_str()).and_then(|r| self.resolve(r));
+        let of = |schema: &Value| {
+            (schema["properties"].as_object().into_iter().flatten()).any(|(key, field)| {
+                field
+                    .get("const")
+                    .is_some_and(|tag| value.get(key).is_some_and(|v| v != tag))
+            })
+        };
+        of(schema) || target.is_some_and(of)
     }
 
     /// Whether `value` has the JSON type `schema` expects, ignoring everything else.

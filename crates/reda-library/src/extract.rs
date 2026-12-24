@@ -1,13 +1,19 @@
 //! Extract to Library: which elements of a Project's part tables go into a Library.
 //!
 //! The elements keep their UUIDs, so the Library copy matches the placed one and the
-//! Components read Up to Date. A Footprint copy carries no `generator` block, so an
-//! extracted Footprint offers no Regenerate.
+//! Components read Up to Date. Only one version of an element can: the sizes of a
+//! family may share a Footprint and differ in the Model on it, so a second version is
+//! written under a UUID and a name of its own, and its Part refers to that one. A Footprint
+//! copy carries no `generator` block, so an extracted Footprint offers no Regenerate.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use reda_model::{DocumentKind, LibraryElement, PartEntry, Project, SchematicSheet, Uuid};
+use reda_model::{
+    Body, DocumentKind, Footprint, LibraryElement, ModelHash, PartEntry, Project, SchematicSheet,
+    Uuid,
+};
 
+use crate::copy::{copy_element, free_name};
 use crate::index::Library;
 use crate::scan::ElementKind;
 
@@ -60,10 +66,12 @@ impl std::fmt::Display for ExtractError {
 /// Naming a Component whose Part `library` already holds is refused. Otherwise the
 /// elements `library` holds by UUID are skipped and listed, and any element whose name
 /// another element of its kind already has in `library` refuses the whole extraction.
+/// `new_id` gives the UUIDs of further versions of one element.
 pub fn plan_extract(
     project: &Project,
     components: Option<&[Uuid]>,
     library: &Library,
+    new_id: &mut dyn FnMut() -> Uuid,
 ) -> Result<ExtractPlan, ExtractError> {
     let sheets: Vec<&SchematicSheet> = project
         .documents()
@@ -102,35 +110,108 @@ pub fn plan_extract(
     };
 
     let mut plan = ExtractPlan::default();
-    let mut seen = BTreeSet::new();
-    let mut names = BTreeSet::new();
+    let mut versions = Versions {
+        library,
+        known: BTreeMap::new(),
+        parts: BTreeSet::new(),
+        names: BTreeSet::new(),
+    };
     for (sheet, entry) in entries {
-        let footprints = entry
-            .footprints
-            .iter()
-            .filter_map(|copy| sheet.footprint(*copy))
-            .map(|copy| LibraryElement::Footprint(copy.footprint.as_copied()));
-        let elements = std::iter::once(LibraryElement::Symbol(entry.symbol.clone()))
-            .chain(footprints)
-            .chain(std::iter::once(LibraryElement::Part(entry.part.clone())));
-        for element in elements {
-            if !seen.insert(element.uuid()) {
-                continue;
+        let mut part = entry.part.clone();
+        // A Part that isn't written keeps what the Library, or the first copy of it, has.
+        let first = versions.parts.insert(part.uuid);
+        let written = first && !library.holds(part.uuid);
+        let symbol = LibraryElement::Symbol(entry.symbol.clone());
+        let symbol = versions.add(symbol, written, new_id, &mut plan)?;
+        if part.symbol.is_some() {
+            part.symbol = Some(symbol);
+        }
+        let copies = entry.footprints.iter().filter_map(|c| sheet.footprint(*c));
+        for copy in copies {
+            let own = copy.footprint.uuid;
+            let footprint = LibraryElement::Footprint(copy.footprint.as_copied());
+            let uuid = versions.add(footprint, written, new_id, &mut plan)?;
+            for named in part.footprints.iter_mut().filter(|f| **f == own) {
+                *named = uuid;
             }
-            if library.holds(element.uuid()) {
-                plan.skipped.push(element);
-                continue;
-            }
-            let kind = ElementKind::of(&element);
-            let name = (kind, element.name().to_owned());
-            if library.holds_name(kind, element.name()) || !names.insert(name) {
-                return Err(ExtractError::NameTaken {
-                    kind,
-                    name: element.name().to_owned(),
-                });
-            }
-            plan.write.push(element);
+        }
+        if first {
+            versions.add(LibraryElement::Part(part), false, new_id, &mut plan)?;
         }
     }
     Ok(plan)
+}
+
+/// The elements met so far, and what became of each.
+struct Versions<'a> {
+    library: &'a Library,
+    /// By the UUID in the part table: each version, and its UUID in the Library.
+    known: BTreeMap<Uuid, Vec<(LibraryElement, Uuid)>>,
+    parts: BTreeSet<Uuid>,
+    names: BTreeSet<(ElementKind, String)>,
+}
+
+impl Versions<'_> {
+    /// Plans `element`, and gives the UUID it has in the Library. When another version of it
+    /// has its own there, it gets a new one if it is for a Part that is `written`.
+    fn add(
+        &mut self,
+        mut element: LibraryElement,
+        written: bool,
+        new_id: &mut dyn FnMut() -> Uuid,
+        plan: &mut ExtractPlan,
+    ) -> Result<Uuid, ExtractError> {
+        let (own, kind) = (element.uuid(), ElementKind::of(&element));
+        let known = self.known.entry(own).or_default();
+        if let Some((_, uuid)) = known.iter().find(|(version, _)| *version == element) {
+            return Ok(*uuid);
+        }
+        let original = element.clone();
+        let held = self.library.holds(own);
+        if held && !(written && other_model(self.library, &element)) {
+            if known.iter().all(|(_, uuid)| *uuid != own) {
+                plan.skipped.push(element);
+            }
+            known.push((original, own));
+            return Ok(own);
+        }
+        let other = held || !known.is_empty();
+        if let Some((_, first)) = known.first().filter(|_| !written) {
+            return Ok(*first);
+        }
+        if other {
+            let name = free_name(element.name(), |name| {
+                self.library.holds_name(kind, name) || self.names.contains(&(kind, name.to_owned()))
+            });
+            element = copy_element(&element, new_id(), &name);
+        }
+        let name = (kind, element.name().to_owned());
+        if self.library.holds_name(kind, &name.1) || !self.names.insert(name) {
+            return Err(ExtractError::NameTaken {
+                kind,
+                name: element.name().to_owned(),
+            });
+        }
+        let uuid = element.uuid();
+        known.push((original, uuid));
+        plan.write.push(element);
+        Ok(uuid)
+    }
+}
+
+/// Whether `library` has the Footprint `element` with other Models on it. That it was
+/// changed there otherwise is what the Library is for.
+fn other_model(library: &Library, element: &LibraryElement) -> bool {
+    let LibraryElement::Footprint(footprint) = element else {
+        return false;
+    };
+    let models = |f: &Footprint| -> Vec<ModelHash> {
+        let models = f.bodies.iter().filter_map(|body| match body {
+            Body::Model(model) => Some(model.model.clone()),
+            Body::Extruded(_) => None,
+        });
+        models.collect()
+    };
+    let there = library.footprints.get(&footprint.uuid);
+    there.is_some_and(|there| models(there) != models(footprint))
 }

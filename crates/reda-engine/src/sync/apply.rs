@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::commands::local_edits::keep_edits;
 use reda_command::{CommandError, Context};
 use reda_model::geom::{Millideg, Point};
 use reda_model::{
@@ -46,7 +47,7 @@ pub fn apply(
     hash: &str,
     unticked: &[String],
 ) -> Result<Applied, CommandError> {
-    let plan = Plan::new(cx.project()?).ok_or_else(|| CommandError::unavailable(NO_PCB))?;
+    let plan = Plan::new(cx.project()?, cx).ok_or_else(|| CommandError::unavailable(NO_PCB))?;
     if plan.list.hash != hash {
         return Err(CommandError::conflict(
             "the Change List no longer matches the preview; run sync.preview again",
@@ -161,7 +162,14 @@ impl<'c, 'e> Applier<'c, 'e> {
                     ..
                 } => {
                     let c = plan.components.get(component).expect("a planned Component");
-                    let copy = self.ensure_copy(&c.copy)?;
+                    let mut copy = self.ensure_copy(&c.copy)?;
+                    if plan.components.only_relooked(c) {
+                        // The Pads stay, with their Nets, and so do the local edits.
+                        let on = self.instance(*instance).footprint;
+                        copy = keep_edits(self.cx, on, copy)?;
+                        self.instance(*instance).footprint = copy.uuid;
+                        continue;
+                    }
                     let i = self
                         .instances
                         .get_mut(instance)
@@ -194,6 +202,9 @@ impl<'c, 'e> Applier<'c, 'e> {
                 }
                 ChangeKind::NotFitted { instance, to, .. } => {
                     self.instance(*instance).not_fitted = *to;
+                }
+                ChangeKind::Appearance { instance, to, .. } => {
+                    self.instance(*instance).appearance = to.clone();
                 }
                 ChangeKind::AddComponent { component, .. } => {
                     adds.push(plan.components.get(component).expect("a planned Component"));
@@ -486,6 +497,7 @@ impl<'c, 'e> Applier<'c, 'e> {
             in_bom: c.in_bom,
             in_cpl: c.in_cpl,
             not_fitted: c.not_fitted,
+            appearance: c.appearance.clone(),
             text_overrides: Vec::new(),
             pads: blank_pads(&copy),
         };

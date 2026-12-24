@@ -368,6 +368,15 @@ impl Command for Set {
     type Params = SetParams;
     type Output = ();
 
+    /// Its `path` is a Signal Path.
+    fn paths(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    fn needs(&self, _params: &serde_json::Value) -> Vec<reda_command::Need> {
+        vec![reda_command::Need::own(reda_command::Permission::DraftEdit)]
+    }
+
     fn available(&self, cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {
         needs_pcb(cx)
     }

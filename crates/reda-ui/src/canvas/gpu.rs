@@ -14,11 +14,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use reda_engine::model::Uuid;
 use reda_engine::render::gpu::{
-    Blit, BlitSource, Canvas, Flags, GpuScene, Grid, GridSpec, Highlight, MeshRenderer, Renderer,
-    Target, Writes, wgpu,
+    Blit, BlitSource, Canvas, Flags, GpuContext, GpuScene, Grid, GridSpec, Highlight, MeshRenderer,
+    Renderer, Target, Writes, wgpu,
 };
 
-pub use board::{BoardFrame, BoardGpu, paint_board};
+pub use board::{BoardFrame, BoardGpu, BoardStatus, BoardView, paint_board};
 use reda_engine::render::{ColorKey, Composite, Palette, Rgba, Scene, Theme, View};
 
 /// A Scene shared with the paint callback. `generation` changes whenever the Scene does,
@@ -278,28 +278,38 @@ impl CanvasGpu {
 /// The pipelines and every canvas's GPU state. The app inserts one into egui-wgpu's
 /// callback resources at start-up.
 pub struct CanvasResources {
+    /// The window's device, counting what the 3D pass allocates.
+    context: GpuContext,
     renderer: Renderer,
     /// The 3D pass, for board canvases in 3D.
     meshes: MeshRenderer,
     blit: Blit,
     canvases: HashMap<egui::Id, CanvasGpu>,
     boards: HashMap<egui::Id, BoardGpu>,
+    /// The board canvases on screen in 3D.
+    shown: Vec<egui::Id>,
+    /// Whether a picture at rest is drawn in one go.
+    whole: bool,
 }
 
 impl CanvasResources {
     /// Pipelines for a window whose egui pass has `format` and `sample_count` samples. The
     /// offscreen frames share the format, so the copy changes no colour.
     pub fn new(
-        device: &wgpu::Device,
+        context: GpuContext,
         format: wgpu::TextureFormat,
         sample_count: u32,
     ) -> CanvasResources {
+        let device = &context.device;
         CanvasResources {
             renderer: Renderer::new(device, format),
             meshes: MeshRenderer::new(device, format),
             blit: Blit::new(device, format, sample_count),
             canvases: HashMap::new(),
             boards: HashMap::new(),
+            shown: Vec::new(),
+            whole: false,
+            context,
         }
     }
 

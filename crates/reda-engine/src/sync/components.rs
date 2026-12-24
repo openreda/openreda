@@ -1,12 +1,13 @@
 //! The Component side of Sync: the schematic Components that need a Footprint instance,
 //! and the add, remove, Footprint and data changes between them and the PCB.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use reda_model::local_edit::{LocalEdit, local_edits};
+use reda_model::look::{Likeness, same_layout};
 use reda_model::{
-    ComponentRef, ComponentType, DocumentKind, Fields, FootprintCopy, FootprintInstance,
-    PcbDocument, PinMap, Project, Uuid,
+    Appearance, BodyChoice, ComponentRef, ComponentType, DocumentKind, Fields, FootprintCopy,
+    FootprintInstance, PcbDocument, PinMap, Project, UnitInstance, Uuid,
 };
 use reda_schematic::natural_cmp;
 
@@ -26,6 +27,7 @@ pub(crate) struct SchComponent {
     pub(crate) in_bom: bool,
     pub(crate) in_cpl: bool,
     pub(crate) not_fitted: bool,
+    pub(crate) appearance: Appearance,
     /// The chosen Footprint, as its sheet copied it.
     pub(crate) copy: FootprintCopy,
     pub(crate) pin_map: PinMap,
@@ -53,6 +55,14 @@ pub(crate) fn footprint_ref(copy: &FootprintCopy) -> FootprintRef {
     }
 }
 
+/// What `unit` chose for the Bodies of `copy`: the PCB keeps those of the Footprint in use
+/// alone.
+fn chosen_on(unit: &UnitInstance, copy: &FootprintCopy) -> Vec<BodyChoice> {
+    let mut chosen = unit.appearance.clone();
+    chosen.keep_on([&copy.footprint]);
+    chosen.bodies
+}
+
 /// A fitted Standard or Net Tie Component that has no Footprint, so it can't reach the
 /// board: a Problem row.
 #[derive(Clone, Debug)]
@@ -74,6 +84,8 @@ type Gathered = Result<SchComponent, Option<Missing>>;
 pub(crate) struct Components {
     pub(crate) by_key: BTreeMap<ComponentRef, SchComponent>,
     pub(crate) missing: BTreeMap<ComponentRef, Missing>,
+    /// Those whose Footprint on the PCB differs in its looks alone.
+    relooked: BTreeSet<ComponentRef>,
 }
 
 impl Components {
@@ -116,6 +128,10 @@ impl Components {
                     in_bom: unit.in_bom,
                     in_cpl: unit.in_cpl,
                     not_fitted: unit.not_fitted,
+                    appearance: Appearance {
+                        part: entry.part.appearance.clone(),
+                        bodies: chosen_on(unit, copy),
+                    },
                     copy: copy.clone(),
                     pin_map: entry.part.pin_map.clone(),
                 });
@@ -149,6 +165,7 @@ impl Components {
         let mut out = Components {
             by_key: BTreeMap::new(),
             missing: BTreeMap::new(),
+            relooked: BTreeSet::new(),
         };
         for (key, (_, c)) in best {
             match c {
@@ -162,6 +179,32 @@ impl Components {
             }
         }
         out
+    }
+
+    /// Finds the Components whose Footprint on `pcb` differs in its looks alone.
+    pub(crate) fn find_relooked(&mut self, pcb: &PcbDocument, alike: &dyn Likeness) {
+        let linked = linked_instances(pcb);
+        let relooked = self.by_key.values().filter(|c| {
+            let copy = linked.get(&c.key).map(|i| i.footprint);
+            let Some(copy) = copy.and_then(|copy| pcb.footprint_copy(copy)) else {
+                return false;
+            };
+            c.footprint_differs(copy)
+                && c.copy.footprint.uuid == copy.footprint.uuid
+                && same_layout(&base_of(pcb, copy).footprint, &c.copy.footprint, alike)
+        });
+        self.relooked = relooked.map(|c| c.key.clone()).collect();
+    }
+
+    /// Whether the PCB's Footprint of `c` differs in its looks alone, so a swap keeps its
+    /// Pads and local edits.
+    pub(crate) fn only_relooked(&self, c: &SchComponent) -> bool {
+        self.relooked.contains(&c.key)
+    }
+
+    /// Whether Sync gives `c` other Pads than those of the PCB copy `copy`.
+    pub(crate) fn swaps_pads(&self, c: &SchComponent, copy: &FootprintCopy) -> bool {
+        c.footprint_differs(copy) && !self.only_relooked(c)
     }
 
     pub(crate) fn get(&self, key: &ComponentRef) -> Option<&SchComponent> {
@@ -218,7 +261,11 @@ impl Components {
                         designator: c.designator.clone(),
                         from: footprint_ref(current),
                         to: c.footprint_ref(),
-                        lost_local_edits: lost_local_edits(pcb, current),
+                        appearance_only: self.only_relooked(c),
+                        lost_local_edits: match self.only_relooked(c) {
+                            true => Vec::new(),
+                            false => lost_local_edits(pcb, current),
+                        },
                     },
                 });
             }
@@ -311,6 +358,27 @@ impl Components {
                     },
                 });
             }
+            if instance.appearance != c.appearance {
+                data.push(Change {
+                    id: change_id("appearance", &[&key]),
+                    // New print may need the surfaces of the new Footprint's Model.
+                    requires: match current.is_some_and(|copy| c.footprint_differs(copy))
+                        && instance.appearance.part != c.appearance.part
+                    {
+                        true => vec![change_id("change_footprint", &[&key])],
+                        false => vec![],
+                    },
+                    status: Status::Ok,
+                    message: None,
+                    change: ChangeKind::Appearance {
+                        component: c.key.clone(),
+                        instance: instance.uuid,
+                        designator: c.designator.clone(),
+                        from: instance.appearance.clone(),
+                        to: c.appearance.clone(),
+                    },
+                });
+            }
         }
         let mut gone: Vec<&FootprintInstance> = linked
             .iter()
@@ -373,6 +441,13 @@ pub(crate) fn linked_instances(pcb: &PcbDocument) -> BTreeMap<ComponentRef, &Foo
     pcb.footprints()
         .filter_map(|i| Some((i.component.clone()?, i)))
         .collect()
+}
+
+/// The copy the PCB copy `copy` was edited from, or itself.
+pub(crate) fn base_of<'a>(pcb: &'a PcbDocument, copy: &'a FootprintCopy) -> &'a FootprintCopy {
+    let from = copy.edited_from.as_ref();
+    from.and_then(|from| pcb.footprint_copy(from.uuid))
+        .unwrap_or(copy)
 }
 
 /// The local edits a Footprint change would remove from an instance on PCB copy `copy`.

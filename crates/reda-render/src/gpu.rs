@@ -18,14 +18,20 @@
 //! - [`Headless`]: a device of its own (a software adapter when there is one) that renders
 //!   a Scene to an [`Image`].
 //! - [`MeshRenderer`] and its [`GpuMeshes`], [`MeshCanvas`] and [`MeshTarget`]: the 3D
-//!   pass, drawing placed, coloured triangle meshes from plain slices (see `gpu/mesh.rs`).
+//!   pass, drawing placed triangle meshes in Studio light from plain slices (see `gpu/mesh.rs`).
+//! - [`GpuContext`]: the device those allocate on, counting what they take against the
+//!   user's [`MemoryLimits`](crate::MemoryLimits) and turning what fails into a
+//!   [`GpuFailure`]. The 2D canvas is outside it.
 
 mod atlas;
 mod blit;
+mod context;
+mod failure;
 mod grid;
 mod headless;
 mod instances;
 mod mesh;
+mod support;
 mod target;
 
 use std::ops::Range;
@@ -38,12 +44,18 @@ use crate::scene::{Scene, SceneLayer};
 use crate::view::View;
 
 pub use blit::{Blit, BlitSource};
+pub use context::{Drawn, GpuContext, Memory, Reservation};
+pub use failure::{FailureKind, GpuFailure, Resource};
 pub use grid::{Grid, GridArea, GridQuad, GridSector, GridSpec, MAX_HOLES, PolarSpec};
-pub use headless::{Headless, Image, RenderError};
+pub use headless::{Headless, RenderError};
+
+pub use crate::image::Image;
 pub use instances::{Flags, Highlight};
 pub use mesh::{
-    DEPTH_FORMAT, GpuMeshes, MeshCanvas, MeshData, MeshInstance, MeshRenderer, MeshTarget, MeshView,
+    DEPTH_FORMAT, GpuMeshes, MeshCanvas, MeshData, MeshFrame, MeshInstance, MeshRenderer,
+    MeshTarget, MeshView,
 };
+pub use support::wanted_features;
 pub use target::Target;
 /// The wgpu this backend is built on, so embedders use the same version.
 pub use wgpu;

@@ -3,9 +3,12 @@
 //! [`FileWriter`](reda_command::FileWriter) ([`write`], read back with [`read`]).
 
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use reda_command::Files;
+
+pub(crate) mod folder;
+pub(crate) mod lock;
 
 /// Writes `bytes` to `path` by writing a temp file beside it and renaming it into place,
 /// so a crash never leaves a half-written file. The temp file is removed on failure.
@@ -29,6 +32,71 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         let _ = std::fs::remove_file(&temp);
     }
     result
+}
+
+/// Makes the content of `files`, which were just written, last through a power cut. Many at
+/// once take little longer than one, as the disk writes them together.
+pub(crate) fn flush(files: &[PathBuf]) -> std::io::Result<()> {
+    many_at_once(files, |path| {
+        // Windows flushes only a file opened to write.
+        (std::fs::OpenOptions::new().write(true).open(path))?.sync_all()
+    })
+}
+
+/// [`sync_folder`] for each of `folders`.
+pub(crate) fn sync_folders(folders: &[PathBuf]) -> std::io::Result<()> {
+    many_at_once(folders, sync_folder)
+}
+
+/// Makes the names in `folder` last through a power cut. Windows has no such call, and
+/// writes them in order itself.
+pub(crate) fn sync_folder(folder: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    std::fs::File::open(folder)?.sync_all()?;
+    #[cfg(not(unix))]
+    let _ = folder;
+    Ok(())
+}
+
+fn many_at_once(
+    paths: &[PathBuf],
+    sync: impl Fn(&Path) -> std::io::Result<()> + Sync,
+) -> std::io::Result<()> {
+    const AT_ONCE: usize = 16;
+    let sync = |paths: &[PathBuf]| paths.iter().try_for_each(|path| sync(path));
+    if paths.len() < 4 {
+        return sync(paths);
+    }
+    std::thread::scope(|scope| {
+        let threads: Vec<_> = (paths.chunks(paths.len().div_ceil(AT_ONCE)))
+            .map(|paths| scope.spawn(|| sync(paths)))
+            .collect();
+        threads.into_iter().try_for_each(|t| {
+            t.join()
+                .unwrap_or_else(|_| Err(std::io::Error::other("flushing failed")))
+        })
+    })
+}
+
+/// The folder in `folder` where REDA keeps its working files, made when it isn't there and
+/// hidden from Git. One that is a link is refused: what goes on there would go on elsewhere.
+pub(crate) fn state_folder(folder: &Path) -> std::io::Result<PathBuf> {
+    let state = folder.join(".reda");
+    if crate::resolve::files::is_link(&state) {
+        return Err(std::io::Error::other(
+            "it is a link, and REDA keeps its working files in the folder itself; put a \
+             folder there instead",
+        ));
+    }
+    std::fs::create_dir_all(&state)?;
+    let ignore =
+        (std::fs::OpenOptions::new().write(true).create_new(true)).open(state.join(".gitignore"));
+    match ignore {
+        Ok(mut file) => file.write_all(b"*\n")?,
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(e),
+    }
+    Ok(state)
 }
 
 /// Writes `bytes` to `path`, creating its folder: handed to the writer in `files` when there

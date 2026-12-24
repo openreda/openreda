@@ -28,8 +28,8 @@ type Outcome = Result<Value, CommandError>;
 pub struct Call {
     pub id: String,
     pub params: Value,
-    /// Who sent it (the client's `auth {source}`), for the Journal and undo labels.
-    pub source: Source,
+    /// Who sent it, for the check of its grants, the Journal and undo labels.
+    pub agent: Agent,
     /// The client's cancellation and progress: a `cancel` notification cancels the token,
     /// and progress reports go back to the client as `progress` notifications.
     pub signals: Signals,

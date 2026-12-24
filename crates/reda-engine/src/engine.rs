@@ -1,16 +1,20 @@
 //! The headless engine: a registry, a session and the injected inputs.
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use reda_command::permission::{Authority as _, Grant, secret_in};
 use reda_command::{
     Clock, CommandError, Env, Files, Fonts, History, IdSource, PartCopy, PartSource, RandomIds,
-    Registry, SeededIds, Session, Signals, Trash, UserDirs, ViewState,
+    Registry, SeededIds, Session, Signals, Trash, Unrestricted, UserDirs, ViewState,
 };
 use reda_model::{ElementSource, LibraryElement, Project, Scope, Uuid};
-use serde_json::Value;
+use serde_json::{Value, json};
 
+use crate::audit::Audit;
 use crate::journal::{JournalEntry, Source};
+use crate::permissions::{Actor, Memory, RunAuthority};
 
 /// The seed of the UUIDs an [`Engine::preview`] makes: fixed, so the same edit previews
 /// the same way each time, and apart from any a test engine seeds.
@@ -37,7 +41,7 @@ pub fn registry() -> Registry {
     reda_schematic::register_all_with_user(
         &mut registry,
         crate::preferences::waiver_author,
-        crate::sync::lost_local_edits,
+        crate::library_update::HOST,
     );
     reda_render::register_all(&mut registry, DERIVE);
     registry
@@ -178,6 +182,10 @@ pub struct Engine {
     version: String,
     headless: bool,
     source: Source,
+    /// Who this engine's own runs are, when that is not the user at the app.
+    agent: String,
+    /// The grants and history this session keeps itself.
+    grants: RefCell<Memory>,
     journal: Vec<JournalEntry>,
 }
 
@@ -206,18 +214,87 @@ impl Engine {
         params: Value,
         signals: &Signals,
     ) -> Result<Value, CommandError> {
-        self.run_from(self.source, id, params, signals)
+        let own = Actor::new(self.agent.clone(), self.source);
+        // The app runs its user's Commands. Nothing else is the administrator.
+        let administrator = self.source == Source::Gui;
+        self.run_checked(&own, administrator, id, params, signals)
     }
 
-    /// [`Engine::run_with`] for a Command from another source than the engine's own, such
-    /// as a CLI or MCP client bridged to the app; the Journal records that source.
-    pub fn run_from(
+    /// [`Engine::run_with`] for `actor`, a CLI or MCP client bridged to this engine; the
+    /// Journal records its source. It is never the administrator, whatever source it names.
+    pub fn run_as(
         &mut self,
-        source: Source,
+        actor: &Actor,
         id: &str,
         params: Value,
         signals: &Signals,
     ) -> Result<Value, CommandError> {
+        self.run_checked(actor, false, id, params, signals)
+    }
+
+    /// The grants in force, for the app to show its user. `permission.list` is the Command.
+    pub fn grants(&self) -> Result<Vec<Grant>, CommandError> {
+        let user = Actor::new(self.agent.clone(), self.source);
+        let mut authority = RunAuthority::new(&user, true, &self.grants);
+        authority.dirs = self.session.user_dirs.clone();
+        Ok(authority.granted(0)?.grants)
+    }
+
+    /// The one way a Command runs: refuses secrets, asks the [`RunAuthority`], runs, and
+    /// keeps the Journal and the audit history.
+    fn run_checked(
+        &mut self,
+        actor: &Actor,
+        administrator: bool,
+        id: &str,
+        params: Value,
+        signals: &Signals,
+    ) -> Result<Value, CommandError> {
+        let source = actor.source;
+        // The Project's own user may name a Part field "Password"; a key is one anywhere.
+        if let Some(pointer) = secret_in(&params, !administrator) {
+            let mut error = CommandError::invalid_params(
+                &pointer,
+                format!(
+                    "{pointer} holds a secret. Command data is kept in the Journal, so it may \
+                     hold none"
+                ),
+            );
+            error.details = Some(json!({
+                "pointer": pointer,
+                "diagnostic": "secret.in_command_data",
+            }));
+            self.journal.push(JournalEntry {
+                id: id.to_owned(),
+                params: json!({}),
+                source,
+                outcome: Err(error.clone()),
+            });
+            return Err(error);
+        }
+        let grants = std::mem::take(&mut self.grants);
+        let mut authority = RunAuthority::new(actor, administrator, &grants);
+        authority.dirs = self.session.user_dirs.clone();
+        authority.project = (self.session.project.as_ref()).map(|p| p.props().uuid);
+        authority.location = self.session.location.clone();
+        let audit = Audit::before(self, administrator, id, &params);
+        let outcome = self.run_authorized(actor, &authority, id, params, signals);
+        authority.finish(outcome.as_ref().err());
+        audit.after(self, &authority, id, &outcome);
+        drop(authority);
+        self.grants = grants;
+        outcome
+    }
+
+    fn run_authorized(
+        &mut self,
+        actor: &Actor,
+        authority: &RunAuthority<'_>,
+        id: &str,
+        params: Value,
+        signals: &Signals,
+    ) -> Result<Value, CommandError> {
+        let source = actor.source;
         let parts = crate::library::DiskParts::new(&self.session);
         let mut env = Env {
             ids: &mut *self.ids,
@@ -226,6 +303,7 @@ impl Engine {
             fonts: &self.fonts,
             version: &self.version,
             headless: self.headless,
+            authority,
         };
         let mark = self.session.history.mark();
         let outcome =
@@ -254,6 +332,12 @@ impl Engine {
     /// Every Command run so far, oldest first.
     pub fn journal(&self) -> &[JournalEntry] {
         &self.journal
+    }
+
+    /// The folders of the registered Libraries.
+    pub fn library_folders(&self) -> Vec<std::path::PathBuf> {
+        let roots = crate::library::registered_roots(self.session());
+        roots.into_iter().map(|root| root.path).collect()
     }
 
     pub(crate) fn session(&self) -> &Session {
@@ -410,8 +494,8 @@ impl Engine {
         crate::library::scan_registered(&self.session)
     }
 
-    /// The STEP text (uncompressed) of the embedded Model `hash`, for a 3D view to mesh
-    /// (`reda_3d::Model::from_step`): from this session's attached Models, a registered
+    /// The STEP text (uncompressed) of the embedded Model `hash`, or the record of a native
+    /// one, for a 3D view to load (`reda_3d::Model::load`): from this session's attached Models, a registered
     /// Library's `models/` or the Project's. `None` when none has it.
     pub fn model_text(&self, hash: &str) -> Option<Arc<[u8]>> {
         crate::library::DiskParts::new(&self.session).model_text(hash)
@@ -424,11 +508,71 @@ impl Engine {
         move |hash| parts.model_text(hash)
     }
 
-    /// What the embedded Model `hash` draws (its box, for a Model Body's top), found as
+    /// Tells what of two Models or records of print is alike, for
+    /// [`library_statuses`](crate::library::library_statuses).
+    pub fn likeness(&self) -> impl reda_model::look::Likeness + use<> {
+        crate::library::DiskParts::new(&self.session)
+    }
+
+    /// The pending Sync Change List, as `sync.preview` gives it; `None` without a Project or
+    /// a PCB Document.
+    pub fn change_list(&self) -> Option<crate::sync::ChangeList> {
+        crate::sync::plan(self.session.project.as_ref()?, &self.likeness())
+    }
+
+    /// The display meshes 3D views and Board Images share.
+    pub fn mesh_cache(&self) -> reda_3d::MeshCache {
+        crate::mesh_cache::mesh_cache(self.user_dirs())
+    }
+
+    /// What the embedded Model `model` draws (its box, for a Model Body's top), found as
     /// [`Engine::model_text`] finds its text and kept for the session once worked out.
     /// `None` when none has it.
-    pub fn model_info(&self, hash: &str) -> Option<reda_model::ModelInfo> {
-        crate::library::DiskParts::new(&self.session).model_info(hash)
+    pub fn model_info(&self, model: &reda_model::ModelUse) -> Option<reda_model::ModelInfo> {
+        crate::library::DiskParts::new(&self.session).model_info(model)
+    }
+
+    /// What measures `model` for [`model_info`](Self::model_info) and
+    /// [`contact_review`](Self::contact_review), to run on another thread: a native Model's
+    /// shape is proved for it. `None` when it is measured.
+    pub fn measurer(
+        &self,
+        model: &reda_model::ModelUse,
+    ) -> Option<impl FnOnce() + Send + 'static + use<>> {
+        use reda_command::PartSource as _;
+        if self.session.models.info(model).is_some() {
+            return None;
+        }
+        let parts = crate::library::DiskParts::new(&self.session);
+        let model = model.clone();
+        Some(move || {
+            parts.model_info(&model);
+            if model.native.is_some() {
+                parts.model_contacts(&model);
+            }
+        })
+    }
+
+    /// The configurations and finishes the native Model of `body` has, for a list to choose from.
+    pub fn model_choices(
+        &self,
+        body: &reda_model::ModelBody,
+    ) -> Option<Result<reda_command::ModelChoices, String>> {
+        use reda_command::PartSource as _;
+        crate::library::DiskParts::new(&self.session).model_choices(body)
+    }
+
+    /// The contacts of the native Model that `body` places on `footprint`, and whether they
+    /// fit the Pads they are linked to, as `library.footprint.body.contacts` gives them. The
+    /// Model is measured once a session.
+    pub fn contact_review(
+        &self,
+        footprint: &reda_model::Footprint,
+        body: &reda_model::ModelBody,
+    ) -> Result<crate::commands::contacts::ContactReview, CommandError> {
+        use reda_command::PartSource as _;
+        let parts = crate::library::DiskParts::new(&self.session);
+        crate::commands::contacts::check(footprint, body, &|model| parts.model_contacts(model))
     }
 
     /// The Part `uuid` from the registered Libraries with its Symbol and Footprints, as
@@ -459,6 +603,8 @@ impl Engine {
             fonts: &self.fonts,
             version: &self.version,
             headless: self.headless,
+            // What an edit would do changes nothing, and only the app's Tools ask.
+            authority: &Unrestricted,
         };
         self.registry
             .preview(project, &self.session.history, &mut env, id, params)
@@ -511,8 +657,10 @@ pub struct EngineBuilder {
     version: String,
     headless: bool,
     source: Source,
+    agent: Option<String>,
     user_dirs: Option<UserDirs>,
     starter_library: Option<PathBuf>,
+    collection: Option<PathBuf>,
     trash: Option<Arc<dyn Trash>>,
 }
 
@@ -556,8 +704,10 @@ impl Default for EngineBuilder {
             version: env!("CARGO_PKG_VERSION").to_owned(),
             headless: true,
             source: Source::default(),
+            agent: None,
             user_dirs: crate::user_dirs::discover(),
             starter_library: crate::starter::discover(),
+            collection: crate::starter::discover_collection(),
             trash: None,
         }
     }
@@ -599,6 +749,13 @@ impl EngineBuilder {
         self
     }
 
+    /// The name grants and the audit history know this engine's own runs by. The source's
+    /// label by default.
+    pub fn agent(mut self, name: impl Into<String>) -> EngineBuilder {
+        self.agent = Some(name.into());
+        self
+    }
+
     /// The per-user folders, or `None` to keep Preferences and state off disk.
     pub fn user_dirs(mut self, user_dirs: Option<UserDirs>) -> EngineBuilder {
         self.user_dirs = user_dirs;
@@ -606,9 +763,19 @@ impl EngineBuilder {
     }
 
     /// The starter Library's folder, which the app ships (by default the one
-    /// [`crate::starter::discover`] finds); `None` scans no starter Library.
+    /// [`crate::starter::discover`] finds); `None` scans no starter Library. An engine that
+    /// names its own has no Library collection but the one it names after this
+    /// ([`EngineBuilder::collection`]).
     pub fn starter_library(mut self, folder: Option<PathBuf>) -> EngineBuilder {
         self.starter_library = folder;
+        self.collection = None;
+        self
+    }
+
+    /// The Library collection that the app ships (by default the one
+    /// [`crate::starter::discover_collection`] finds); `None` has none.
+    pub fn collection(mut self, file: Option<PathBuf>) -> EngineBuilder {
+        self.collection = file;
         self
     }
 
@@ -636,6 +803,7 @@ impl EngineBuilder {
         session.history.set_depth(self.undo_depth);
         session.user_dirs = self.user_dirs;
         session.starter_library = self.starter_library;
+        session.collection = self.collection;
         session.trash = self.trash;
         Engine {
             registry: self.registry,
@@ -646,6 +814,8 @@ impl EngineBuilder {
             version: self.version,
             headless: self.headless,
             source: self.source,
+            agent: (self.agent).unwrap_or_else(|| self.source.label().to_owned()),
+            grants: RefCell::default(),
             journal: Vec::new(),
         }
     }

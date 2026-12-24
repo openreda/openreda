@@ -108,15 +108,7 @@ impl Command for ExportDxf {
         let pcb = project
             .pcb()
             .ok_or_else(|| CommandError::unavailable(NO_PCB))?;
-        let path = match &session.location {
-            Some(folder) if p.path.is_relative() => folder.join(&p.path),
-            None if p.path.is_relative() => {
-                return Err(CommandError::rejected(
-                    "the Project has no folder yet: give an absolute path",
-                ));
-            }
-            _ => p.path.clone(),
-        };
+        let path = p.path.clone();
         let options = DxfOptions {
             entries: p
                 .entries

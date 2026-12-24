@@ -17,8 +17,9 @@ mod run_all;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use reda_command::permission::{Permission, Place};
 use reda_command::{
-    AvailabilityContext, Command, CommandError, Context, Kind, Meta, NO_PROJECT, Registry,
+    AvailabilityContext, Command, CommandError, Context, Kind, Meta, NO_PROJECT, Need, Registry,
     Unavailable,
 };
 use reda_model::{Severity, Uuid, Violation};
@@ -102,10 +103,10 @@ pub struct JobRunResult {
     /// typed width outside the tolerance; impedances in mΩ), and when the job writes a BOM
     /// `bom_missing_field {field, designators}` (a row with no value for one of the
     /// preset's `required_fields`; the row stays), and when the job writes a STEP
-    /// `step_problem {designator, message, file?}` (a Body it left out or swapped for a
-    /// Stand-in Body), and when it draws Board Images `board_image_problem {designator,
-    /// message, file?}` (a Model they left out or swapped for a Stand-in Body). The
-    /// manifest lists them too.
+    /// `step_problem {designator, message, body?, file?}` (a Body, or a Component without
+    /// one, that it left out), and when it draws Board Images `board_image_problem
+    /// {designator, message, body?, file?}` (the same for them, or a Model drawn in part).
+    /// The manifest lists them too.
     pub warnings: Vec<Violation>,
 }
 
@@ -177,6 +178,12 @@ impl Command for JobRun {
     type Params = JobRunParams;
     type Output = JobRunResult;
 
+    fn needs(&self, _params: &serde_json::Value) -> Vec<reda_command::Need> {
+        vec![reda_command::Need::project(
+            reda_command::Permission::FileWrite,
+        )]
+    }
+
     fn available(&self, cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {
         match cx.project {
             None => Err(Unavailable {
@@ -187,12 +194,17 @@ impl Command for JobRun {
     }
 
     fn run(&self, cx: &mut Context<'_>, p: JobRunParams) -> Result<JobRunResult, CommandError> {
-        run_job(cx, p.job)
+        run_job(cx, Self::META.id, p.job)
     }
 }
 
-/// Runs the Output Job `job`; a blocked run is `rejected` with `details.blockers`.
-pub(crate) fn run_job(cx: &mut Context<'_>, job_id: Uuid) -> Result<JobRunResult, CommandError> {
+/// Runs the Output Job `job` for the Command `id`; a blocked run is `rejected` with
+/// `details.blockers`.
+pub(crate) fn run_job(
+    cx: &mut Context<'_>,
+    id: &str,
+    job_id: Uuid,
+) -> Result<JobRunResult, CommandError> {
     const STEPS: f64 = 6.0;
     let created = cx.now();
     let fonts = cx.fonts().clone();
@@ -249,6 +261,25 @@ pub(crate) fn run_job(cx: &mut Context<'_>, job_id: Uuid) -> Result<JobRunResult
         project.set_zone_fills(pcb.uuid, Some(fills.clone()));
     }
 
+    let date = manifest::iso_date(created);
+    let (stem, destination) = {
+        let project = (cx.session()?.project.as_ref())
+            .ok_or_else(|| CommandError::unavailable(NO_PROJECT))?;
+        let values = reda_output::name_values(project, &job, &preset.name, &date);
+        let stem = job.name_template.resolve(&values).map_err(|e| {
+            CommandError::rejected(format!(
+                "Output Job \"{}\": the name template can't be used: {e}",
+                job.name
+            ))
+        })?;
+        let destination =
+            reda_output::resolve_destination(&job, &values).map_err(CommandError::rejected)?;
+        (stem, destination)
+    };
+    // Only the job says where it writes, and a link there may lead out of the Project.
+    let place = Place::Path(folder.join(&destination));
+    (cx.authority()).authorize(id, &[Need::new(Permission::FileWrite, place)])?;
+
     cx.progress(2.0, Some(STEPS), "Plotting Gerber and drill files");
     cx.check_cancelled()?;
     let project = cx
@@ -288,19 +319,6 @@ pub(crate) fn run_job(cx: &mut Context<'_>, job_id: Uuid) -> Result<JobRunResult
     let bom = reda_output::bom_file(project, &pcb, &preset.bom).file;
     let cpl = reda_output::Cpl::for_preset(&instances, &preset).file(project);
     let drills = reda_output::drill_files(&plot);
-    let date = manifest::iso_date(created);
-    let (stem, destination) = {
-        let values = reda_output::name_values(project, &job, &preset.name, &date);
-        let stem = job.name_template.resolve(&values).map_err(|e| {
-            CommandError::rejected(format!(
-                "Output Job \"{}\": the name template can't be used: {e}",
-                job.name
-            ))
-        })?;
-        let destination =
-            reda_output::resolve_destination(&job, &values).map_err(CommandError::rejected)?;
-        (stem, destination)
-    };
     let revision = project.props().properties.revision.clone();
 
     let mut skipped = Vec::new();
@@ -441,7 +459,10 @@ pub(crate) fn run_job(cx: &mut Context<'_>, job_id: Uuid) -> Result<JobRunResult
         let models = |hash: &str| cx.model_text(hash);
         // The whole board, whatever is selected; a missing or open outline blocked the
         // run already.
-        let step = super::export_step::export(project, &pcb, &job.step, None, &version, &models)?;
+        let proofs = crate::mesh_cache::proofs(cx.user_dirs());
+        let options = &job.step;
+        let step =
+            super::export_step::export(project, &pcb, options, None, &version, &models, &proofs)?;
         warnings.extend(step.problems.iter().map(checks::step_problem));
         let bytes = step.encode(reda_output::StepCompression::Plain);
         written.push((step_name, "step", bytes));

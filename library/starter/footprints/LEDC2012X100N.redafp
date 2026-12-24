@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "footprint": {"uuid":"4e42a296-3583-4c92-a62e-f371552e358c","name":"LEDC2012X100N","description":"Chip LED, 2012 metric, IPC-7351 Nominal","height":1000000},
   "generator": {"command":"library.footprint.generate.chip","params":{"class":"capacitor","description":"Chip LED, 2012 metric, IPC-7351 Nominal","dimensions":{"height":1000000,"length":{"max":2100000,"min":1900000},"terminal":{"max":500000,"min":300000},"width":{"max":1350000,"min":1150000}},"goals":{"density":"nominal","fillet":{"heel":0,"side":0,"toe":350000}},"library":"5a7e0000-0000-4000-8000-000000000001","name":"LEDC2012X100N","outputs":{"assembly":true,"assembly_width":100000,"courtyard":true,"courtyard_width":50000,"silkscreen":true,"silkscreen_width":150000},"pads":{"corner_ratio":25000,"length":925000,"max_corner_radius":250000,"paste_coverage":50,"shape":"rounded_rect","spacing":1925000,"trim":true,"width":1400000},"polarity_mark":true,"standoff":0,"tolerances":{"component":{"inner":346410,"span":200000,"width":200000},"courtyard_excess":250000,"fabrication":100000,"placement":50000,"round_off":{"place":50000,"size":50000}}}},
   "pads": [
@@ -8,8 +8,10 @@
   ],
   "graphics": [
     {"uuid":"3400cc70-58f1-40c1-bef5-8ccf9cf34469","layer":"courtyard_top","shape":{"kind":"rect","start":{"x":-1700000,"y":-950000},"end":{"x":1700000,"y":950000}},"width":50000},
+    {"uuid":"5bc1fd0d-74ef-419b-a3a6-e22293f332c1","layer":"silkscreen_top","shape":{"kind":"line","start":{"x":-261850,"y":-750000},"end":{"x":261850,"y":-750000}},"width":150000},
     {"uuid":"6b85221b-1d33-485b-9dc8-d462bd5a8b22","layer":"assembly_top","shape":{"kind":"rect","start":{"x":-1000000,"y":-625000},"end":{"x":1000000,"y":625000}},"width":100000},
-    {"uuid":"ae4e5903-f838-48a2-8847-c94a2b7f12b2","layer":"silkscreen_top","shape":{"kind":"line","start":{"x":-1700000,"y":775000},"end":{"x":-1700000,"y":-775000}},"width":150000}
+    {"uuid":"ae4e5903-f838-48a2-8847-c94a2b7f12b2","layer":"silkscreen_top","shape":{"kind":"line","start":{"x":-1700000,"y":775000},"end":{"x":-1700000,"y":-775000}},"width":150000},
+    {"uuid":"ebb2d006-d6ec-428d-8228-e61959bab6d8","layer":"silkscreen_top","shape":{"kind":"line","start":{"x":-261850,"y":750000},"end":{"x":261850,"y":750000}},"width":150000}
   ],
   "texts": [
     {"uuid":"4ab3b06a-e0a7-4911-8cc6-49c947bb16a9","field":"Value","at":{"x":0,"y":-1460000},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":620000,"thickness":93000,"justify":{"h":"center","v":"center"}},"layer":"assembly_top"},

@@ -125,6 +125,7 @@ fn body_matrix(rotation: Rotation3) -> M3 {
         offset: Offset3::default(),
         rotation,
         material: None,
+        native: None,
     }
     .rotation_matrix()
 }

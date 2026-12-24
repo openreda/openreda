@@ -15,12 +15,14 @@ pub use construction::{Construction, ConstructionEntry, ConstructionViaType};
 
 mod board_images;
 mod dxf;
+mod quality;
 mod step;
 pub use board_images::{
     BoardImagesOptions, DEFAULT_BOARD_IMAGE_SIZE, DEFAULT_VIEWS, FULL_OPACITY, FaceView,
     RenderBackground, RenderShow, ShowKind, ShowRow, opacity_fraction, opacity_percent,
 };
 pub use dxf::{DxfEntry, DxfOptions, DxfUnit};
+pub use quality::{Antialiasing, Shadows};
 pub use step::StepOptions;
 
 mod name_template;

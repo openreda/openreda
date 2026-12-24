@@ -9,11 +9,11 @@ pub(crate) mod import;
 mod new_library;
 mod paste;
 pub mod paste_array;
+mod resolve;
 mod save_template;
 mod to_library;
 mod wizard;
 
-use reda_engine::library::LibraryOrigin;
 use reda_engine::model::Uuid;
 
 use crate::command_dialog::Dialogs;
@@ -28,6 +28,7 @@ pub use import::ImportDialog;
 pub use new_library::{For as NewLibraryFor, NewLibraryDialog};
 pub use paste::{PasteMapping, PasteOutcome};
 pub use paste_array::{ArrayOptions, PasteArrayDialog};
+pub use resolve::ResolveDialog;
 pub use save_template::{CaptureRow, SaveTemplateDialog};
 pub use to_library::ToLibraryDialog;
 pub use wizard::{SymbolWizardDialog, Target as WizardTarget};
@@ -50,6 +51,9 @@ pub fn dialogs() -> Dialogs {
     });
     dialogs.register("library.import_part", |_, params| {
         Box::new(ImportDialog::new(&params))
+    });
+    dialogs.register_always(resolve::COMMAND, |shell, params| {
+        Box::new(ResolveDialog::new(shell, &params))
     });
     for id in [to_library::COPY, to_library::EXTRACT] {
         dialogs.register(id, move |shell, params| {
@@ -77,12 +81,12 @@ pub fn dialogs() -> Dialogs {
     dialogs
 }
 
-/// The registered Libraries that can be written to (not the starter Library), by name.
+/// The registered Libraries that can be written to (not the ones that ship with REDA), by name.
 pub fn writable_libraries(shell: &mut Shell) -> Vec<(Uuid, String)> {
     let index = shell.library_index();
     let mut libraries: Vec<(Uuid, String)> = index
         .libraries()
-        .filter(|l| l.origin != LibraryOrigin::Starter)
+        .filter(|l| l.origin.read_only().is_none())
         .map(|l| (l.info.uuid, l.info.name.clone()))
         .collect();
     libraries.sort_by(|a, b| a.1.cmp(&b.1));

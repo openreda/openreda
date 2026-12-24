@@ -4,8 +4,9 @@
 //!   `.replace_model` without a `path`, so their dialog here opens the file picker and runs
 //!   the Command with the file picked; Save Model As… does the same for `.save_model`
 //!   with a save picker. Closing the picker runs nothing.
-//! - A `.step`, `.stp` or `.stpz` file dropped on the canvas or on the Bodies list gives
-//!   one `add_model` ([`dropped`]).
+//! - A `.step`, `.stp` or `.stpz` file, or the folder of one of REDA's own Models, dropped
+//!   on the canvas or on the Bodies list gives one `add_model` ([`dropped`]).
+//! - The picker takes a folder of one of REDA's own Models by the `package.json` in it.
 //! - What the attach checks warn about (a Model that draws nothing, one over 20 MB) goes
 //!   to the Messages panel and the status bar, and the new Body is selected, so Seat on
 //!   board and Centre on pads are one click away ([`attached`]).
@@ -65,6 +66,8 @@ impl ModelFileDialog {
         let file_name = match (uuid("footprint"), uuid("body")) {
             (Some(fp), Some(body)) => match shell.engine().element(fp) {
                 Some(LibraryElement::Footprint(f)) => match f.body(body) {
+                    // One of REDA's own Models is named for its folder.
+                    Some(Body::Model(m)) if m.native.is_some() => format!("{}.step", m.file_name),
                     Some(Body::Model(m)) => m.file_name.clone(),
                     _ => String::new(),
                 },
@@ -135,7 +138,12 @@ pub fn is_step(path: &Path) -> bool {
     extension.is_some_and(|e| ["step", "stp", "stpz"].contains(&e.to_ascii_lowercase().as_str()))
 }
 
-/// One `add_model` on `footprint` for each STEP file dropped this frame with the pointer
+/// Whether `path` is the folder of one of REDA's own Models, or the `package.json` in it.
+fn is_package(path: &Path) -> bool {
+    reda_engine::models::package_folder(path).is_some_and(|f| f.join("package.json").is_file())
+}
+
+/// One `add_model` on `footprint` for each STEP file or package folder dropped this frame with the pointer
 /// over `rect`. `unplaced` takes the drop too when the window does not know where the
 /// pointer is, as during a drag from another application on some systems.
 pub(crate) fn dropped(ui: &Ui, footprint: Uuid, rect: Rect, unplaced: bool) -> Vec<Invocation> {
@@ -147,7 +155,7 @@ pub(crate) fn dropped(ui: &Ui, footprint: Uuid, rect: Rect, unplaced: bool) -> V
     files
         .into_iter()
         .map(|f| f.path().to_path_buf())
-        .filter(|p| is_step(p))
+        .filter(|p| is_step(p) || is_package(p))
         .map(|path: PathBuf| {
             (
                 ADD.to_owned(),

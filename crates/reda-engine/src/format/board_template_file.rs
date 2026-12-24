@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! {
-//!   "format": 4,
+//!   "format": 5,
 //!   "uuid": "…",
 //!   "name": "Custom rectangle",
 //!   "description": "A plain rectangle…",
@@ -32,7 +32,7 @@
 use std::path::Path;
 
 use reda_model::{
-    BoardTemplate, Fields, Guide, PinMap, Provenance, SymbolGraphic, TemplateBoard,
+    BoardTemplate, Fields, Guide, ModelHash, PinMap, Provenance, SymbolGraphic, TemplateBoard,
     TemplateContour, TemplateDrawing, TemplateDrawingGroup, TemplateHole, TemplateKeepout,
     TemplateParameter, TemplatePart, TemplatePlacement, Unit, Uuid,
 };
@@ -120,6 +120,9 @@ struct TemplatePartRow {
     part: PartRow,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     provenance: Option<Box<Provenance>>,
+    /// The record that says how the Part looks, as in a `.redapart` file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    appearance: Option<ModelHash>,
     /// The alternate Footprints by Library UUID, the default first.
     footprints: Vec<Uuid>,
     /// The template's Footprint copy of each alternate, in the same order.
@@ -147,6 +150,7 @@ impl TemplatePartRow {
             hash: entry.hash.clone(),
             part: PartRow::of(&entry.part),
             provenance: entry.part.provenance.clone(),
+            appearance: entry.part.appearance.clone(),
             footprints: entry.part.footprints.clone(),
             copies: entry.footprints.clone(),
             fields: entry.part.fields.clone(),
@@ -175,9 +179,15 @@ impl TemplatePartRow {
                 ));
             }
         };
-        let part =
-            self.part
-                .into_part(self.footprints, self.fields, &self.pin_map, self.provenance);
+        super::library::look_problem(self.appearance.as_ref())
+            .map_err(|e| format!("part entry {uuid}: {e}"))?;
+        let part = self.part.into_part(
+            self.footprints,
+            self.fields,
+            &self.pin_map,
+            self.provenance,
+            self.appearance,
+        );
         Ok(TemplatePart {
             uuid,
             hash: self.hash,

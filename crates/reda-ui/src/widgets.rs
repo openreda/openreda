@@ -121,7 +121,7 @@ pub use readout::{
     BarValue, Ink, READOUT_PAD, READOUT_PART_GAP, Word, bar_value, readout_figure, word,
 };
 pub use reorder::{GRIP_WIDTH, reorder_rows, reordered};
-pub use row::{Row, RowResponse, Selection, TREE_INDENT, list_row, rows, tree_row};
+pub use row::{Row, RowResponse, Selection, TREE_INDENT, list_row, long_rows, rows, tree_row};
 pub use section::{Section, SectionHeader, SectionResponse, section, section_header};
 pub use segmented::{Segmented, segmented};
 pub use splitter::splitter;

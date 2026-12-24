@@ -49,7 +49,7 @@ pub enum HeightSource {
     Model,
     /// The `-H<mm>` part of the 3D model's title, LCSC's naming convention.
     ModelTitle,
-    /// Neither: the Stand-in Body is 1 mm high.
+    /// Neither: the Footprint has no `height`.
     Unset,
 }
 

@@ -141,7 +141,7 @@ impl NetPlan {
             let instance = linked.get(&c.key).copied();
             let swapped = instance.is_some_and(|i| {
                 pcb.footprint_copy(i.footprint)
-                    .is_some_and(|copy| c.footprint_differs(copy))
+                    .is_some_and(|copy| components.swaps_pads(c, copy))
             });
             let mut pads: Vec<_> = c.copy.footprint.pads.iter().collect();
             pads.sort_by_key(|p| p.uuid);
@@ -224,7 +224,7 @@ impl NetPlan {
                     let c = components.get(key);
                     let blocker = match c {
                         None => change_id("remove_component", &[&ckey]),
-                        Some(c) if c.footprint_differs(copy) => {
+                        Some(c) if components.swaps_pads(c, copy) => {
                             change_id("change_footprint", &[&ckey])
                         }
                         Some(_) => match leaves.get(&(instance.uuid, pad.pad)) {

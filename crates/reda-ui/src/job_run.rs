@@ -6,14 +6,12 @@
 //! The model has no drawing; `job_run/draw.rs` draws the progress and report modals.
 
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
-use std::thread::JoinHandle;
 
-use reda_engine::Finished;
-use reda_engine::command::{CancelToken, CommandError, Progress, Signals};
+use reda_engine::command::{CancelToken, CommandError};
 use reda_engine::model::{Severity, Uuid, Violation};
 use serde_json::{Value, json};
 
+use crate::background::{self, Background};
 use crate::messages::{self, Note};
 use crate::settings::output_job;
 use crate::shell::Shell;
@@ -26,39 +24,7 @@ pub use draw::{ReportAction, show_progress, show_report};
 /// The Messages panel source of a run's lines.
 pub const SOURCE: &str = "output_job";
 
-/// Called whenever a run reports progress or ends, to wake the window.
-pub type Waker = Arc<dyn Fn() + Send + Sync>;
-
-/// The last progress a run reported.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Step {
-    /// From 0 to 1.
-    pub fraction: f32,
-    pub message: String,
-}
-
-struct Reporter {
-    step: Mutex<Step>,
-    waker: Option<Waker>,
-}
-
-impl Progress for Reporter {
-    fn report(&self, progress: f64, total: Option<f64>, message: &str) {
-        let fraction = match total {
-            Some(total) if total > 0.0 => (progress / total).clamp(0.0, 1.0) as f32,
-            _ => 0.0,
-        };
-        if let Ok(mut step) = self.step.lock() {
-            *step = Step {
-                fraction,
-                message: message.to_owned(),
-            };
-        }
-        if let Some(wake) = &self.waker {
-            wake();
-        }
-    }
-}
+pub use crate::background::{Step, Waker};
 
 /// A job, or every job, running on its own thread.
 pub struct JobRunner {
@@ -67,9 +33,7 @@ pub struct JobRunner {
     name: String,
     /// The PCB Document the Messages panel files the run's lines under.
     pcb: Option<Uuid>,
-    cancel: CancelToken,
-    reporter: Arc<Reporter>,
-    thread: JoinHandle<Finished>,
+    run: Background,
 }
 
 /// One file a run wrote.
@@ -193,31 +157,12 @@ impl JobRunner {
         cancel: CancelToken,
         waker: Option<Waker>,
     ) -> Result<JobRunner, CommandError> {
-        let reporter = Arc::new(Reporter {
-            step: Mutex::new(Step {
-                fraction: 0.0,
-                message: tr!("output-job-starting"),
-            }),
-            waker: waker.clone(),
-        });
-        let signals = Signals::new(cancel.clone()).with_progress(reporter.clone());
-        let thread = std::thread::Builder::new()
-            .name("output-job".into())
-            .spawn(move || {
-                let done = detached.run(&signals);
-                if let Some(wake) = waker {
-                    wake();
-                }
-                done
-            })
-            .map_err(|e| CommandError::internal(format!("could not start the run: {e}")))?;
+        let run = Background::spawn(detached, tr!("output-job-starting"), cancel, waker)?;
         Ok(JobRunner {
             job,
             name,
             pcb,
-            cancel,
-            reporter,
-            thread,
+            run,
         })
     }
 
@@ -232,35 +177,28 @@ impl JobRunner {
 
     /// The last progress reported.
     pub fn step(&self) -> Step {
-        self.reporter
-            .step
-            .lock()
-            .map(|s| s.clone())
-            .unwrap_or_default()
+        self.run.step()
     }
 
     /// Asks the run to stop. It stops at its next step, up to when it starts writing.
     pub fn cancel(&self) {
-        self.cancel.cancel();
+        self.run.cancel();
     }
 
     /// Whether Cancel was asked for.
     pub fn cancelling(&self) -> bool {
-        self.cancel.is_cancelled()
+        self.run.cancelling()
     }
 
     /// Whether the run has ended, so [`JobRunner::wait`] will not block.
     pub fn is_finished(&self) -> bool {
-        self.thread.is_finished()
+        self.run.is_finished()
     }
 
     /// Waits for the run to end, journals it and puts its blockers and warnings in the
     /// Messages panel, and returns the run report.
     pub fn wait(self, shell: &mut Shell) -> RunReport {
-        let outcome = match self.thread.join() {
-            Ok(done) => shell.finish_detached(done),
-            Err(_) => Err(CommandError::internal("the run stopped unexpectedly")),
-        };
+        let outcome = self.run.wait(shell);
         let (outcome, blockers, warnings) = match outcome {
             Ok(result) if self.job.is_none() => all(&result),
             Ok(result) => {
@@ -418,7 +356,7 @@ impl JobRuns {
             return;
         }
         let ctx = ctx.clone();
-        let waker: Waker = Arc::new(move || ctx.request_repaint());
+        let waker = background::waker(&ctx);
         match JobRunner::start_with(shell, job, CancelToken::new(), Some(waker)) {
             Ok(runner) => {
                 self.report = None;
@@ -435,7 +373,7 @@ impl JobRuns {
             return;
         }
         let ctx = ctx.clone();
-        let waker: Waker = Arc::new(move || ctx.request_repaint());
+        let waker = background::waker(&ctx);
         match JobRunner::start_all(shell, CancelToken::new(), Some(waker)) {
             Ok(runner) => {
                 self.report = None;

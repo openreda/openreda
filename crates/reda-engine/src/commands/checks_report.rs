@@ -123,16 +123,7 @@ impl Command for ChecksReport {
         p: ChecksReportParams,
     ) -> Result<ChecksReportResult, CommandError> {
         let generated = cx.now();
-        let location = cx.session()?.location.clone();
-        let path = match location {
-            Some(folder) if p.path.is_relative() => folder.join(&p.path),
-            None if p.path.is_relative() => {
-                return Err(CommandError::rejected(
-                    "the Project has no folder yet: give an absolute path",
-                ));
-            }
-            _ => p.path.clone(),
-        };
+        let path = p.path.clone();
         let (bytes, count) = build(cx, p.of, p.format, generated)?;
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| write_error(&path, &e))?;
@@ -165,7 +156,7 @@ fn build(
         ReportOf::Erc(mut params) => {
             params.include_waived = true;
             let library = |uuids: &[Uuid]| cx.library_parts(uuids);
-            let run = reda_schematic::erc::run(project, &library, &params)?;
+            let run = reda_schematic::erc::run(project, &library, cx, &params)?;
             let count = unwaived(&run.violations);
             (Report::checks("erc", project, to_value(&run)?), count)
         }
@@ -176,7 +167,7 @@ fn build(
             (Report::checks("drc", project, to_value(&run)?), count)
         }
         ReportOf::Sync(SyncReportParams {}) => {
-            let list = sync::plan(project).ok_or_else(|| CommandError::unavailable(NO_PCB))?;
+            let list = sync::plan(project, cx).ok_or_else(|| CommandError::unavailable(NO_PCB))?;
             let count = list.count;
             (Report::Sync(to_value(&list)?), count)
         }

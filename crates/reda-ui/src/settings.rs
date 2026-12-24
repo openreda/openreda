@@ -45,6 +45,8 @@ pub enum FileRequest {
     SaveDefaults,
     /// The Object Defaults file Preferences ▸ Defaults' Load… reads.
     LoadDefaults,
+    /// The `.redacollection` Preferences ▸ Libraries uses in place of the built-in one.
+    LibraryFile,
 }
 
 /// One Command a page wants run when the dialog applies.

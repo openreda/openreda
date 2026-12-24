@@ -23,9 +23,10 @@ use std::sync::Arc;
 
 use reda_command::{Command, CommandError, Context, Kind, Meta, PartSource, Registry, Session};
 use reda_import_kicad::{ImportOptions, Service, VENDOR_TERMS_NOTICE, import};
-use reda_library::{ElementKind, Elements, Library, LibraryIndex, Origin, check};
+use reda_library::{ElementKind, Elements, Library, LibraryIndex, check};
 use reda_model::{
-    Footprint, LibraryElement, ModelHash, ModelInfo, Part, Provenance, Symbol, Uuid, Violation,
+    Footprint, LibraryElement, ModelHash, ModelInfo, ModelUse, Part, Provenance, Symbol, Uuid,
+    Violation,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -34,6 +35,7 @@ use vendor::KicadFiles;
 use crate::format::library::{write_footprint, write_part, write_symbol};
 use crate::fs::write_atomic;
 use crate::library::{DiskParts, scan_registered};
+use crate::models::Wanted;
 use crate::state;
 
 pub use easyeda::{PreviewModel, PreviewPart};
@@ -259,10 +261,10 @@ fn target(index: &LibraryIndex, uuid: Uuid) -> Result<&Library, CommandError> {
     let library = index
         .library(uuid)
         .ok_or_else(|| CommandError::not_found(format!("no registered Library has UUID {uuid}")))?;
-    if library.origin == Origin::Starter {
-        return Err(CommandError::rejected(
-            "the starter Library is read-only; import into your own Library",
-        ));
+    if let Some(why) = library.origin.read_only() {
+        return Err(CommandError::rejected(format!(
+            "{why}; import into your own Library"
+        )));
     }
     Ok(library)
 }
@@ -287,8 +289,8 @@ impl Elements for WithModels<'_> {
         self.index.parts().map(|(_, part)| part).collect()
     }
 
-    fn model(&self, hash: &str) -> Option<ModelInfo> {
-        self.models.model_info(hash)
+    fn model(&self, model: &ModelUse) -> Option<ModelInfo> {
+        self.models.model_info(model)
     }
 }
 
@@ -418,7 +420,7 @@ fn write(
             .collect();
         models_written.push(crate::models::embed(
             &root,
-            texts.keys().copied(),
+            &Wanted::steps(texts.keys().copied()),
             &|hash| texts.get(hash).cloned(),
         )?);
     }
@@ -551,11 +553,11 @@ fn kicad(
     );
     // KiCad has no height field: the Model Bodies brought along give it, as EasyEDA's
     // placed Model does.
-    let info = |hash: &str| {
+    let info = |model: &ModelUse| {
         attached
             .models
             .iter()
-            .find(|(h, ..)| h.as_str() == hash)
+            .find(|(hash, ..)| *hash == model.model)
             .map(|(.., info)| *info)
     };
     if let Some(top) = imported.footprint.bodies_top(&info) {
@@ -571,6 +573,13 @@ fn kicad(
         report: None,
         kicad_models: attached.report,
     })
+}
+
+/// Reading each file the params name.
+fn import_files(params: &serde_json::Value) -> Vec<reda_command::Need> {
+    let mut needs = reda_command::Need::reads(params, &["file", "footprint_file", "symbol_file"]);
+    needs.extend(reda_command::Need::reads_each(params, "models"));
+    needs
 }
 
 impl Command for ImportPart {
@@ -604,6 +613,16 @@ impl Command for ImportPart {
     };
     type Params = ImportPartParams;
     type Output = ImportPartResult;
+
+    fn paths(&self) -> &'static [&'static str] {
+        &["file", "symbol_file", "footprint_file", "models"]
+    }
+
+    fn needs(&self, params: &serde_json::Value) -> Vec<reda_command::Need> {
+        let mut needs = vec![reda_command::Need::own(reda_command::Permission::FileWrite)];
+        needs.extend(import_files(params));
+        needs
+    }
 
     fn run(
         &self,
@@ -706,6 +725,16 @@ impl Command for ImportPartPreview {
     };
     type Params = ImportPartPreviewParams;
     type Output = ImportPartPreviewResult;
+
+    fn paths(&self) -> &'static [&'static str] {
+        &["file", "symbol_file", "footprint_file", "models"]
+    }
+
+    fn needs(&self, params: &serde_json::Value) -> Vec<reda_command::Need> {
+        let mut needs = vec![reda_command::Need::own(reda_command::Permission::Read)];
+        needs.extend(import_files(params));
+        needs
+    }
 
     fn run(
         &self,

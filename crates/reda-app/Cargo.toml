@@ -60,10 +60,15 @@ icons = [
 # where the Info.plist and the NSIS template look for them. Linux uses the SVGs (deb.files).
 # The Starter Library keeps its folders under `target`: beside the executables on Windows,
 # in Contents/Resources on macOS, in usr/lib/reda-app in the .deb and the AppImage, which is
-# where reda-engine's `starter::resolve` looks.
+# where reda-engine's `starter::resolve` looks. The Library collection goes beside it with its own
+# licence. It isn't in Git: `reda-release library put` places it (tools/library/README.md). The
+# packager leaves out a file that is missing and says nothing, so a release runs `reda-release
+# library check` before it, and again on every unpacked package.
 resources = [
   { src = "../../library/starter", target = "library/starter" },
   { src = "../../library/LICENSE", target = "library/LICENSE" },
+  { src = "../../library/REDA.redacollection", target = "library/REDA.redacollection" },
+  { src = "../../library/LIBRARY-LICENSE.md", target = "library/LIBRARY-LICENSE.md" },
   "../../packaging/icons/documents/*.icns",
   "../../packaging/icons/documents/*.ico",
 ]

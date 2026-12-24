@@ -35,7 +35,7 @@ use std::fmt;
 
 use reda_engine::model::geom::{Nm, Point};
 use reda_engine::model::{
-    DocumentKind, Fields, FootprintInstance, Object, Project, UnitInstance, Uuid,
+    DocumentKind, Fields, FinishChoice, FootprintInstance, Object, Project, UnitInstance, Uuid,
 };
 use serde_json::{Value, json};
 
@@ -96,6 +96,10 @@ pub enum Edit {
     Locked(String, bool),
     /// Chooses the Footprint among the Part's alternates.
     Footprint(Uuid),
+    /// Shows a Model Body in a configuration, or in its Footprint's again.
+    State(Uuid, Option<Uuid>),
+    /// Shows a Model Body in a finish, or in what its Part and Footprint say again.
+    Finish(Uuid, Option<FinishChoice>),
     InBom(bool),
     InCpl(bool),
     NotFitted(bool),
@@ -384,6 +388,14 @@ impl Properties {
                 }
                 set.insert("footprint".into(), json!(footprint));
             }
+            Edit::State(body, configuration) => {
+                set.insert("body".into(), json!(body));
+                set.insert("configuration".into(), json!(configuration));
+            }
+            Edit::Finish(body, finish) => {
+                set.insert("body".into(), json!(body));
+                set.insert("finish".into(), json!(finish));
+            }
             Edit::InBom(in_bom) => {
                 set.insert("in_bom".into(), json!(in_bom));
             }
@@ -516,6 +528,14 @@ fn footprint_command(
                 return None;
             }
             set.insert("footprint".into(), json!(footprint));
+        }
+        Edit::State(body, configuration) => {
+            set.insert("body".into(), json!(body));
+            set.insert("configuration".into(), json!(configuration));
+        }
+        Edit::Finish(body, finish) => {
+            set.insert("body".into(), json!(body));
+            set.insert("finish".into(), json!(finish));
         }
         Edit::InBom(in_bom) => {
             set.insert("in_bom".into(), json!(in_bom));

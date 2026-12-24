@@ -9,8 +9,8 @@ use reda_model::{Project, Scope, Transaction, TxError, Uuid};
 
 use crate::command::NO_PROJECT;
 use crate::{
-    Clock, CommandError, ElementLocation, Files, Fonts, FootprintCopyData, History, IdSource,
-    Models, PartCopy, PartSource, Signals, Timestamp, Trash, UserDirs, ViewState,
+    Authority, Clock, CommandError, ElementLocation, Files, Fonts, FootprintCopyData, History,
+    IdSource, Models, PartCopy, PartSource, Signals, Timestamp, Trash, UserDirs, ViewState,
 };
 
 /// The engine's mutable state between Commands.
@@ -30,6 +30,8 @@ pub struct Session {
     pub user_dirs: Option<UserDirs>,
     /// The folder of the starter Library that ships with REDA, if this front end has one.
     pub starter_library: Option<PathBuf>,
+    /// The Library collection that ships with REDA, if this front end has one.
+    pub collection: Option<PathBuf>,
     /// The Documents' files on disk in the Project folder, by Document UUID, as REDA last
     /// read or wrote them. Saving compares it with the Project to rename the files of
     /// renamed Documents and trash those of deleted ones.
@@ -96,6 +98,8 @@ pub struct Env<'a> {
     pub version: &'a str,
     /// No GUI: view Commands are unavailable.
     pub headless: bool,
+    /// Who runs the Command, and what they may do. The registry asks it before every run.
+    pub authority: &'a dyn Authority,
 }
 
 pub(crate) enum Access<'a> {
@@ -129,6 +133,7 @@ pub struct Context<'a> {
     pub(crate) fonts: &'a Fonts,
     pub(crate) version: &'a str,
     pub(crate) signals: &'a Signals,
+    pub(crate) authority: &'a dyn Authority,
     /// The per-user folders, for Commands other than file Commands (which read them from
     /// the session).
     pub(crate) user_dirs: Option<&'a UserDirs>,
@@ -141,6 +146,20 @@ pub struct Context<'a> {
 pub(crate) enum Step {
     Undo(Scope),
     Redo(Scope),
+}
+
+impl reda_model::look::Likeness for Context<'_> {
+    fn model_parts(&self, model: &reda_model::ModelHash) -> Option<reda_model::look::ModelParts> {
+        self.parts.model_parts(model)
+    }
+
+    fn same_print(
+        &self,
+        a: Option<&reda_model::ModelHash>,
+        b: Option<&reda_model::ModelHash>,
+    ) -> bool {
+        self.parts.same_print(a, b)
+    }
 }
 
 impl<'a> Context<'a> {
@@ -261,6 +280,15 @@ impl<'a> Context<'a> {
         self.parts.footprints(uuids)
     }
 
+    /// The Parts with their own version of a Footprint, as [`PartSource::placing`] gives them.
+    pub fn library_parts_placing(
+        &self,
+        footprint: Uuid,
+        placed: Option<(&reda_model::Footprint, &reda_model::Fields)>,
+    ) -> Result<Vec<Uuid>, CommandError> {
+        self.parts.placing(footprint, placed)
+    }
+
     /// The Board Template with this Library element UUID from the registered Libraries,
     /// or `not_found`.
     pub fn library_board_template(
@@ -276,25 +304,50 @@ impl<'a> Context<'a> {
         self.parts.locate(elements)
     }
 
-    /// The STEP text of the embedded Model `hash`, as [`PartSource::model_text`] finds it.
+    /// The bytes of the embedded Model `hash`, or of one record of a native one, as [`PartSource::model_text`] finds it.
     pub fn model_text(&self, hash: &str) -> Option<Arc<[u8]>> {
         self.parts.model_text(hash)
     }
 
-    /// What is known of the embedded Model `hash`, as [`PartSource::model_info`] gives it.
-    pub fn model_info(&self, hash: &str) -> Option<reda_model::ModelInfo> {
-        self.parts.model_info(hash)
+    /// What is known of the embedded Model `model`, as [`PartSource::model_info`] gives it.
+    pub fn model_info(&self, model: &reda_model::ModelUse) -> Option<reda_model::ModelInfo> {
+        self.parts.model_info(model)
     }
 
-    /// The points the embedded Model `hash`'s mesh draws, as
+    /// The points the mesh of the embedded Model `model` draws, as
     /// [`PartSource::model_points`] gives them.
-    pub fn model_points(&self, hash: &str) -> Option<Result<crate::Points, String>> {
-        self.parts.model_points(hash)
+    pub fn model_points(
+        &self,
+        model: &reda_model::ModelUse,
+    ) -> Option<Result<crate::Points, String>> {
+        self.parts.model_points(model)
+    }
+
+    /// The contacts of the native Model `model`, as [`PartSource::model_contacts`] gives them.
+    pub fn model_contacts(
+        &self,
+        model: &reda_model::ModelUse,
+    ) -> Option<Result<crate::Contacts, String>> {
+        self.parts.model_contacts(model)
+    }
+
+    /// The configurations and finishes of the Model of `body`, as [`PartSource::model_choices`] gives
+    /// them.
+    pub fn model_choices(
+        &self,
+        body: &reda_model::ModelBody,
+    ) -> Option<Result<crate::ModelChoices, String>> {
+        self.parts.model_choices(body)
     }
 
     /// Keeps a Model just read for the save that embeds it ([`PartSource::keep_model`]).
     pub fn keep_model(&self, hash: &str, text: Arc<[u8]>, info: reda_model::ModelInfo) {
         self.parts.keep_model(hash, text, info);
+    }
+
+    /// Keeps a record of a native Model just read ([`PartSource::keep_record`]).
+    pub fn keep_record(&self, digest: &str, bytes: Arc<[u8]>) {
+        self.parts.keep_record(digest, bytes);
     }
 
     /// The time from the injected `Clock`.
@@ -319,6 +372,13 @@ impl<'a> Context<'a> {
     /// The REDA version, as injected: what output files name as their generator.
     pub fn version(&self) -> &str {
         self.version
+    }
+
+    /// Who runs the Command and the grants there are, for the `permission.*` Commands.
+    /// Any other asks it only for a place that its params don't tell: the registry has
+    /// already checked those.
+    pub fn authority(&self) -> &dyn Authority {
+        self.authority
     }
 
     /// The run's cancellation token and progress reporter.

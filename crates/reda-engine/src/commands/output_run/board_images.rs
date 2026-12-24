@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 use reda_command::{CommandError, Context};
 use reda_model::{FaceView, OutputJob, RenderBackground};
-use reda_render::{RenderCamera, RenderProblem, RenderProjection, Theme};
+use reda_render::{Quality, RenderCamera, RenderProblem, RenderProjection, Theme};
 
 use crate::board_image::{self, Shot};
 
@@ -19,7 +19,7 @@ fn name(stem: &str, face: FaceView) -> String {
     format!("{stem}-{}.png", face.name())
 }
 
-/// The images drawn and the Models they left out or swapped for a Stand-in Body.
+/// The images drawn and what they left out.
 pub(super) struct Drawn {
     /// Each image as the run writes it: name, function and PNG bytes, in the order the
     /// views are ticked.
@@ -27,8 +27,9 @@ pub(super) struct Drawn {
     pub problems: Vec<RenderProblem>,
 }
 
-/// Draws `job`'s Board images named from `stem`: `unavailable` (cause `no_renderer`) on a
-/// machine with no GPU or software adapter.
+/// Draws `job`'s Board images named from `stem`, before the run writes anything, so one the
+/// GPU can't draw leaves the last run's files: `unavailable` then, with the cause
+/// (`no_renderer` on a machine with no GPU or software adapter).
 pub(super) fn draw(
     cx: &mut Context<'_>,
     job: &OutputJob,
@@ -50,8 +51,16 @@ pub(super) fn draw(
             job.pcb,
             cx.fonts(),
             &models,
+            &crate::mesh_cache::mesh_cache(cx.user_dirs()),
             options.include_not_fitted,
+            options.logos,
         )?
+    };
+    let limits = board_image::memory_limits(cx);
+    // The job's own, whatever the user prefers on screen.
+    let quality = Quality {
+        antialiasing: options.antialiasing,
+        shadows: options.shadows,
     };
     let mut files = Vec::new();
     for &face in &options.views {
@@ -68,7 +77,8 @@ pub(super) fn draw(
             transparent: options.background == RenderBackground::Transparent,
         };
         let framed = board_image::frame(&board, &shot)?;
-        files.push((name(stem, face), "board_image", board_image::draw(&framed)?));
+        let png = board_image::draw(&framed, &limits, quality)?;
+        files.push((name(stem, face), "board_image", png));
     }
     Ok(Drawn {
         files,

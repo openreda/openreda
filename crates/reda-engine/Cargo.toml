@@ -18,10 +18,13 @@ reda-import-easyeda = { path = "../reda-import-easyeda" }
 reda-import-kicad = { path = "../reda-import-kicad" }
 reda-library = { path = "../reda-library" }
 reda-model = { path = "../reda-model" }
+reda-package = { path = "../reda-package" }
 reda-output = { path = "../reda-output" }
 reda-pcb = { path = "../reda-pcb" }
 reda-render = { path = "../reda-render" }
 reda-schematic = { path = "../reda-schematic" }
+# What a Library collection is compressed with.
+flate2.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true

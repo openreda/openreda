@@ -1360,6 +1360,9 @@ impl Cx<'_, '_> {
                         panels::library::Action::Call(id, params) => {
                             self.frame.calls.push((id, params));
                         }
+                        panels::library::Action::Upgrade(library) => {
+                            self.shell.upgrade_library(library);
+                        }
                     }
                 }
             }

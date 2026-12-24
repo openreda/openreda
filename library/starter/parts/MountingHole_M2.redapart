@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "part": {"uuid":"ec6ea5e4-2d3b-4247-9629-311d27ea0c7b","name":"MountingHole_M2","component_type":"mechanical","in_bom":false,"in_cpl":false},
   "footprints": [
     "fa52c198-bd89-43fa-8c5c-25cd76d48bdf"

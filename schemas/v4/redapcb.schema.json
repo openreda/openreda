@@ -1,0 +1,6371 @@
+{
+  "$defs": {
+    "AccordionSettings": {
+      "additionalProperties": false,
+      "description": "An accordion's settings, every one written out.",
+      "properties": {
+        "amplitude": {
+          "$ref": "#/$defs/Amplitude"
+        },
+        "corner_style": {
+          "$ref": "#/$defs/CornerStyle"
+        },
+        "miter": {
+          "description": "The corner cut, as a percentage of half the fold's pitch: 0 is square, 100 meets in\nthe middle. It also shapes the corners where the pattern joins the route.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "single_side": {
+          "description": "Folds on one side of the path only: the left, looking from `from` to `to`.",
+          "type": "boolean"
+        },
+        "space": {
+          "description": "The copper gap between adjacent switchbacks, nm; never under the clearance the\nNet's own rule sets. With `rounded` corners each turn is a half circle across the\nlegs it joins, so the gap stays this.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "corner_style",
+        "amplitude",
+        "space",
+        "miter",
+        "single_side"
+      ],
+      "type": "object"
+    },
+    "Amplitude": {
+      "additionalProperties": false,
+      "description": "How far a fold (an accordion's `amplitude`) or a tooth (a sawtooth's `height`) reaches\nfrom the original path, centreline to centreline.",
+      "properties": {
+        "max": {
+          "description": "The most a fold or tooth reaches, nm.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "min": {
+          "description": "The least: a fold or tooth that can't reach this far, to clear an obstacle, is left\nout and its stretch stays straight, nm.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "max",
+        "min"
+      ],
+      "type": "object"
+    },
+    "AppliesTo": {
+      "description": "Which objects a Local Grid snaps while they are placed or moved. One that does not\napply to the object in flight is skipped as if it weren't there.",
+      "oneOf": [
+        {
+          "const": "all",
+          "description": "Everything.",
+          "type": "string"
+        },
+        {
+          "const": "components",
+          "description": "Components only.",
+          "type": "string"
+        },
+        {
+          "const": "not_components",
+          "description": "Everything but Components.",
+          "type": "string"
+        }
+      ]
+    },
+    "ArrowPosition": {
+      "description": "Where a Dimension's arrows sit.",
+      "oneOf": [
+        {
+          "const": "inside",
+          "description": "Between the extension lines, pointing out at them.",
+          "type": "string"
+        },
+        {
+          "const": "outside",
+          "description": "Outside the extension lines, pointing in at them.",
+          "type": "string"
+        }
+      ]
+    },
+    "AspectRatioLimit": {
+      "additionalProperties": false,
+      "description": "Optional depth-to-hole ratio, in thousandths, for one drilling method.",
+      "properties": {
+        "max": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "BoardCutout": {
+      "additionalProperties": false,
+      "description": "A closed shape inside the Board Outline where board material is removed. The file\nstores each vertex with the mark of its Plated Edge, if any.",
+      "properties": {
+        "locked": {
+          "description": "Locked against geometry changes; left out when false.",
+          "type": "boolean"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "vertices": {
+          "description": "The contour; the last vertex joins the first.",
+          "items": {
+            "$ref": "#/$defs/BoardVertex"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "uuid",
+        "vertices"
+      ],
+      "type": "object"
+    },
+    "BoardGrid": {
+      "additionalProperties": false,
+      "description": "One Board Grid. Field order is the on-disk key order. Each length keeps the unit it\nwas typed in (`\"0.5mm\"`, `\"25mil\"`).",
+      "properties": {
+        "default": {
+          "description": "The grid a board opened with no view state starts on. At most one row has it.",
+          "type": "boolean"
+        },
+        "in_cycle": {
+          "description": "G and Shift+G step through it.",
+          "type": "boolean"
+        },
+        "step_x": {
+          "description": "The snap step along X, and along Y too unless `step_y` is set.",
+          "format": "length",
+          "type": "string"
+        },
+        "step_y": {
+          "description": "Step Y, when it differs from Step X.",
+          "format": "length",
+          "type": "string"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "visible": {
+          "description": "The visible grid's fine spacing along X, as in a preset row; along Y it is the\nsame multiple of Step Y. Left out, it is Step X.",
+          "format": "length",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uuid",
+        "step_x",
+        "in_cycle"
+      ],
+      "type": "object"
+    },
+    "BoardOutline": {
+      "additionalProperties": false,
+      "description": "The closed shape of the board's physical edge. The file stores each vertex with the\nmark of its Plated Edge, if any.",
+      "properties": {
+        "locked": {
+          "description": "Locked against geometry changes; left out when false.",
+          "type": "boolean"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "vertices": {
+          "description": "The contour; the last vertex joins the first.",
+          "items": {
+            "$ref": "#/$defs/BoardVertex"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "uuid",
+        "vertices"
+      ],
+      "type": "object"
+    },
+    "BoardRow": {
+      "additionalProperties": false,
+      "properties": {
+        "edge_connector": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EdgeConnector"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The card edge's bevel and selective hard gold; left out when unset."
+        },
+        "fab_notes": {
+          "description": "Free text for the fab, copied into the Fab Notes; left out when unset.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "uuid": {
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "type": "string"
+        },
+        "zone_name_scheme": {
+          "$ref": "#/$defs/ZoneNameScheme",
+          "description": "How Zones with no typed name are named; left out for `NET_LXX_PXXX`."
+        }
+      },
+      "required": [
+        "uuid"
+      ],
+      "type": "object"
+    },
+    "BoardVertex": {
+      "additionalProperties": false,
+      "description": "One vertex of a Board Outline or Board Cutout as the file stores it: a [`Vertex`] and\nthe mark of the edge that leaves it.",
+      "properties": {
+        "plated": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlatedEdge"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Set when the edge to the next vertex is a Plated Edge; left out otherwise."
+        },
+        "sweep": {
+          "description": "The edge to the next vertex: left out (or 0) for a straight edge, otherwise an arc\nsweeping this angle, counter-clockwise when positive.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "x": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "y": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "type": "object"
+    },
+    "Body": {
+      "description": "One Body of a Footprint, tagged by `kind`.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "One embedded Model, placed.",
+          "properties": {
+            "file_name": {
+              "description": "The name of the file the Model was attached from, for display.",
+              "type": "string"
+            },
+            "kind": {
+              "const": "model",
+              "type": "string"
+            },
+            "material": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Material"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Overrides every colour of the Model, for Models that carry none."
+            },
+            "model": {
+              "description": "The Model's hash: SHA-256 over its uncompressed STEP text, as 64 lowercase hex\ndigits. The Model is `models/<model>.stpz` beside the Library's `footprints/`, or\nin the Project's `models/` for a Document's copy.",
+              "type": "string"
+            },
+            "offset": {
+              "$ref": "#/$defs/Offset3",
+              "description": "Where the Model's origin goes, in nm: x and y in the Footprint's frame, z from the\nboard surface on the Footprint's side."
+            },
+            "rotation": {
+              "$ref": "#/$defs/Rotation3",
+              "description": "The Model's rotation about the Footprint's fixed axes, in millidegrees, applied as\nKiCad applies a footprint model's `(rotate (xyz …))`: see\n[`ModelBody::rotation_matrix`]."
+            },
+            "uuid": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "uuid",
+            "model",
+            "file_name",
+            "offset",
+            "rotation"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A closed outline raised from `bottom` to `top`.",
+          "properties": {
+            "bottom": {
+              "description": "The standoff: how far above the board surface on the Footprint's side the Body\nstarts. Negative reaches into or through the board, as a through-hole lead does.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "kind": {
+              "const": "extruded",
+              "type": "string"
+            },
+            "material": {
+              "$ref": "#/$defs/Material"
+            },
+            "outline": {
+              "$ref": "#/$defs/BodyOutline",
+              "description": "In Footprint coordinates."
+            },
+            "top": {
+              "description": "The Body's height above the board surface; above `bottom`.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "uuid": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "uuid",
+            "outline",
+            "bottom",
+            "top",
+            "material"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "BodyOutline": {
+      "description": "An Extruded Body's outline: a polygon, or a circle for a cylinder, written as a\ngraphic's shape is.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A closed polygon through its corners.",
+          "properties": {
+            "kind": {
+              "const": "polygon",
+              "type": "string"
+            },
+            "points": {
+              "items": {
+                "$ref": "#/$defs/Point"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "kind",
+            "points"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "center": {
+              "$ref": "#/$defs/Point"
+            },
+            "kind": {
+              "const": "circle",
+              "type": "string"
+            },
+            "radius": {
+              "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "center",
+            "radius"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Bounds": {
+      "additionalProperties": false,
+      "description": "A range of sizes: `min` and `max` are limits, `preferred` is what Tools start with.",
+      "properties": {
+        "max": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "min": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "preferred": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "ComponentRef": {
+      "additionalProperties": false,
+      "description": "Which Component an object refers to: its UUID, after the Sheet Instance path that\nleads to it. In v0.1 sheets are flat and the path is always empty.",
+      "properties": {
+        "path": {
+          "description": "The Sheet Instances from the top sheet down. Empty in v0.1.",
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uuid"
+      ],
+      "type": "object"
+    },
+    "ComponentType": {
+      "description": "What kind of part a Part is: it decides what the Part needs and where it may be\nplaced, and gives the defaults for In BOM and In CPL, which are separate flags.",
+      "oneOf": [
+        {
+          "const": "standard",
+          "description": "An ordinary part: it needs a Symbol and a Footprint, and reaches the board only\nthrough Sync.",
+          "type": "string"
+        },
+        {
+          "const": "mechanical",
+          "description": "A part with a Symbol, a Footprint or both, such as a screw, a heat sink or a\nmounting hole. It may be placed straight onto the board.",
+          "type": "string"
+        },
+        {
+          "const": "net_tie",
+          "description": "A deliberate short between Nets, made of touching Pads. It syncs like a Standard\npart and is never Not Fitted.",
+          "type": "string"
+        }
+      ]
+    },
+    "ConnectionStyle": {
+      "description": "How a fill meets a Pad or Via.",
+      "oneOf": [
+        {
+          "const": "relief",
+          "description": "Through spokes across a clear ring, so the Pad solders easily.",
+          "type": "string"
+        },
+        {
+          "const": "solid",
+          "description": "The fill runs straight into it.",
+          "type": "string"
+        },
+        {
+          "const": "none",
+          "description": "The fill keeps the gap clear and doesn't connect.",
+          "type": "string"
+        }
+      ]
+    },
+    "CopperEntry": {
+      "additionalProperties": false,
+      "description": "The copper of one copper Layer.",
+      "properties": {
+        "etch": {
+          "description": "The etch factor `0.5 × (W1 − W2) / T` in thousandths, where W1 is the wide face of a\nTrack, the width it stores, and W2 the narrow one; left out at 0, a rectangle.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "etch_inverted": {
+          "description": "The trapezoid is turned over: the narrow face, not the wide one, lies against the\ncopper's base. Left out when false.",
+          "type": "boolean"
+        },
+        "layer": {
+          "description": "The copper Layer.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "thickness": {
+          "description": "The copper thickness; 1 oz is exactly 35 µm.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "layer",
+        "thickness"
+      ],
+      "type": "object"
+    },
+    "CopperRole": {
+      "description": "How a copper Layer is used in the Stackup.",
+      "enum": [
+        "signal",
+        "plane",
+        "mixed"
+      ],
+      "type": "string"
+    },
+    "Corner": {
+      "description": "A corner of a Pad, in its own frame (+y up).",
+      "enum": [
+        "top_left",
+        "top_right",
+        "bottom_left",
+        "bottom_right"
+      ],
+      "type": "string"
+    },
+    "CornerStyle": {
+      "description": "How a pattern's corners are drawn.",
+      "oneOf": [
+        {
+          "const": "mitered",
+          "description": "Each corner cut by a 45° straight, `miter` percent of half the fold's pitch.",
+          "type": "string"
+        },
+        {
+          "const": "mitered_arcs",
+          "description": "Each corner a quarter arc of that radius.",
+          "type": "string"
+        },
+        {
+          "const": "rounded",
+          "description": "Each fold's turn a half circle across the fold's pitch.",
+          "type": "string"
+        }
+      ]
+    },
+    "CustomMaterial": {
+      "additionalProperties": false,
+      "description": "A custom Material: just a colour.",
+      "properties": {
+        "colour": {
+          "$ref": "#/$defs/Rgb"
+        }
+      },
+      "required": [
+        "colour"
+      ],
+      "type": "object"
+    },
+    "DesignRule": {
+      "additionalProperties": false,
+      "description": "One design rule record: the values it sets for one kind, within one scope.",
+      "properties": {
+        "comment": {
+          "default": null,
+          "description": "A note for the user.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "enabled": {
+          "default": true,
+          "description": "Whether the record counts; left out when it does. A disabled board-wide limit is\nabsent, but its preferred values still supply routing defaults.",
+          "type": "boolean"
+        },
+        "kind": {
+          "$ref": "#/$defs/RuleKind"
+        },
+        "scope": {
+          "$ref": "#/$defs/RuleScope"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "values": {
+          "$ref": "#/$defs/RuleValues"
+        }
+      },
+      "required": [
+        "uuid",
+        "kind",
+        "scope",
+        "values"
+      ],
+      "type": "object"
+    },
+    "DielectricEntry": {
+      "additionalProperties": false,
+      "description": "A dielectric between two copper Layers. Dielectrics are Stackup entries, not Layers.",
+      "properties": {
+        "df": {
+          "description": "Loss tangent in micro-units.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "dk": {
+          "description": "Relative permittivity in milli-units.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/DielectricKind"
+        },
+        "material": {
+          "description": "The material or glass style as specified by the fab.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "The optional name shown in the Stackup.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "test_frequency": {
+          "description": "The measurement frequency for Dk and Df, in Hz.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "thickness": {
+          "description": "Its thickness; left out, it takes the remainder of the Stackup's thickness.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uuid",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "DielectricKind": {
+      "enum": [
+        "core",
+        "prepreg"
+      ],
+      "type": "string"
+    },
+    "DiffPair": {
+      "additionalProperties": false,
+      "description": "Two Nets that carry one signal as a positive and a negative half. A Net is in at most\none pair, and the two Nets differ.",
+      "properties": {
+        "name": {
+          "description": "Unique among the board's pairs.",
+          "type": "string"
+        },
+        "negative": {
+          "description": "The negative Net, by UUID.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "origin": {
+          "$ref": "#/$defs/PairOrigin"
+        },
+        "positive": {
+          "description": "The positive Net, by UUID.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uuid",
+        "name",
+        "positive",
+        "negative",
+        "origin"
+      ],
+      "type": "object"
+    },
+    "Dimension": {
+      "additionalProperties": false,
+      "description": "A linear Dimension: the distance from `a` to `b` measured along `rotation`.\n\nThe dimension line runs along `rotation`, `offset` to the left of `a` (seen looking\nalong `rotation`). An extension line runs from `gap` off each end's point to `gap`\nbeyond the dimension line.",
+      "properties": {
+        "a": {
+          "$ref": "#/$defs/DimensionEnd",
+          "description": "The first measured end."
+        },
+        "arrow_length": {
+          "description": "With `outside` arrows, how far the dimension line runs past each extension line.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "arrow_position": {
+          "$ref": "#/$defs/ArrowPosition"
+        },
+        "arrow_size": {
+          "description": "The length of each side of an arrowhead.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "b": {
+          "$ref": "#/$defs/DimensionEnd",
+          "description": "The second measured end."
+        },
+        "extension_width": {
+          "description": "The pen width of the extension lines.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "font": {
+          "description": "The named family. A missing family draws as bundled Noto Sans.",
+          "type": "string"
+        },
+        "format": {
+          "$ref": "#/$defs/DimensionFormat"
+        },
+        "gap": {
+          "description": "How far each extension line stops short of its point, and runs past the\ndimension line.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "height": {
+          "description": "Capital height.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "justify": {
+          "$ref": "#/$defs/TextJustify",
+          "default": {
+            "h": "left",
+            "v": "bottom"
+          }
+        },
+        "knockout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextKnockout"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "layer": {
+          "description": "The Layer it is drawn on.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "locked": {
+          "description": "Locked against geometry changes; left out when false.",
+          "type": "boolean"
+        },
+        "offset": {
+          "description": "The signed distance of the dimension line from `a`, to the left of `rotation`.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "precision": {
+          "description": "Digits after the decimal point.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "prefix": {
+          "description": "Text before the value; left out when empty.",
+          "type": "string"
+        },
+        "rotation": {
+          "description": "The direction measured along, counter-clockwise from +x.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "suffix": {
+          "description": "Text after the value; left out when empty.",
+          "type": "string"
+        },
+        "text_gap": {
+          "description": "The space between the dimension line and the text.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "text_position": {
+          "$ref": "#/$defs/DimensionTextPosition"
+        },
+        "thickness": {
+          "description": "Stroke-font pen width; outline fonts ignore it.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "units": {
+          "$ref": "#/$defs/DimensionUnits"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "width": {
+          "description": "The pen width of the dimension line and arrows.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "uuid",
+        "layer",
+        "a",
+        "b",
+        "rotation",
+        "width",
+        "extension_width",
+        "gap",
+        "offset",
+        "text_gap",
+        "arrow_size",
+        "arrow_length",
+        "arrow_position",
+        "text_position",
+        "font",
+        "height",
+        "thickness",
+        "units",
+        "precision",
+        "format"
+      ],
+      "type": "object"
+    },
+    "DimensionEnd": {
+      "additionalProperties": false,
+      "description": "One measured end of a [`Dimension`].",
+      "properties": {
+        "point": {
+          "$ref": "#/$defs/Point",
+          "description": "Where the end is. While it has a `ref`, this is kept on the Hotspot."
+        },
+        "ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HotspotRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The Hotspot it follows; left out for an end in free space."
+        }
+      },
+      "required": [
+        "point"
+      ],
+      "type": "object"
+    },
+    "DimensionFormat": {
+      "description": "How a Dimension's value and unit are written.",
+      "oneOf": [
+        {
+          "const": "none",
+          "description": "No value: only the prefix and suffix.",
+          "type": "string"
+        },
+        {
+          "const": "value",
+          "description": "`12.70`",
+          "type": "string"
+        },
+        {
+          "const": "value_unit",
+          "description": "`12.70mm`",
+          "type": "string"
+        },
+        {
+          "const": "value_bracketed_unit",
+          "description": "`12.70 (mm)`",
+          "type": "string"
+        }
+      ]
+    },
+    "DimensionTextPosition": {
+      "description": "Where a Dimension's text sits.",
+      "oneOf": [
+        {
+          "const": "automatic",
+          "description": "`top` when the text fits between the extension lines, else `right`.",
+          "type": "string"
+        },
+        {
+          "const": "center",
+          "description": "Centred on the dimension line.",
+          "type": "string"
+        },
+        {
+          "const": "top",
+          "description": "Centred, above the dimension line as the text reads.",
+          "type": "string"
+        },
+        {
+          "const": "bottom",
+          "description": "Centred, below the dimension line as the text reads.",
+          "type": "string"
+        },
+        {
+          "const": "left",
+          "description": "On the dimension line, outside the left extension line as the text reads.",
+          "type": "string"
+        },
+        {
+          "const": "right",
+          "description": "On the dimension line, outside the right extension line as the text reads.",
+          "type": "string"
+        },
+        {
+          "const": "inside_left",
+          "description": "Above the line, inside against the left extension line.",
+          "type": "string"
+        },
+        {
+          "const": "inside_right",
+          "description": "Above the line, inside against the right extension line.",
+          "type": "string"
+        },
+        {
+          "const": "unidirectional",
+          "description": "Centred above the line and always horizontal, whatever the Dimension's angle.",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "description": "At this anchor, along the dimension line, with the style's `justify`.",
+          "properties": {
+            "manual": {
+              "$ref": "#/$defs/Point"
+            }
+          },
+          "required": [
+            "manual"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "DimensionUnits": {
+      "description": "The units a Dimension's value is shown in.",
+      "oneOf": [
+        {
+          "enum": [
+            "mm",
+            "mil",
+            "in",
+            "cm"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "automatic",
+          "description": "Millimetres: a board stores no display units in v0.1.",
+          "type": "string"
+        }
+      ]
+    },
+    "DrcSeverities": {
+      "additionalProperties": false,
+      "description": "The severity of every DRC check, stored next to the rules. A check left out has its\ndefault.",
+      "properties": {
+        "acute_angle": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "Two Track segments of one Net meeting on one Layer at an angle below the\n`acute_angle` `min`, away from any Pad or Via of the Net."
+        },
+        "annular_ring": {
+          "$ref": "#/$defs/Severity",
+          "default": "error",
+          "description": "An annular ring below the minimum."
+        },
+        "aspect_ratio": {
+          "$ref": "#/$defs/Severity",
+          "default": "error",
+          "description": "A Via whose depth divided by its drill diameter exceeds the limit."
+        },
+        "broken_signal_path": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "A Signal Path whose end Pad or hop Component is gone, whose end Via was deleted, or\nwhose hop has both Pads on one Net. The path is kept for repair."
+        },
+        "clearance": {
+          "$ref": "#/$defs/Severity",
+          "default": "error",
+          "description": "Clearance between copper of different Nets."
+        },
+        "component_height": {
+          "$ref": "#/$defs/Severity",
+          "default": "error",
+          "description": "A fitted Component taller than the `component_height` maximum for its side."
+        },
+        "copper_without_net": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "Copper with no Net."
+        },
+        "courtyard_overlap": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "Courtyards closer than `courtyard_clearance`."
+        },
+        "dangling": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "Tracks and Vias that end unconnected, ignoring stubs up to the `dangling`\ntolerance."
+        },
+        "dead_copper": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "A kept piece of fill touching no copper of its Net, above the `dead_copper` area."
+        },
+        "diff_pair_skew": {
+          "$ref": "#/$defs/Severity",
+          "default": "error",
+          "description": "A Differential Pair whose two Nets' Signal Lengths (or delays) differ by more than\nthe `diff_pair` `skew` maximum."
+        },
+        "diff_pair_uncoupled": {
+          "$ref": "#/$defs/Severity",
+          "default": "error",
+          "description": "A Differential Pair whose longer Net runs uncoupled further than the `diff_pair`\n`uncoupled_length` maximum."
+        },
+        "duplicate_copper": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "Health check: Tracks or Vias that repeat one another exactly."
+        },
+        "edge_clearance": {
+          "$ref": "#/$defs/Severity",
+          "default": "error",
+          "description": "Copper too close to the Board Outline or a Board Cutout."
+        },
+        "edge_connector_on_plated_edge": {
+          "$ref": "#/$defs/Severity",
+          "default": "error",
+          "description": "An Edge Connector Pad on a Plated Edge: the plating would short the fingers."
+        },
+        "edge_connector_without_pads": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "A bevel or hard gold set in `edge_connector` on a board with no Edge Connector Pads."
+        },
+        "empty_zone": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "A Zone with a Net and nothing left to fill."
+        },
+        "footprint_outside_board": {
+          "$ref": "#/$defs/Severity",
+          "default": "error",
+          "description": "A Footprint outside the Board Outline."
+        },
+        "height_unknown": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "A fitted Component whose Footprint has no `height` while a height limit applies."
+        },
+        "hole_size": {
+          "$ref": "#/$defs/Severity",
+          "default": "error",
+          "description": "A Pad, Free Pad or non-plated hole outside the `hole_size` range."
+        },
+        "hole_to_hole": {
+          "$ref": "#/$defs/Severity",
+          "default": "error",
+          "description": "Holes closer than the minimum spacing."
+        },
+        "impedance_uncovered": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "A Track of a Net whose `track_width` or `diff_pair` record names an Impedance\nProfile, on a Layer where that profile's row is not included or has no solution."
+        },
+        "keepout": {
+          "$ref": "#/$defs/Severity",
+          "default": "error",
+          "description": "An object inside a Keepout that forbids it."
+        },
+        "length": {
+          "$ref": "#/$defs/Severity",
+          "default": "error",
+          "description": "A Signal Path, pair or Net whose Signal Length (or delay) is outside a `length`\nrecord's `min` or `max`."
+        },
+        "length_unmeasured": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "A Net with more than two Pads that a `length` record covers or a Matched Group\nlists: it has no Signal Length, so a Signal Path should be made over it."
+        },
+        "matched_length": {
+          "$ref": "#/$defs/Severity",
+          "default": "error",
+          "description": "A member of a Matched Group outside the group's tolerance of its reference."
+        },
+        "max_stack": {
+          "$ref": "#/$defs/Severity",
+          "default": "error",
+          "description": "A Via Stack containing more micro Vias than the configured limit."
+        },
+        "micro_segment": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "Health check: a Track no longer than the `micro_segment` length."
+        },
+        "microvia_size": {
+          "$ref": "#/$defs/Severity",
+          "default": "error",
+          "description": "A micro Via diameter or hole outside the configured size limits."
+        },
+        "net_tie_not_joined": {
+          "$ref": "#/$defs/Severity",
+          "default": "error",
+          "description": "A Net Tie's Footprint that isn't a valid tie."
+        },
+        "opening_collapsed": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "A negative mask or paste expansion leaves no opening."
+        },
+        "out_of_sync": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "The PCB out of sync with the schematic."
+        },
+        "package_delay_missing": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "An end Pad with a `package_length` but no `package_delay` that a rule in time\ncovers: its delay leaves the package out."
+        },
+        "plated_edge_nets_differ": {
+          "$ref": "#/$defs/Severity",
+          "default": "error",
+          "description": "Plated Edges that meet at a vertex with different Nets: one piece of metal."
+        },
+        "plated_edge_unconnected": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "A Plated Edge that no copper of its Net touches on the outer Layers."
+        },
+        "plated_edge_without_net": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "A Plated Edge with no Net: floating metal."
+        },
+        "poor_connection": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "A Track end touching copper, with its centre outside that copper."
+        },
+        "return_path": {
+          "$ref": "#/$defs/Severity",
+          "default": "error",
+          "description": "A Track covered by a `return_path` record whose outline, grown by `margin`, leaves\nthe copper of a Reference Layer for at least `ignore_length` along the Track."
+        },
+        "return_via": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "A Via covered by a `return_path` record with `max_stitch_distance` whose Tracks on\nits two sides have different Reference Layers, with no Return Via on the reference\ncopper's Net reaching both of them within that distance."
+        },
+        "rule_invalid": {
+          "$ref": "#/$defs/Severity",
+          "default": "error",
+          "description": "A rule record with a blocking problem, which only a hand edit or a merge can cause."
+        },
+        "rule_outside_preset": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "A rule that allows less than a Fab Preset limit."
+        },
+        "shelved_zone": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "A shelved Zone, whose copper outputs leave out."
+        },
+        "short_circuit": {
+          "$ref": "#/$defs/Severity",
+          "default": "error",
+          "description": "Different Nets touching."
+        },
+        "shorted_copper": {
+          "$ref": "#/$defs/Severity",
+          "default": "error",
+          "description": "Pads with different numbers touching on a Part that isn't a Net Tie."
+        },
+        "silk_text_height": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "Silkscreen text shorter than the minimum height."
+        },
+        "silk_to_edge": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "Silkscreen closer than `silk_to_edge` to the Board Outline or a Board Cutout."
+        },
+        "silk_to_mask": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "Silkscreen closer than `silk_to_mask` to exposed copper or a mask opening."
+        },
+        "silk_width": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "A silkscreen stroke narrower than the minimum width."
+        },
+        "track_width": {
+          "$ref": "#/$defs/Severity",
+          "default": "error",
+          "description": "A Track narrower than the minimum or wider than the maximum."
+        },
+        "unrouted": {
+          "$ref": "#/$defs/Severity",
+          "default": "error",
+          "description": "Connections the Ratsnest still shows."
+        },
+        "via_count": {
+          "$ref": "#/$defs/Severity",
+          "default": "error",
+          "description": "A Net or Signal Path covered by a `via_count` record with more Vias than its `max`.\nA Via Stack counts once."
+        },
+        "via_size": {
+          "$ref": "#/$defs/Severity",
+          "default": "error",
+          "description": "A Via diameter or hole outside the `via_size` range."
+        },
+        "via_span": {
+          "$ref": "#/$defs/Severity",
+          "default": "error",
+          "description": "An unmatched Via span, a disallowed type, or a micro span longer than two copper intervals."
+        },
+        "via_under_smd": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "A Via inside an SMD Pad."
+        },
+        "zero_area_zone": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "Health check: a Zone whose outline encloses no area."
+        },
+        "zero_length_track": {
+          "$ref": "#/$defs/Severity",
+          "default": "warning",
+          "description": "Health check: a Track whose ends coincide."
+        }
+      },
+      "type": "object"
+    },
+    "EdgeBevel": {
+      "additionalProperties": false,
+      "description": "The chamfer ground on the card edge so it enters its slot.",
+      "properties": {
+        "angle": {
+          "description": "The bevel angle; between 0° and 90°, exclusive.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "depth": {
+          "description": "How far the bevel reaches in from the edge; positive.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "angle",
+        "depth"
+      ],
+      "type": "object"
+    },
+    "EdgeConnector": {
+      "additionalProperties": false,
+      "description": "The board's `edge_connector` property: the bevel ground on the card edge and selective\nhard gold on the Edge Connector Pads. The board finish is unchanged by it.",
+      "properties": {
+        "bevel": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EdgeBevel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The bevel; left out for none."
+        },
+        "hard_gold": {
+          "description": "Selective hard gold on the Edge Connector Pads only; left out when false.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "EditedFrom": {
+      "additionalProperties": false,
+      "description": "The copy a Locally Edited Footprint came from (ADR-0013): that copy's UUID in the same\npart table and its content hash, which Sync compares with the schematic's copy.",
+      "properties": {
+        "hash": {
+          "type": "string"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uuid",
+        "hash"
+      ],
+      "type": "object"
+    },
+    "Field": {
+      "additionalProperties": false,
+      "description": "One free-form field.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "type": "object"
+    },
+    "Fields": {
+      "additionalProperties": false,
+      "description": "A Part's default fields, copied onto each Component placed from it.",
+      "properties": {
+        "custom": {
+          "description": "Free-form fields, such as `LCSC` or `DigiKey`, in the user's order.",
+          "items": {
+            "$ref": "#/$defs/Field"
+          },
+          "type": "array"
+        },
+        "datasheet": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "keywords": {
+          "type": "string"
+        },
+        "manufacturer": {
+          "type": "string"
+        },
+        "mpn": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "FootprintCopyRow": {
+      "additionalProperties": false,
+      "description": "One copied Footprint: a `.redafp` file's keys in one row. The PCB file's part table\nuses the same rows.",
+      "properties": {
+        "bodies": {
+          "description": "The Footprint's Bodies, in order, as in a `.redafp` file; left out when none.",
+          "items": {
+            "$ref": "#/$defs/Body"
+          },
+          "type": "array"
+        },
+        "edited_from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EditedFrom"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "On a PCB's Locally Edited Footprint: the copy it was edited from."
+        },
+        "footprint": {
+          "$ref": "#/$defs/FootprintRow"
+        },
+        "graphics": {
+          "items": {
+            "$ref": "#/$defs/FootprintGraphic"
+          },
+          "type": "array"
+        },
+        "hash": {
+          "description": "The content hash of the Footprint, as copied.",
+          "type": "string"
+        },
+        "pads": {
+          "items": {
+            "$ref": "#/$defs/Pad"
+          },
+          "type": "array"
+        },
+        "provenance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Provenance"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the Footprint was imported from, as in a `.redafp` file."
+        },
+        "texts": {
+          "items": {
+            "$ref": "#/$defs/FootprintText"
+          },
+          "type": "array"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uuid",
+        "hash",
+        "footprint",
+        "pads",
+        "graphics",
+        "texts"
+      ],
+      "type": "object"
+    },
+    "FootprintGraphic": {
+      "additionalProperties": false,
+      "description": "One shape a Footprint draws on a non-copper Layer.",
+      "properties": {
+        "fill": {
+          "description": "Whether a closed shape is filled.",
+          "type": "boolean"
+        },
+        "layer": {
+          "$ref": "#/$defs/FootprintLayer"
+        },
+        "shape": {
+          "$ref": "#/$defs/Shape"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "width": {
+          "description": "The stroke width.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "uuid",
+        "layer",
+        "shape",
+        "width"
+      ],
+      "type": "object"
+    },
+    "FootprintInstance": {
+      "additionalProperties": false,
+      "description": "One Footprint placed on the board.\n\nA Footprint instance synced from the schematic is linked to its Component by\n[`FootprintInstance::component`] and carries its own copy of the Component's\nDesignator, fields, Component Type, In BOM, In CPL and Not Fitted, so outputs read only\nthe PCB Document. A Mechanical\nPart placed directly on the PCB has no Component link.",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Point",
+          "description": "Where the Footprint origin sits on the board."
+        },
+        "component": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ComponentRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The Component it shows (Sheet Instance path + Component UUID); left out for a\nMechanical Part that exists only on the PCB."
+        },
+        "component_type": {
+          "$ref": "#/$defs/ComponentType"
+        },
+        "designator": {
+          "type": "string"
+        },
+        "fields": {
+          "$ref": "#/$defs/Fields",
+          "description": "The value is `fields.value`."
+        },
+        "footprint": {
+          "description": "The PCB Document's Footprint copy it is placed from.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "graphics_unlocked": {
+          "description": "Its Footprint's graphics can be edited on the board, each edit making a Locally\nEdited Footprint (ADR-0013).",
+          "type": "boolean"
+        },
+        "in_bom": {
+          "description": "Whether it goes into the BOM.",
+          "type": "boolean"
+        },
+        "in_cpl": {
+          "description": "Whether it goes into the CPL.",
+          "type": "boolean"
+        },
+        "locked": {
+          "description": "Locked against moving.",
+          "type": "boolean"
+        },
+        "not_fitted": {
+          "type": "boolean"
+        },
+        "pads": {
+          "description": "One entry per Pad of the Footprint copy, sorted by Pad UUID.",
+          "items": {
+            "$ref": "#/$defs/PadNet"
+          },
+          "type": "array"
+        },
+        "rotation": {
+          "description": "Counter-clockwise, applied after flipping to the bottom side.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "side": {
+          "$ref": "#/$defs/Side"
+        },
+        "text_overrides": {
+          "description": "Sparse placement/style overrides, sorted by the UUID of the Footprint text entry.",
+          "items": {
+            "$ref": "#/$defs/TextOverride"
+          },
+          "type": "array"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uuid",
+        "footprint",
+        "at",
+        "rotation",
+        "side",
+        "designator",
+        "fields",
+        "component_type",
+        "in_bom",
+        "in_cpl",
+        "pads"
+      ],
+      "type": "object"
+    },
+    "FootprintLayer": {
+      "description": "The Layers a Footprint draws on besides copper.",
+      "enum": [
+        "silkscreen_top",
+        "silkscreen_bottom",
+        "courtyard_top",
+        "courtyard_bottom",
+        "assembly_top",
+        "assembly_bottom"
+      ],
+      "type": "string"
+    },
+    "FootprintRow": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "height": {
+          "description": "The part's greatest height above the board, when known.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uuid",
+        "name"
+      ],
+      "type": "object"
+    },
+    "FootprintText": {
+      "additionalProperties": false,
+      "description": "One field text of a Footprint, on a Silkscreen or Assembly Layer.",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Point",
+          "description": "The text anchor, relative to the Footprint origin; `style.justify` says how the\ntext sits on it."
+        },
+        "field": {
+          "description": "The field it shows: `Designator`, `Value` or any field name. A field the Component\ndoes not have draws nothing.",
+          "type": "string"
+        },
+        "layer": {
+          "$ref": "#/$defs/FootprintLayer"
+        },
+        "rotation": {
+          "description": "An angle in integer millidegrees, counter-clockwise. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "style": {
+          "$ref": "#/$defs/TextStyle"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "visible": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "uuid",
+        "field",
+        "at",
+        "rotation",
+        "style",
+        "layer"
+      ],
+      "type": "object"
+    },
+    "FreePad": {
+      "additionalProperties": false,
+      "description": "A Pad placed directly on the board, belonging to no Footprint: a mounting hole, a\nfiducial or a test point. It has the whole Pad model, in board coordinates.",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Point",
+          "description": "The Pad's anchor: the hole sits there, Tracks connect there and it turns about it."
+        },
+        "bottom": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PadCopperShape"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional bottom copper, in the Pad's frame. Omitted groups inherit the top."
+        },
+        "castellated": {
+          "description": "A plated through-hole Pad the Board Outline cuts through: a Castellated Pad.",
+          "type": "boolean"
+        },
+        "chamfer_ratio": {
+          "description": "How deep the chamfers of a `chamfered_rect` are.",
+          "format": "ratio",
+          "maximum": 100000,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "corner_ratio": {
+          "description": "How round the corners of a `rounded_rect`, or the uncut corners of a\n`chamfered_rect`, are.",
+          "format": "ratio",
+          "maximum": 100000,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "corners": {
+          "description": "Which corners are rounded or chamfered, in the Pad's frame. Left out, all four.",
+          "items": {
+            "$ref": "#/$defs/Corner"
+          },
+          "type": [
+            "array",
+            "null"
+          ],
+          "uniqueItems": true
+        },
+        "height": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "hole": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Hole"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The drilled hole; SMD Pads have none, the others must."
+        },
+        "kind": {
+          "$ref": "#/$defs/PadKind",
+          "description": "SMD (plated, no hole), plated through-hole, or non-plated (a bare hole)."
+        },
+        "locked": {
+          "description": "Locked against geometry changes; left out when false.",
+          "type": "boolean"
+        },
+        "mask": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Mask"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "middle": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PadCopperShape"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional copper on all inner Layers, in the Pad's frame."
+        },
+        "net": {
+          "description": "Its PCB Net; left out for a Pad on no Net. Non-plated Pads have no copper and no\nNet.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "offset": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Point"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the copper sits relative to `at`, in the Pad's frame. Left out, on it."
+        },
+        "paste": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Paste"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rotation": {
+          "description": "Counter-clockwise.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "shape": {
+          "$ref": "#/$defs/PadShape"
+        },
+        "side": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Side"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The board side of an SMD Pad. Left out, the top. Pads with a hole have none."
+        },
+        "teardrop": {
+          "description": "False opts this land out of derived Teardrops on every Layer.",
+          "type": "boolean"
+        },
+        "unused_layers": {
+          "$ref": "#/$defs/UnusedLayers",
+          "description": "Whether unused inner lands of a plated through-hole Pad are removed."
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "width": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "zone_connection": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ZoneConnection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How Zone fills of its Net join it. Each value left out inherits."
+        }
+      },
+      "required": [
+        "uuid",
+        "kind",
+        "shape",
+        "at",
+        "rotation",
+        "width",
+        "height"
+      ],
+      "type": "object"
+    },
+    "GraphicShape": {
+      "description": "The shape of a [`PcbGraphic`].",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A straight line.",
+          "properties": {
+            "from": {
+              "$ref": "#/$defs/Point"
+            },
+            "kind": {
+              "const": "line",
+              "type": "string"
+            },
+            "to": {
+              "$ref": "#/$defs/Point"
+            }
+          },
+          "required": [
+            "kind",
+            "from",
+            "to"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A circular arc from `from` to `to`, sweeping `sweep` (counter-clockwise when\npositive).",
+          "properties": {
+            "from": {
+              "$ref": "#/$defs/Point"
+            },
+            "kind": {
+              "const": "arc",
+              "type": "string"
+            },
+            "sweep": {
+              "description": "An angle in integer millidegrees, counter-clockwise. Serialises as a bare integer.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "to": {
+              "$ref": "#/$defs/Point"
+            }
+          },
+          "required": [
+            "kind",
+            "from",
+            "to",
+            "sweep"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An axis-aligned rectangle with opposite corners `from` and `to`, outlined, or\nfilled as well when `filled`.",
+          "properties": {
+            "filled": {
+              "type": "boolean"
+            },
+            "from": {
+              "$ref": "#/$defs/Point"
+            },
+            "kind": {
+              "const": "rect",
+              "type": "string"
+            },
+            "to": {
+              "$ref": "#/$defs/Point"
+            }
+          },
+          "required": [
+            "kind",
+            "from",
+            "to"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "GridsFile": {
+      "additionalProperties": false,
+      "description": "The PCB file's `grids`: the Board Grids, sorted by UUID, and the Local Grids in\npriority order.\nA Board Template's `grids` has the same shape.",
+      "properties": {
+        "board": {
+          "description": "Grid steps saved with the board, offered in its grid cycle; at most one is the\n`default` a board opened with no view state starts on. Left out while empty.",
+          "items": {
+            "$ref": "#/$defs/BoardGrid"
+          },
+          "type": "array"
+        },
+        "local": {
+          "description": "Areas of the board with their own grid, in priority order: where two overlap the\nfirst wins, and the everyday grid is last. Left out while empty.",
+          "items": {
+            "$ref": "#/$defs/LocalGrid"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "GroupMember": {
+      "additionalProperties": false,
+      "description": "One member of a group, with how much longer than the reference it is meant to be.",
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/MemberKind"
+        },
+        "offset": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LengthOrTime"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How much longer than the reference the member is meant to be, as a length or a\ntime with its unit; it can be negative. Left out for 0."
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "type": "object"
+    },
+    "Guide": {
+      "additionalProperties": false,
+      "description": "A placed Guide. Field order is the on-disk key order.",
+      "properties": {
+        "angle": {
+          "description": "A line's direction, counter-clockwise from +x, in `[0°, 180°)`; a point has none.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "at": {
+          "$ref": "#/$defs/Point",
+          "description": "The point a line runs through, or the point itself."
+        },
+        "enabled": {
+          "description": "The cursor snaps to it.",
+          "type": "boolean"
+        },
+        "kind": {
+          "$ref": "#/$defs/GuideKind"
+        },
+        "locked": {
+          "description": "Locked against moves and deletes, as any placed object.",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "An optional name, shown in the Grids & Guides list.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "shown": {
+          "description": "Drawn on the canvas. A hidden Guide still snaps while it is enabled.",
+          "type": "boolean"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uuid",
+        "kind",
+        "at",
+        "shown",
+        "enabled",
+        "locked"
+      ],
+      "type": "object"
+    },
+    "GuideKind": {
+      "description": "Whether a Guide is an infinite line or a single point.",
+      "oneOf": [
+        {
+          "const": "line",
+          "description": "An infinite line through `at` at `angle`.",
+          "type": "string"
+        },
+        {
+          "const": "point",
+          "description": "The point `at`.",
+          "type": "string"
+        }
+      ]
+    },
+    "Hole": {
+      "additionalProperties": false,
+      "description": "A drilled hole: round when `width == height`, otherwise a slot along the longer side.\nSizes are the finished diameter.",
+      "properties": {
+        "height": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "rotation": {
+          "description": "Turns a slot in the Pad's frame, counter-clockwise.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "tolerance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HoleTolerance"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The allowed deviation from the finished size. Stored and shown; it changes no\ngeometry."
+        },
+        "width": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "width",
+        "height"
+      ],
+      "type": "object"
+    },
+    "HoleRuleValues": {
+      "additionalProperties": false,
+      "description": "A drilled size range (Via size rules) or per-object edge clearances (clearance rules).",
+      "properties": {
+        "max": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "min": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "pad": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "preferred": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "via": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "HoleTolerance": {
+      "additionalProperties": false,
+      "description": "How far a finished hole may come out larger (`plus`) or smaller (`minus`).",
+      "properties": {
+        "minus": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "plus": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "plus",
+        "minus"
+      ],
+      "type": "object"
+    },
+    "Hop": {
+      "additionalProperties": false,
+      "description": "One series Component a Signal Path crosses: the Pad it enters by and the Pad it leaves\nby, which are on different Nets while the path holds.",
+      "properties": {
+        "component": {
+          "description": "The Component's Footprint instance on the board.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "from": {
+          "description": "The Pad number the path enters by.",
+          "type": "string"
+        },
+        "to": {
+          "description": "The Pad number the path leaves by.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "component",
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
+    "Hotspot": {
+      "description": "Which point of an object a [`HotspotRef`] names.",
+      "oneOf": [
+        {
+          "const": "origin",
+          "description": "A Footprint's origin.",
+          "type": "string"
+        },
+        {
+          "const": "center",
+          "description": "The centre of a Free Pad or Via, or of an arc Track or arc graphic.",
+          "type": "string"
+        },
+        {
+          "const": "start",
+          "description": "The start of a Track or line or arc graphic.",
+          "type": "string"
+        },
+        {
+          "const": "end",
+          "description": "The end of a Track or line or arc graphic.",
+          "type": "string"
+        },
+        {
+          "const": "anchor",
+          "description": "A free text's anchor.",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The centre of the Pad with this UUID in a Footprint's copy.",
+          "properties": {
+            "pad": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "pad"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A vertex, counted from 0, of an outline, cutout, Zone (its outline's when it follows\nthe Board Outline), Zone Cutout, Keepout or rectangle graphic\n(corners `from`, (`to.x`, `from.y`), `to`, (`from.x`, `to.y`)).",
+          "properties": {
+            "vertex": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "vertex"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "HotspotRef": {
+      "additionalProperties": false,
+      "description": "A Hotspot of one object on the board.",
+      "properties": {
+        "hotspot": {
+          "$ref": "#/$defs/Hotspot"
+        },
+        "object": {
+          "description": "The object: a Footprint, Free Pad, Via, Track, graphic, text, Board Outline, Board\nCutout, Zone, Zone Cutout or Keepout.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "object",
+        "hotspot"
+      ],
+      "type": "object"
+    },
+    "ImpedanceProfile": {
+      "additionalProperties": false,
+      "description": "A named impedance target with one row per copper Layer.",
+      "properties": {
+        "frequency": {
+          "description": "The frequency the impedance is quoted at, in Hz; left out at the default, 1 GHz.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/ProfileKind",
+          "description": "Fixed once the profile is made."
+        },
+        "name": {
+          "description": "Unique in the board, such as `S50` or `D90`.",
+          "type": "string"
+        },
+        "rows": {
+          "description": "One per copper Layer, in Stackup order.",
+          "items": {
+            "$ref": "#/$defs/ProfileRow"
+          },
+          "type": "array"
+        },
+        "solve": {
+          "$ref": "#/$defs/ProfileSolve",
+          "description": "Which dimension is solved; left out when `width`."
+        },
+        "target": {
+          "description": "The target in mΩ; for the differential kinds, the differential impedance.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tolerance": {
+          "description": "In hundredths of a percent; left out at the default, 10%.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uuid",
+        "name",
+        "kind",
+        "target",
+        "rows"
+      ],
+      "type": "object"
+    },
+    "Keepout": {
+      "additionalProperties": false,
+      "description": "An area on one copper Layer, or on every copper Layer, where the kinds of object it\nrestricts may not go. Copper keeps the normal clearance from it unless the board-wide\n`clearance` rule sets `zero_keepout_clearance`. It has no Net and is never plotted.",
+      "properties": {
+        "cutouts": {
+          "description": "A polygon's cutouts, each a closed outline inside it; left out when there are none.",
+          "items": {
+            "items": {
+              "$ref": "#/$defs/Vertex"
+            },
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "layer": {
+          "description": "The copper Layer; left out for every copper Layer.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "locked": {
+          "description": "Locked against geometry changes; left out when false.",
+          "type": "boolean"
+        },
+        "max_height": {
+          "description": "A Height Area's maximum Footprint height, in nanometres; only with `footprints`.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "restrict": {
+          "description": "Any of `tracks`, `vias`, `zones`, `smd_pads`, `tht_pads` and `footprints`.",
+          "items": {
+            "$ref": "#/$defs/Restriction"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "shape": {
+          "$ref": "#/$defs/KeepoutShapeKind",
+          "description": "`polygon` or `line`."
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "vertices": {
+          "items": {
+            "$ref": "#/$defs/Vertex"
+          },
+          "type": "array"
+        },
+        "width": {
+          "description": "A line's width; only for `line`.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "uuid",
+        "shape",
+        "vertices",
+        "restrict"
+      ],
+      "type": "object"
+    },
+    "KeepoutShapeKind": {
+      "description": "Which [`KeepoutShape`] a Keepout has, as the file spells it.",
+      "enum": [
+        "polygon",
+        "line"
+      ],
+      "type": "string"
+    },
+    "Layer": {
+      "additionalProperties": false,
+      "description": "One Layer. Objects name their Layer by UUID, never by position.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/LayerKind"
+        },
+        "name": {
+          "description": "An inner copper Layer's user-supplied name, or a Mechanical Layer's name, which it\nmust have and no other Mechanical Layer may share.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "purpose": {
+          "description": "A Mechanical Layer's Purpose; left out when general, and on every other kind.",
+          "enum": [
+            "dimensions",
+            "fabrication_notes",
+            "assembly_notes",
+            "reference"
+          ],
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/CopperRole",
+          "description": "The copper role. Signal is the implicit default."
+        },
+        "side": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Side"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The board face, for sided Layers; left out for the others."
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uuid",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "LayerGroup": {
+      "enum": [
+        "outer",
+        "inner",
+        "plane"
+      ],
+      "type": "string"
+    },
+    "LayerKind": {
+      "description": "What a Layer is for. Copper and the sided kinds come with a [`Side`].",
+      "enum": [
+        "copper",
+        "silkscreen",
+        "solder_mask",
+        "paste",
+        "courtyard",
+        "assembly",
+        "board_outline",
+        "mechanical"
+      ],
+      "type": "string"
+    },
+    "LayerSet": {
+      "additionalProperties": false,
+      "description": "The PCB Document's Layers as one ordered list, top to bottom. A generic list, so more\ncopper Layers need no format change.",
+      "properties": {
+        "layers": {
+          "items": {
+            "$ref": "#/$defs/Layer"
+          },
+          "type": "array"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uuid",
+        "layers"
+      ],
+      "type": "object"
+    },
+    "LayerSpan": {
+      "additionalProperties": false,
+      "description": "The copper Layers a Via joins: every copper Layer from `from` to `to` in Layer order.\n`from` is the side the drill or laser enters.",
+      "properties": {
+        "from": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "to": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
+    "LengthMax": {
+      "additionalProperties": false,
+      "description": "A maximum length, such as a pair's `uncoupled_length`.",
+      "properties": {
+        "max": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "LengthOrTime": {
+      "description": "A length or a time as text with its unit, such as \"5mm\" or \"50ps\": a length in nm, um, mm, mil or in, or a time in fs, ps or ns.",
+      "pattern": "^\\s*[-+]?[0-9]*\\.?[0-9]*\\s*(nm|um|µm|μm|mm|mil|in|fs|ps|ns)\\s*$",
+      "type": "string"
+    },
+    "LocalGrid": {
+      "additionalProperties": false,
+      "description": "A Local Grid. Field order is the on-disk key order.",
+      "properties": {
+        "applies_to": {
+          "$ref": "#/$defs/AppliesTo"
+        },
+        "enabled": {
+          "description": "The cursor snaps to it.",
+          "type": "boolean"
+        },
+        "locked": {
+          "description": "Locked against moves, reshapes and deletes, as any placed object.",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "Unique on the board; the status bar shows it while the cursor is inside.",
+          "type": "string"
+        },
+        "rotate_components": {
+          "description": "Rotate Components to grid: a Component placed or moved onto it is turned to it, to\na Cartesian grid's rotation or by its angle round a polar grid's centre. Off by\ndefault, and written only when on.",
+          "type": "boolean"
+        },
+        "shape": {
+          "$ref": "#/$defs/LocalGridShape"
+        },
+        "shown": {
+          "description": "Drawn on the canvas. A hidden Local Grid still snaps while it is enabled.",
+          "type": "boolean"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uuid",
+        "name",
+        "applies_to",
+        "shown",
+        "enabled",
+        "locked",
+        "shape"
+      ],
+      "type": "object"
+    },
+    "LocalGridShape": {
+      "description": "The area a Local Grid covers and the grid points inside it.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A rectangle with a rectangular grid, both turned by the same rotation.",
+          "properties": {
+            "height": {
+              "description": "Along the grid's Y axis, in nm.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "kind": {
+              "const": "cartesian",
+              "type": "string"
+            },
+            "origin": {
+              "$ref": "#/$defs/Point",
+              "description": "A grid point and the rectangle's first corner, in nm from design zero."
+            },
+            "rotation": {
+              "description": "The grid's X axis, counter-clockwise from +x, in `[0°, 360°)`.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "step_x": {
+              "description": "A length with the unit it was typed in, such as \"0.5mm\" or \"25mil\" (nm, um, mm, mil or in).",
+              "format": "length",
+              "type": "string"
+            },
+            "step_y": {
+              "description": "A length with the unit it was typed in, such as \"0.5mm\" or \"25mil\" (nm, um, mm, mil or in).",
+              "format": "length",
+              "type": "string"
+            },
+            "width": {
+              "description": "Along the grid's X axis, in nm.",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "origin",
+            "rotation",
+            "step_x",
+            "step_y",
+            "width",
+            "height"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An annulus sector with its grid points where the rings cross the spokes.",
+          "properties": {
+            "angle_step": {
+              "description": "Between spokes, in `(0°, 360°]`.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "centre": {
+              "$ref": "#/$defs/Point",
+              "description": "In nm from design zero."
+            },
+            "end_angle": {
+              "description": "Where the area ends, counter-clockwise on from `start_angle`, in `[0°, 360°)`. The\nsame as `start_angle` is the whole circle.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "kind": {
+              "const": "polar",
+              "type": "string"
+            },
+            "max_radius": {
+              "description": "The area's outer edge, in nm; more than `min_radius`. The last ring is the last\nwhole `radial_step` out from `min_radius` inside it.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "min_radius": {
+              "description": "The first ring, in nm; zero or more.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "radial_step": {
+              "description": "Between rings.",
+              "format": "length",
+              "type": "string"
+            },
+            "start_angle": {
+              "description": "The first spoke, counter-clockwise from +x, in `[0°, 360°)`.",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "centre",
+            "angle_step",
+            "radial_step",
+            "start_angle",
+            "end_angle",
+            "min_radius",
+            "max_radius"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Mask": {
+      "additionalProperties": false,
+      "properties": {
+        "bottom": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MaskSide"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "from_hole_edge": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "top": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MaskSide"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "MaskSide": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "expansion": {
+              "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "expansion"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Tenting"
+        }
+      ]
+    },
+    "MatchedGroup": {
+      "additionalProperties": false,
+      "description": "A named set of members matched in length (or delay) within a tolerance.",
+      "properties": {
+        "enabled": {
+          "description": "Whether the group is checked; left out when it is.",
+          "type": "boolean"
+        },
+        "members": {
+          "description": "The members, in the order they were added.",
+          "items": {
+            "$ref": "#/$defs/GroupMember"
+          },
+          "type": "array"
+        },
+        "name": {
+          "description": "Unique among the board's groups.",
+          "type": "string"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Member"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The member every other is matched against; left out to match against the longest\ncomplete member."
+        },
+        "tolerance": {
+          "$ref": "#/$defs/LengthOrTime",
+          "description": "How far below the reference (or either side of a target) a member may be, as a\nlength or a time with its unit. Its unit says whether the group is matched in\nSignal Length or in delay."
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uuid",
+        "name",
+        "tolerance"
+      ],
+      "type": "object"
+    },
+    "Material": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NamedMaterial"
+        },
+        {
+          "$ref": "#/$defs/CustomMaterial",
+          "description": "`{colour: \"#rrggbb\"}`."
+        }
+      ],
+      "description": "The named colour and finish of an Extruded Body (bodies.md#materials): one of the\nshort list, or a custom colour."
+    },
+    "MeasureMax": {
+      "additionalProperties": false,
+      "description": "A maximum that is a length or a time, as typed: a pair's `skew`.",
+      "properties": {
+        "max": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LengthOrTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Member": {
+      "additionalProperties": false,
+      "description": "A member by kind and UUID: what a group lists and `pcb.length.report` measures.",
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/MemberKind"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "type": "object"
+    },
+    "MemberKind": {
+      "description": "What a member is: a Net, a Differential Pair or a Signal Path.",
+      "enum": [
+        "net",
+        "diff_pair",
+        "signal_path"
+      ],
+      "type": "string"
+    },
+    "NamedMaterial": {
+      "description": "The Materials an Extruded Body may name.",
+      "enum": [
+        "black_plastic",
+        "grey_plastic",
+        "tin",
+        "gold",
+        "copper",
+        "ceramic",
+        "glass"
+      ],
+      "type": "string"
+    },
+    "Net": {
+      "additionalProperties": false,
+      "description": "A PCB Net: Pads, Tracks, Vias and Zones name it by UUID.",
+      "properties": {
+        "classes": {
+          "description": "The Net Classes it is in besides the Default Net Class, which every Net is in;\nleft out when there are none.",
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "color": {
+          "description": "Its colour as `#rrggbb`, for its Ratsnest lines (and its copper with Net colours\non); left out when unset. No manufacturing output reads it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "loop_removal": {
+          "description": "Whether a route that closes a loop on this Net removes the old path; left out when\non. Off for power and ground Nets that need loops.",
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "routing": {
+          "$ref": "#/$defs/NetRouting",
+          "description": "The Track width and drilled Via size the user last placed copper at on this Net,\nwhich its next route starts from; left out when empty. A routing default, never a\nrule: DRC does not read it."
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uuid",
+        "name"
+      ],
+      "type": "object"
+    },
+    "NetClass": {
+      "additionalProperties": false,
+      "description": "A named, ranked group of Nets that share design rules. Its values are the rule records\nscoped to it. The Default Net Class is not stored: it is the board-wide records.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "rank": {
+          "description": "Its rank, unique on the board: 1 ranks highest. Where a Net's classes set the same\nvalue, the highest-ranked class wins; the Default Net Class ranks below them all.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uuid",
+        "name",
+        "rank"
+      ],
+      "type": "object"
+    },
+    "NetRouting": {
+      "additionalProperties": false,
+      "description": "A Net's routing memory: one width for every\nLayer and one size for drilled Vias. Each value is left out when empty.",
+      "properties": {
+        "via": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RememberedVia"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The remembered size of a drilled (through, blind or buried) Via. A Micro Via always\ntakes its Via Type's size."
+        },
+        "width": {
+          "description": "The remembered Track width.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "NoSolution": {
+      "additionalProperties": false,
+      "description": "A row whose solved dimension cannot reach the target.",
+      "properties": {
+        "no_solution": {
+          "description": "Always true.",
+          "type": "boolean"
+        },
+        "reachable": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Reachable"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The impedances the dimension's range reaches, in mΩ; left out when the row's\ncross-section cannot be solved at all."
+        },
+        "reason": {
+          "description": "Why the cross-section cannot be solved, such as no Reference Layer; left out when\nit can.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "no_solution"
+      ],
+      "type": "object"
+    },
+    "Offset3": {
+      "additionalProperties": false,
+      "description": "A 3D offset, in nm.",
+      "properties": {
+        "x": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "y": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "z": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "z"
+      ],
+      "type": "object"
+    },
+    "OutputOrigin": {
+      "additionalProperties": false,
+      "description": "The point the editor measures coordinates and grid from, and manufacturing files use\nwhen a Fab Preset requests a relative origin. A PCB Document has at most one.",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Point"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uuid",
+        "at"
+      ],
+      "type": "object"
+    },
+    "Pad": {
+      "additionalProperties": false,
+      "description": "A copper area, with or without a hole, of a Footprint.",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Point",
+          "description": "The Pad's anchor, relative to the Footprint origin: the hole sits there, Tracks\nconnect there and the Pad turns about it."
+        },
+        "bottom": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PadCopperShape"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional bottom copper, in the Pad's frame. Omitted groups inherit the top."
+        },
+        "castellated": {
+          "description": "A plated through-hole Pad the Board Outline cuts through, leaving a plated\nhalf-hole on the edge.",
+          "type": "boolean"
+        },
+        "chamfer_ratio": {
+          "description": "How deep the chamfers of a `chamfered_rect` are.",
+          "format": "ratio",
+          "maximum": 100000,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "corner_ratio": {
+          "description": "How round the corners of a `rounded_rect`, or the uncut corners of a\n`chamfered_rect`, are.",
+          "format": "ratio",
+          "maximum": 100000,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "corners": {
+          "description": "Which corners are rounded (`rounded_rect`) or chamfered (`chamfered_rect`), in the\nPad's frame. Left out, all four.",
+          "items": {
+            "$ref": "#/$defs/Corner"
+          },
+          "type": [
+            "array",
+            "null"
+          ],
+          "uniqueItems": true
+        },
+        "height": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "hole": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Hole"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A round hole when width equals height, otherwise a slot. SMD Pads have none."
+        },
+        "kind": {
+          "$ref": "#/$defs/PadKind"
+        },
+        "mask": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Mask"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Per-side solder-mask expansion or tenting; omitted values inherit the board's rule."
+        },
+        "middle": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PadCopperShape"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional copper on all inner Layers, in the Pad's frame."
+        },
+        "number": {
+          "type": "string"
+        },
+        "offset": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Point"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the copper sits relative to `at`, in the Pad's frame. Left out, on it."
+        },
+        "paste": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Paste"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "An SMD Pad's paste opening; omitted, it inherits the board's rule."
+        },
+        "role": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PadRole"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the Pad is for beyond its copper: `edge_connector` marks an SMD Pad that\nreaches the Board Outline, such as a card-edge finger."
+        },
+        "rotation": {
+          "description": "An angle in integer millidegrees, counter-clockwise. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "shape": {
+          "$ref": "#/$defs/PadShape"
+        },
+        "side": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Side"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The side of an SMD Pad, in the Footprint's frame. Left out, the top. Pads with a\nhole have none: their copper is on every Layer."
+        },
+        "teardrop": {
+          "description": "False on a locally edited Footprint copy opts this Pad out on every Layer.",
+          "type": "boolean"
+        },
+        "unused_layers": {
+          "$ref": "#/$defs/UnusedLayers",
+          "description": "Whether unused inner lands of a plated through-hole Pad are removed."
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "width": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "zone_connection": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ZoneConnection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How Zone fills of its Net join it. Each value left out inherits."
+        }
+      },
+      "required": [
+        "uuid",
+        "number",
+        "kind",
+        "shape",
+        "at",
+        "rotation",
+        "width",
+        "height"
+      ],
+      "type": "object"
+    },
+    "PadCopperShape": {
+      "additionalProperties": false,
+      "description": "The complete copper shape of one Pad Stack group. Its anchor, offset and hole\nbelong to the Pad and are shared by every group.",
+      "properties": {
+        "chamfer_ratio": {
+          "description": "Thousandths of a percent of half the shorter side: 100000 is fully round.",
+          "format": "ratio",
+          "maximum": 100000,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "corner_ratio": {
+          "description": "Thousandths of a percent of half the shorter side: 100000 is fully round.",
+          "format": "ratio",
+          "maximum": 100000,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "corners": {
+          "items": {
+            "$ref": "#/$defs/Corner"
+          },
+          "type": [
+            "array",
+            "null"
+          ],
+          "uniqueItems": true
+        },
+        "height": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "shape": {
+          "$ref": "#/$defs/PadShape"
+        },
+        "width": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "shape",
+        "width",
+        "height"
+      ],
+      "type": "object"
+    },
+    "PadEnd": {
+      "additionalProperties": false,
+      "description": "A Pad end: `{component, pad}`.",
+      "properties": {
+        "component": {
+          "description": "The Component's Footprint instance on the board.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "pad": {
+          "description": "The Pad number.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "component",
+        "pad"
+      ],
+      "type": "object"
+    },
+    "PadKind": {
+      "enum": [
+        "smd",
+        "plated_through_hole",
+        "non_plated"
+      ],
+      "type": "string"
+    },
+    "PadNet": {
+      "additionalProperties": false,
+      "description": "The Net a Pad of a Footprint instance is on, and its in-package length and delay.\n\nThe in-package values live here, per placed Pad, rather than in the Footprint copy:\ncopies are shared by every instance of one Footprint version, while the values come\nfrom each Component's Part and may be overridden on one placed Pad.",
+      "properties": {
+        "net": {
+          "description": "Its PCB Net; left out for a Pad on no Net.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "package_delay": {
+          "description": "The in-package delay Sync carried from the Part's Pin, fs.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "package_delay_override": {
+          "description": "A delay set on the board, fs. It wins, and Sync leaves it alone.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "package_length": {
+          "description": "The in-package length Sync carried from the Part's Pin, nm.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "package_length_override": {
+          "description": "A length set on the board, nm. It wins, and Sync leaves it alone.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "pad": {
+          "description": "The Pad of the Footprint copy.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pad"
+      ],
+      "type": "object"
+    },
+    "PadRole": {
+      "description": "A Pad's role: what it is for beyond carrying a Net.",
+      "oneOf": [
+        {
+          "const": "edge_connector",
+          "description": "An Edge Connector Pad: an SMD Pad meant to reach the Board Outline, exempt from\n`edge_clearance` against it, and plotted as a connector Pad.",
+          "type": "string"
+        }
+      ]
+    },
+    "PadShape": {
+      "oneOf": [
+        {
+          "enum": [
+            "circle",
+            "rect",
+            "oval"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "rounded_rect",
+          "description": "A rectangle with rounded corners: `corner_ratio`, on `corners`.",
+          "type": "string"
+        },
+        {
+          "const": "chamfered_rect",
+          "description": "A rectangle with `corners` cut off by `chamfer_ratio`, the others rounded by\n`corner_ratio`. An octagon is one.",
+          "type": "string"
+        }
+      ]
+    },
+    "PairOrigin": {
+      "description": "Where a Differential Pair came from.",
+      "oneOf": [
+        {
+          "const": "schematic",
+          "description": "Made by Sync from the schematic's Net names. It is changed in the schematic.",
+          "type": "string"
+        },
+        {
+          "const": "board",
+          "description": "Made on the board. Sync leaves it alone.",
+          "type": "string"
+        }
+      ]
+    },
+    "Paste": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "expansion": {
+              "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "expansion"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "percent": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "percent"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/PasteMode"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "windows": {
+              "items": {
+                "$ref": "#/$defs/PasteWindow"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "windows"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "PasteMode": {
+      "enum": [
+        "none"
+      ],
+      "type": "string"
+    },
+    "PasteWindow": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Point"
+        },
+        "corner_ratio": {
+          "description": "Thousandths of a percent of half the shorter side: 100000 is fully round.",
+          "format": "ratio",
+          "maximum": 100000,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "height": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "width": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "at",
+        "width",
+        "height"
+      ],
+      "type": "object"
+    },
+    "PathEnd": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PadEnd"
+        },
+        {
+          "$ref": "#/$defs/ViaEnd"
+        }
+      ],
+      "description": "One end of a Signal Path: a Pad of a placed Component, or a Via."
+    },
+    "PatternPartner": {
+      "additionalProperties": false,
+      "description": "The other Net's stretch of a pair pattern: its Net, the centreline it replaced and its\nsegments, as the pattern's own.",
+      "properties": {
+        "net": {
+          "description": "The pair's other Net, which its segments are on.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "path": {
+          "description": "The centreline it replaced, in order.",
+          "items": {
+            "$ref": "#/$defs/TrackGeometry"
+          },
+          "type": "array"
+        },
+        "segments": {
+          "description": "The ordered UUIDs of its rows in `tracks`, along `path`.",
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "net",
+        "path",
+        "segments"
+      ],
+      "type": "object"
+    },
+    "PcbGraphic": {
+      "additionalProperties": false,
+      "description": "A line, arc or rectangle drawn on a PCB Layer with a round pen.",
+      "properties": {
+        "layer": {
+          "description": "The Layer it is drawn on.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "locked": {
+          "description": "Locked against geometry changes; left out when false.",
+          "type": "boolean"
+        },
+        "shape": {
+          "$ref": "#/$defs/GraphicShape"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "width": {
+          "description": "The pen width.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "uuid",
+        "layer",
+        "width",
+        "shape"
+      ],
+      "type": "object"
+    },
+    "PcbRow": {
+      "additionalProperties": false,
+      "properties": {
+        "uuid": {
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uuid"
+      ],
+      "type": "object"
+    },
+    "PcbText": {
+      "additionalProperties": false,
+      "description": "Free text on a PCB Layer.\n\n`position` is its justification anchor. Mirroring and rotation apply about it.",
+      "properties": {
+        "font": {
+          "description": "The named family. A missing family draws as bundled Noto Sans.",
+          "type": "string"
+        },
+        "frame": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextFrame"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "height": {
+          "description": "Capital height.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "justify": {
+          "$ref": "#/$defs/TextJustify",
+          "default": {
+            "h": "left",
+            "v": "bottom"
+          }
+        },
+        "knockout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextKnockout"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "layer": {
+          "description": "The Layer it is drawn on.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "locked": {
+          "description": "Locked against geometry changes; left out when false.",
+          "type": "boolean"
+        },
+        "mirrored": {
+          "description": "Drawn mirrored, so it reads from below; only on bottom Layers. Left out when false.",
+          "type": "boolean"
+        },
+        "position": {
+          "$ref": "#/$defs/Point",
+          "description": "The anchor of the text block or Text Frame."
+        },
+        "rotation": {
+          "description": "Counter-clockwise about `position`; left out when 0.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "text": {
+          "description": "The text; `\\n` starts a new line.",
+          "type": "string"
+        },
+        "thickness": {
+          "description": "Stroke-font pen width; outline fonts ignore it.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uuid",
+        "layer",
+        "text",
+        "position",
+        "font",
+        "height",
+        "thickness"
+      ],
+      "type": "object"
+    },
+    "PlatedEdge": {
+      "additionalProperties": false,
+      "description": "The mark on a Plated Edge: the Net its plating carries, if any.",
+      "properties": {
+        "net": {
+          "description": "The Net the plating carries; left out for none.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Point": {
+      "additionalProperties": false,
+      "description": "A position on a Schematic Sheet or the PCB Document, which share one coordinate type.",
+      "properties": {
+        "x": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "y": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "type": "object"
+    },
+    "PourOver": {
+      "description": "How a Zone's fill treats copper of its own Net.",
+      "oneOf": [
+        {
+          "const": "zones_only",
+          "description": "Same-Net Zones merge; same-Net Tracks keep clear by the clearance.",
+          "type": "string"
+        },
+        {
+          "const": "all",
+          "description": "Same-Net Zones and Tracks merge.",
+          "type": "string"
+        },
+        {
+          "const": "none",
+          "description": "Same-Net Zones and Tracks keep clear by the clearance.",
+          "type": "string"
+        }
+      ]
+    },
+    "ProfileKind": {
+      "description": "What a profile's Tracks are.",
+      "enum": [
+        "single",
+        "differential",
+        "coplanar_single",
+        "coplanar_differential"
+      ],
+      "type": "string"
+    },
+    "ProfileRow": {
+      "additionalProperties": false,
+      "description": "One copper Layer's row of a profile.",
+      "properties": {
+        "bottom_reference": {
+          "description": "The Reference Layer below, any copper Layer below this one; left out for none.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "finish": {
+          "description": "Outer Layers: the finish thickness adds to the copper. Left out when off.",
+          "type": "boolean"
+        },
+        "gap": {
+          "description": "The differential kinds' edge-to-edge gap, typed and held; left out when not typed.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "included": {
+          "description": "Whether the profile covers this Layer.",
+          "type": "boolean"
+        },
+        "layer": {
+          "description": "The copper Layer.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "mask": {
+          "description": "Outer Layers: the Track is under solder mask. Left out when on.",
+          "type": "boolean"
+        },
+        "side_gap": {
+          "description": "The coplanar kinds' gap to same-Layer reference copper, typed and held; left out\nwhen not typed.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "solved": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RowSolved"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The record of the last solve; left out for a row not included. Never an input."
+        },
+        "top_reference": {
+          "description": "The Reference Layer above, any copper Layer above this one; left out for none.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "width": {
+          "description": "The Track width, typed and held; left out to be solved or taken from the rules.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "layer",
+        "included"
+      ],
+      "type": "object"
+    },
+    "ProfileSolve": {
+      "description": "Which dimension of a profile's rows is solved; the others are held.",
+      "enum": [
+        "width",
+        "gap",
+        "side_gap"
+      ],
+      "type": "string"
+    },
+    "Provenance": {
+      "additionalProperties": false,
+      "description": "Where an imported Library element came from, kept with the element so its terms travel\nwith it: vendor parts stay under the vendor's terms after import.",
+      "properties": {
+        "copyright": {
+          "description": "Copyright lines found in the imported files, kept verbatim.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "service": {
+          "description": "The service the files came from, such as `SnapMagic`, or `Unknown`.",
+          "type": "string"
+        },
+        "terms_url": {
+          "description": "The service's terms of use, when known.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "service"
+      ],
+      "type": "object"
+    },
+    "RawLimit": {
+      "anyOf": [
+        {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        },
+        {
+          "$ref": "#/$defs/LengthOrTime"
+        }
+      ],
+      "description": "A limit as written: a length in nanometres, or a length or a time with its unit."
+    },
+    "Reachable": {
+      "additionalProperties": false,
+      "description": "An impedance range, in mΩ.",
+      "properties": {
+        "max": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "min": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "min",
+        "max"
+      ],
+      "type": "object"
+    },
+    "RememberedVia": {
+      "additionalProperties": false,
+      "description": "A remembered drilled Via size: one copper diameter and the hole.",
+      "properties": {
+        "diameter": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "hole": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "diameter",
+        "hole"
+      ],
+      "type": "object"
+    },
+    "Restriction": {
+      "description": "A kind of object a Keepout keeps out.",
+      "oneOf": [
+        {
+          "enum": [
+            "tracks",
+            "vias",
+            "smd_pads"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "zones",
+          "description": "Zone fills.",
+          "type": "string"
+        },
+        {
+          "const": "tht_pads",
+          "description": "Through-hole Pads, plated or not.",
+          "type": "string"
+        },
+        {
+          "const": "footprints",
+          "description": "Footprints, by their Courtyard (or fallback box) on the Keepout's side, with no\nclearance. REDA's own addition.",
+          "type": "string"
+        }
+      ]
+    },
+    "Rgb": {
+      "description": "An sRGB colour as `#rrggbb`.",
+      "pattern": "^#[0-9a-fA-F]{6}$",
+      "type": "string"
+    },
+    "Rotation3": {
+      "additionalProperties": false,
+      "description": "A rotation about the x, y and z axes, in millidegrees.",
+      "properties": {
+        "x": {
+          "description": "An angle in integer millidegrees, counter-clockwise. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "y": {
+          "description": "An angle in integer millidegrees, counter-clockwise. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "z": {
+          "description": "An angle in integer millidegrees, counter-clockwise. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "z"
+      ],
+      "type": "object"
+    },
+    "RowFigures": {
+      "additionalProperties": false,
+      "description": "What a row reports after a solve. The dimensions are those the solve used, solved or\nheld: the width always, the gap for the differential kinds, the side gap for the\ncoplanar kinds.",
+      "properties": {
+        "common_mode": {
+          "description": "mΩ; the differential kinds only.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "delay": {
+          "description": "fs per mm, of the odd mode for a pair.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "gap": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "impedance": {
+          "description": "mΩ; differential for the differential kinds.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "side_gap": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "width": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "width_max": {
+          "description": "The width at `target` minus `tolerance`.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "width_min": {
+          "description": "The width at `target` plus `tolerance`.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "impedance",
+        "delay",
+        "width_min",
+        "width_max"
+      ],
+      "type": "object"
+    },
+    "RowSolved": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NoSolution",
+          "description": "No value of the solved dimension reaches the target; the row counts as not\nincluded."
+        },
+        {
+          "$ref": "#/$defs/RowFigures",
+          "description": "The figures the row reports."
+        }
+      ],
+      "description": "The stored record of a row's last solve."
+    },
+    "RuleArea": {
+      "additionalProperties": false,
+      "description": "A named, ranked region of the board for rule records to name. It has no Layer: it\ncovers the whole Stackup. It is a free object, never attached to a Footprint, and it\nnever confines or moves Components. Field order is the on-disk key order.",
+      "properties": {
+        "locked": {
+          "description": "Locked against geometry changes; left out when false.",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "Unique on the board. Records name the area by UUID, so a rename changes no record.",
+          "type": "string"
+        },
+        "rank": {
+          "description": "Its rank, unique on the board: 1 ranks highest. Where areas overlap, the\nhighest-ranked one that sets a value wins.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "shape": {
+          "$ref": "#/$defs/RuleAreaShape",
+          "description": "Always `polygon`."
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "vertices": {
+          "description": "The outline; the last vertex joins the first.",
+          "items": {
+            "$ref": "#/$defs/Vertex"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "uuid",
+        "name",
+        "rank",
+        "shape",
+        "vertices"
+      ],
+      "type": "object"
+    },
+    "RuleAreaShape": {
+      "description": "A Rule Area's shape, as the file spells it: always a closed `polygon`, the shape key a\nKeepout uses. The Rule Area Tool's rectangle and circle store polygons, as the Keepout\nTool's do.",
+      "enum": [
+        "polygon"
+      ],
+      "type": "string"
+    },
+    "RuleKind": {
+      "description": "What a rule record limits.",
+      "oneOf": [
+        {
+          "enum": [
+            "via_span",
+            "microvia_size",
+            "teardrop",
+            "silk_width",
+            "silk_text_height"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "clearance",
+          "description": "Clearance between copper of different Nets: `value`, `ignore_pad_to_pad`,\n`zero_keepout_clearance` (board-wide only).",
+          "type": "string"
+        },
+        {
+          "const": "track_width",
+          "description": "Track width: `min`, `preferred`, `max?`.",
+          "type": "string"
+        },
+        {
+          "const": "via_size",
+          "description": "Via size: `diameter` and `hole`, each `{min, preferred, max?}`.",
+          "type": "string"
+        },
+        {
+          "const": "hole_size",
+          "description": "Pad, Free Pad and non-plated hole size: `min`, `max`.",
+          "type": "string"
+        },
+        {
+          "const": "annular_ring",
+          "description": "Annular ring: `min`.",
+          "type": "string"
+        },
+        {
+          "const": "hole_to_hole",
+          "description": "Spacing between hole edges: `min`.",
+          "type": "string"
+        },
+        {
+          "const": "edge_clearance",
+          "description": "Copper to the Board Outline, Board Cutouts and non-plated hole edges: `value`.",
+          "type": "string"
+        },
+        {
+          "const": "silk_to_edge",
+          "description": "Silkscreen to the Board Outline and Board Cutouts: `value`.",
+          "type": "string"
+        },
+        {
+          "const": "silk_to_mask",
+          "description": "Silkscreen to exposed copper or mask openings: `value`, `mode`.",
+          "type": "string"
+        },
+        {
+          "const": "courtyard_clearance",
+          "description": "Spacing between courtyards: `value`.",
+          "type": "string"
+        },
+        {
+          "const": "dangling",
+          "description": "Dangling stubs up to `tolerance` long pass.",
+          "type": "string"
+        },
+        {
+          "const": "micro_segment",
+          "description": "Tracks up to `max_length` long are micro-segments.",
+          "type": "string"
+        },
+        {
+          "const": "dead_copper",
+          "description": "Kept pieces of fill touching no copper of their Net, above `min_area`, are flagged.",
+          "type": "string"
+        },
+        {
+          "const": "zone_connection",
+          "description": "How a Zone fill joins Pads and Vias of its Net: `through_hole`, `smd` and `via`,\neach `{style, spokes, spoke_width, gap, angle}`; no DRC severity.",
+          "type": "string"
+        },
+        {
+          "const": "mask_expansion",
+          "description": "Per-side solder-mask expansion, hole-edge reference and Via tenting; no DRC severity.",
+          "type": "string"
+        },
+        {
+          "const": "paste_expansion",
+          "description": "Solder-paste expansion per edge or signed percent change in area; no DRC severity.",
+          "type": "string"
+        },
+        {
+          "const": "component_height",
+          "description": "A Footprint `height` limit per board side: `top_max?`, `bottom_max?`. Board-wide\nonly.",
+          "type": "string"
+        },
+        {
+          "const": "diff_pair",
+          "description": "A Differential Pair's Track width and gap, each `{min?, preferred?, max?}`, its\n`uncoupled_length {max?}` and its `skew {max?}`. The board-wide record starts empty.",
+          "type": "string"
+        },
+        {
+          "const": "return_path",
+          "description": "Unbroken copper on a Track's Reference Layers: `margin` (0 when unset),\n`ignore_length` (0.5 mm when unset) and `max_stitch_distance?`. A new board has no\nrecord of this kind, and with none nothing is checked.",
+          "type": "string"
+        },
+        {
+          "const": "acute_angle",
+          "description": "The sharpest angle two Track segments of one Net may meet at: `min`, an angle,\n45° on a new board. One board-wide record and no scope.",
+          "type": "string"
+        },
+        {
+          "const": "length",
+          "description": "A member's Signal Length or delay: `min?` and `max?`, each a length or a time with\nits unit. No board-wide record; scoped to a Signal Path, a Differential Pair, a\nMatched Group or a Net Class.",
+          "type": "string"
+        },
+        {
+          "const": "via_count",
+          "description": "The most Vias a Net or Signal Path may have: `max`, a count. Scoped as `length` is,\nwith no board-wide record.",
+          "type": "string"
+        }
+      ]
+    },
+    "RuleLayers": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LayerGroup"
+        },
+        {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "Copper Layers selected by a design rule."
+    },
+    "RuleScope": {
+      "additionalProperties": false,
+      "description": "All the filters of one design rule. An empty scope is the board-wide fallback.",
+      "properties": {
+        "area": {
+          "description": "One Rule Area: the record applies only to copper inside it.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "diff_pair": {
+          "description": "One Differential Pair; `diff_pair`, `length`, `via_count` and `return_path` records\nonly.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "layers": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuleLayers"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "matched_group": {
+          "description": "One Matched Group, covering every member; `length` and `via_count` records only.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "net_class": {
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "net_class_pair": {
+          "description": "Two sorted class UUIDs. The nil UUID denotes the implicit Default class.",
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "signal_path": {
+          "description": "One Signal Path; `length` and `via_count` records only.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "RuleValues": {
+      "additionalProperties": false,
+      "description": "The values a rule record sets. Which ones a record may hold depends on its kind\n([`RuleKind::fields`](super::RuleKind::fields)); every one left out is inherited.",
+      "properties": {
+        "allowed": {
+          "description": "The ordered permissions of a Via Span Net Class record. An explicit empty list allows all types.",
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "aspect_ratio": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AspectRatioLimit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "bottom": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "bottom_max": {
+          "description": "`component_height` only: the tallest Footprint `height` allowed on the bottom side.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "diameter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Bounds"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Via size only: the Via's copper diameter."
+        },
+        "expansion": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "from_hole_edge": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "gap": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Bounds"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`diff_pair` only: the edge-to-edge distance between the pair's two Tracks."
+        },
+        "hole": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HoleRuleValues"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Via size limits or clearance to a plated hole."
+        },
+        "ignore_length": {
+          "description": "`return_path` only: a break shorter than this, along the Track, is not reported.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "ignore_pad_to_pad": {
+          "description": "Clearance only: Pads within one Footprint need no clearance from each other.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "margin": {
+          "description": "`return_path` only: how far the reference copper must reach past each edge of a\nTrack.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "max": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RawLimit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "An upper limit: a length in nm, for `length` a length or a time with its unit, for\n`via_count` a number of Vias."
+        },
+        "max_length": {
+          "description": "`micro_segment` only: Tracks up to this long are micro-segments.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "max_stack": {
+          "description": "Maximum number of micro Vias meeting end to end in one Via Stack.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "max_stitch_distance": {
+          "description": "`return_path` only: the furthest a Return Via may be from a signal Via that\nchanges Reference Layer.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "min": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RawLimit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A lower limit: a length in nm, for `length` a length or a time with its unit, for\n`acute_angle` an angle in millidegrees."
+        },
+        "min_area": {
+          "description": "`dead_copper` only: pieces of fill up to this area, in square nanometres, pass.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SilkMaskMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`silk_to_mask` only: what silkscreen keeps its distance from."
+        },
+        "percent": {
+          "description": "Signed change in area in percent, strictly above -100.",
+          "format": "int32",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "preferred": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "profile": {
+          "description": "`track_width` and `diff_pair` only: the Impedance Profile, by name, whose row on each\nLayer supplies the preferred width (and gap) and the width limits the record leaves\nunset. Kept when no profile has the name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "skew": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MeasureMax"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`diff_pair` only: the largest length or delay difference between the two Nets."
+        },
+        "smd": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ZoneConnection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`zone_connection` only: how fills join SMD Pads."
+        },
+        "smd_pad": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TeardropValues"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tent_vias_bottom": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "tent_vias_top": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "through_hole": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ZoneConnection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`zone_connection` only: how fills join through-hole Pads."
+        },
+        "through_hole_pad": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TeardropValues"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tolerance": {
+          "description": "`dangling` only: stubs up to this long pass.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "top": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "top_max": {
+          "description": "`component_height` only: the tallest Footprint `height` allowed on the top side.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "uncoupled_length": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LengthMax"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`diff_pair` only: the longest total uncoupled length allowed."
+        },
+        "value": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "via": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ViaRuleValues"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`zone_connection` only: how fills join Vias."
+        },
+        "width": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Bounds"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`diff_pair` only: the Track width of the pair's Nets."
+        },
+        "width_change": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TeardropValues"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "zero_keepout_clearance": {
+          "description": "Clearance only, board-wide only: every Keepout edge is exact, with no clearance.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "SawtoothSettings": {
+      "additionalProperties": false,
+      "description": "A sawtooth's settings, every one written out.",
+      "properties": {
+        "angle": {
+          "description": "The slope of a tooth's leading and trailing edges from the path: 90° is square.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "fixed_size": {
+          "description": "Only teeth of exactly `height.max`: none is lowered for an obstacle or to land on\nthe aim.",
+          "type": "boolean"
+        },
+        "height": {
+          "$ref": "#/$defs/Amplitude",
+          "description": "How high a tooth reaches from the path, centreline to centreline: `max` is the\ntooth's height, and a tooth lowers to clear an obstacle down to `min`."
+        },
+        "min_joint": {
+          "description": "The least straight run of the path before the first tooth and between teeth, nm.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "single_side": {
+          "description": "Teeth on one side of the path only: the left, looking from `from` to `to`.",
+          "type": "boolean"
+        },
+        "tooth_width": {
+          "description": "The length of a tooth's top, centreline, nm.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "tooth_width",
+        "height",
+        "angle",
+        "min_joint",
+        "single_side",
+        "fixed_size"
+      ],
+      "type": "object"
+    },
+    "Severity": {
+      "description": "How a check's Violations are reported.",
+      "enum": [
+        "error",
+        "warning",
+        "off"
+      ],
+      "type": "string"
+    },
+    "Shape": {
+      "description": "A drawn shape. Lines, arcs and outlines are stroked with the graphic's width.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "end": {
+              "$ref": "#/$defs/Point"
+            },
+            "kind": {
+              "const": "line",
+              "type": "string"
+            },
+            "start": {
+              "$ref": "#/$defs/Point"
+            }
+          },
+          "required": [
+            "kind",
+            "start",
+            "end"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An axis-aligned rectangle between two opposite corners.",
+          "properties": {
+            "end": {
+              "$ref": "#/$defs/Point"
+            },
+            "kind": {
+              "const": "rect",
+              "type": "string"
+            },
+            "start": {
+              "$ref": "#/$defs/Point"
+            }
+          },
+          "required": [
+            "kind",
+            "start",
+            "end"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The arc from `start` around `center`, sweeping `sweep` counter-clockwise (negative\nis clockwise).",
+          "properties": {
+            "center": {
+              "$ref": "#/$defs/Point"
+            },
+            "kind": {
+              "const": "arc",
+              "type": "string"
+            },
+            "start": {
+              "$ref": "#/$defs/Point"
+            },
+            "sweep": {
+              "description": "An angle in integer millidegrees, counter-clockwise. Serialises as a bare integer.",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "center",
+            "start",
+            "sweep"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "center": {
+              "$ref": "#/$defs/Point"
+            },
+            "kind": {
+              "const": "circle",
+              "type": "string"
+            },
+            "radius": {
+              "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "center",
+            "radius"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A closed polygon through its corners.",
+          "properties": {
+            "kind": {
+              "const": "polygon",
+              "type": "string"
+            },
+            "points": {
+              "items": {
+                "$ref": "#/$defs/Point"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "kind",
+            "points"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "at": {
+              "$ref": "#/$defs/Point",
+              "description": "The text's anchor."
+            },
+            "kind": {
+              "const": "text",
+              "type": "string"
+            },
+            "rotation": {
+              "description": "An angle in integer millidegrees, counter-clockwise. Serialises as a bare integer.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "size": {
+              "description": "The text height.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "at",
+            "text",
+            "size",
+            "rotation"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Side": {
+      "description": "Which face of the board a sided Layer is on.",
+      "enum": [
+        "top",
+        "bottom"
+      ],
+      "type": "string"
+    },
+    "SignalPath": {
+      "additionalProperties": false,
+      "description": "A named route between two Pads or Vias, across series Components.",
+      "properties": {
+        "end": {
+          "$ref": "#/$defs/PathEnd"
+        },
+        "hops": {
+          "description": "The series Components crossed from `start` to `end`, in order; left out on a path\nthat lies on one Net.",
+          "items": {
+            "$ref": "#/$defs/Hop"
+          },
+          "type": "array"
+        },
+        "name": {
+          "description": "Unique among the board's paths.",
+          "type": "string"
+        },
+        "start": {
+          "$ref": "#/$defs/PathEnd"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uuid",
+        "name",
+        "start",
+        "end"
+      ],
+      "type": "object"
+    },
+    "SilkMaskMode": {
+      "description": "What `silk_to_mask` measures silkscreen against.",
+      "oneOf": [
+        {
+          "const": "exposed_copper",
+          "description": "The exposed copper: the copper inside each resolved mask opening.",
+          "type": "string"
+        },
+        {
+          "const": "mask_opening",
+          "description": "The resolved mask openings themselves.",
+          "type": "string"
+        }
+      ]
+    },
+    "SolderMask": {
+      "additionalProperties": false,
+      "description": "One side's solder mask, as the impedance solver reads it. It is what the solver assumes,\nnot something ordered, so outputs never print it.",
+      "properties": {
+        "df": {
+          "description": "Loss tangent in micro-units.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "dk": {
+          "description": "Relative permittivity in milli-units.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "test_frequency": {
+          "description": "The measurement frequency for Dk and Df, in Hz; left out, it is taken as 1 GHz.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "thickness": {
+          "description": "Its thickness over bare laminate.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "thickness_over_copper": {
+          "description": "Its thickness over the top face of copper.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "thickness",
+        "thickness_over_copper",
+        "dk",
+        "df"
+      ],
+      "type": "object"
+    },
+    "SolderMasks": {
+      "additionalProperties": false,
+      "description": "The solder mask over each outer side of a [`Stackup`].",
+      "properties": {
+        "bottom": {
+          "$ref": "#/$defs/SolderMask"
+        },
+        "top": {
+          "$ref": "#/$defs/SolderMask"
+        }
+      },
+      "required": [
+        "top",
+        "bottom"
+      ],
+      "type": "object"
+    },
+    "Stackup": {
+      "additionalProperties": false,
+      "description": "The board's physical build, top to bottom. v0.1 boards hold one; the table leaves room\nfor more stacks later, such as rigid-flex substacks.",
+      "properties": {
+        "construction": {
+          "description": "The original named Construction, including while the board differs from it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "entries": {
+          "description": "The copper Layers in physical order, with one or more dielectric sheets in every gap.",
+          "items": {
+            "$ref": "#/$defs/StackupEntry"
+          },
+          "type": "array"
+        },
+        "finish": {
+          "description": "The surface finish, as typed; left out when unset.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "finish_thickness": {
+          "description": "The surface finish's thickness, which the impedance solver adds to a Track with\n`finish` on; left out when unset.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "impedance_profiles": {
+          "description": "The Impedance Profiles, in the order they were added; left out when empty.",
+          "items": {
+            "$ref": "#/$defs/ImpedanceProfile"
+          },
+          "type": "array"
+        },
+        "mask": {
+          "$ref": "#/$defs/SolderMasks",
+          "description": "The solder mask over each outer side, as the impedance solver reads it. The mask\nentries are not Dielectrics and do not count towards the board thickness."
+        },
+        "mask_color": {
+          "description": "The solder mask colour, as typed; left out when unset.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "silk_color": {
+          "description": "The silkscreen colour, as typed; left out when unset.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "thickness": {
+          "description": "The finished thickness you order.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "via_types": {
+          "description": "The ordered Via types, including the through type.",
+          "items": {
+            "$ref": "#/$defs/ViaType"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "uuid",
+        "thickness",
+        "entries",
+        "via_types",
+        "mask"
+      ],
+      "type": "object"
+    },
+    "StackupEntry": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CopperEntry",
+          "description": "A copper Layer's thickness."
+        },
+        {
+          "$ref": "#/$defs/DielectricEntry",
+          "description": "Board material between two copper Layers."
+        }
+      ],
+      "description": "One entry of a [`Stackup`]. Solder mask, silkscreen and paste are not entries."
+    },
+    "TeardropValues": {
+      "additionalProperties": false,
+      "properties": {
+        "curved": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "length": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "max_length": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "max_width": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "skip_ratio": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "width": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Tenting": {
+      "enum": [
+        "tent"
+      ],
+      "type": "string"
+    },
+    "TextAutoposition": {
+      "enum": [
+        "manual",
+        "left_above",
+        "center_above",
+        "right_above",
+        "left_center",
+        "center",
+        "right_center",
+        "left_below",
+        "center_below",
+        "right_below"
+      ],
+      "type": "string"
+    },
+    "TextFrame": {
+      "additionalProperties": false,
+      "properties": {
+        "height": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "width": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "width",
+        "height"
+      ],
+      "type": "object"
+    },
+    "TextHJustify": {
+      "enum": [
+        "left",
+        "center",
+        "right"
+      ],
+      "type": "string"
+    },
+    "TextJustify": {
+      "additionalProperties": false,
+      "description": "How a text block sits on its anchor. Bottom is the last line's baseline.",
+      "properties": {
+        "h": {
+          "$ref": "#/$defs/TextHJustify"
+        },
+        "v": {
+          "$ref": "#/$defs/TextVJustify"
+        }
+      },
+      "required": [
+        "h",
+        "v"
+      ],
+      "type": "object"
+    },
+    "TextKnockout": {
+      "additionalProperties": false,
+      "properties": {
+        "margin": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "margin"
+      ],
+      "type": "object"
+    },
+    "TextOverride": {
+      "additionalProperties": false,
+      "description": "An instance changes only the properties present here; the Footprint supplies the rest.",
+      "properties": {
+        "at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Point"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "autoposition": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextAutoposition"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rotation": {
+          "description": "An angle in integer millidegrees, counter-clockwise. Serialises as a bare integer.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "style": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextStyle"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "visible": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "TextStyle": {
+      "additionalProperties": false,
+      "description": "The shared style of free PCB text and Footprint field text.",
+      "properties": {
+        "font": {
+          "description": "The named family. A missing family draws as bundled Noto Sans.",
+          "type": "string"
+        },
+        "height": {
+          "description": "Capital height.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "justify": {
+          "$ref": "#/$defs/TextJustify",
+          "default": {
+            "h": "left",
+            "v": "bottom"
+          }
+        },
+        "knockout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextKnockout"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "thickness": {
+          "description": "Stroke-font pen width; outline fonts ignore it.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "font",
+        "height",
+        "thickness"
+      ],
+      "type": "object"
+    },
+    "TextVJustify": {
+      "enum": [
+        "top",
+        "center",
+        "bottom"
+      ],
+      "type": "string"
+    },
+    "Track": {
+      "additionalProperties": false,
+      "description": "One copper segment on a copper Layer. A route is a chain of Tracks that share ends.",
+      "properties": {
+        "geometry": {
+          "$ref": "#/$defs/TrackGeometry"
+        },
+        "layer": {
+          "description": "The copper Layer it is on.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "locked": {
+          "description": "Locked against geometry changes; left out when false.",
+          "type": "boolean"
+        },
+        "net": {
+          "description": "Its PCB Net; left out for copper on no Net.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "teardrop": {
+          "description": "False opts both ends out of derived Teardrops.",
+          "type": "boolean"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "width": {
+          "description": "The copper width; the ends are round.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "uuid",
+        "layer",
+        "width",
+        "geometry"
+      ],
+      "type": "object"
+    },
+    "TrackGeometry": {
+      "description": "The centreline of a [`Track`]: a line, or an Arc Track's arc, which every rule and\noutput treats as the true arc.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A straight segment.",
+          "properties": {
+            "from": {
+              "$ref": "#/$defs/Point"
+            },
+            "kind": {
+              "const": "line",
+              "type": "string"
+            },
+            "to": {
+              "$ref": "#/$defs/Point"
+            }
+          },
+          "required": [
+            "kind",
+            "from",
+            "to"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A circular arc from `from` to `to`, sweeping `sweep` (counter-clockwise when\npositive).",
+          "properties": {
+            "from": {
+              "$ref": "#/$defs/Point"
+            },
+            "kind": {
+              "const": "arc",
+              "type": "string"
+            },
+            "sweep": {
+              "description": "An angle in integer millidegrees, counter-clockwise. Serialises as a bare integer.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "to": {
+              "$ref": "#/$defs/Point"
+            }
+          },
+          "required": [
+            "kind",
+            "from",
+            "to",
+            "sweep"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "TromboneSettings": {
+      "additionalProperties": false,
+      "description": "A trombone's settings, every one written out. It has no amplitude: its extent is its\noutline.",
+      "properties": {
+        "corner_style": {
+          "$ref": "#/$defs/CornerStyle"
+        },
+        "miter": {
+          "description": "The corner cut, as a percentage of half the runs' pitch: 0 is square, 100 meets in\nthe middle. It also shapes the corners where the pattern joins the route.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "single_side": {
+          "description": "Runs on one side of the path only: the left, looking from `from` to `to`.",
+          "type": "boolean"
+        },
+        "space": {
+          "description": "The copper gap between adjacent runs, nm; never under the clearance the Net's own\nrule sets. With `rounded` corners each turn is a half circle across the runs it\njoins, so the gap stays this.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "corner_style",
+        "space",
+        "miter",
+        "single_side"
+      ],
+      "type": "object"
+    },
+    "TuningAim": {
+      "description": "What a pattern aims at. A `rules` or `member` aim is worked out when the pattern is\nplaced or refilled and is never stored as a number.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "The middle of the window the rules and Matched Groups set; with only one end set,\nthat end.",
+          "properties": {
+            "mode": {
+              "const": "rules",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A typed length or time: its unit is the unit tuned in.",
+          "properties": {
+            "mode": {
+              "const": "value",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/$defs/LengthOrTime"
+            }
+          },
+          "required": [
+            "mode",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The current figure of another Net, Differential Pair or Signal Path.",
+          "properties": {
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "kind": {
+              "$ref": "#/$defs/MemberKind"
+            },
+            "mode": {
+              "const": "member",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mode",
+            "kind",
+            "id"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "TuningPattern": {
+      "additionalProperties": false,
+      "description": "A Tuning Pattern. Field order is the on-disk key order.",
+      "properties": {
+        "aim": {
+          "$ref": "#/$defs/TuningAim"
+        },
+        "layer": {
+          "description": "The copper Layer its segments are on.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "locked": {
+          "description": "Locked against being resized, slid, changed, removed or refilled; left out when\nfalse.",
+          "type": "boolean"
+        },
+        "member": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Member"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The one member it tunes for, when narrowed; left out otherwise."
+        },
+        "net": {
+          "description": "The Net its segments are on.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "one_track": {
+          "description": "Tunes its Track alone against its pair partner, to fix skew: the aim is the\npartner's figure and the window `skew.max` either side of it. Left out when false.",
+          "type": "boolean"
+        },
+        "outline": {
+          "description": "The region the pattern may fill, as a closed polygon.",
+          "items": {
+            "$ref": "#/$defs/Vertex"
+          },
+          "type": "array"
+        },
+        "partner": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PatternPartner"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "On a Differential Pair, the stretch of the pair's other Net that folds with this\none as one body; left out on one Track."
+        },
+        "path": {
+          "description": "The centreline the pattern replaced, in order, so deleting it puts that Track back.",
+          "items": {
+            "$ref": "#/$defs/TrackGeometry"
+          },
+          "type": "array"
+        },
+        "segments": {
+          "description": "The ordered UUIDs of the pattern's rows in `tracks`, along `path`.",
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "settings": {
+          "$ref": "#/$defs/TuningSettings",
+          "description": "The settings of `shape`, every one written out."
+        },
+        "shape": {
+          "$ref": "#/$defs/TuningShape"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uuid",
+        "net",
+        "layer",
+        "shape",
+        "settings",
+        "aim",
+        "outline",
+        "path",
+        "segments"
+      ],
+      "type": "object"
+    },
+    "TuningSettings": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AccordionSettings"
+        },
+        {
+          "$ref": "#/$defs/TromboneSettings"
+        },
+        {
+          "$ref": "#/$defs/SawtoothSettings"
+        }
+      ],
+      "description": "A shape's settings. The shape is stored beside them as `shape`."
+    },
+    "TuningShape": {
+      "description": "A Tuning Pattern's shape.",
+      "oneOf": [
+        {
+          "const": "accordion",
+          "description": "Switchbacks either side of one straight stretch.",
+          "type": "string"
+        },
+        {
+          "const": "trombone",
+          "description": "Long folded runs beside the route, following it round corners; its extent is its\noutline.",
+          "type": "string"
+        },
+        {
+          "const": "sawtooth",
+          "description": "Small teeth along the route, following it round corners.",
+          "type": "string"
+        }
+      ]
+    },
+    "UnusedLayers": {
+      "enum": [
+        "keep",
+        "remove",
+        "remove_keep_ends"
+      ],
+      "type": "string"
+    },
+    "Vertex": {
+      "additionalProperties": false,
+      "description": "One corner of a contour and the edge that leaves it towards the next vertex.",
+      "properties": {
+        "sweep": {
+          "description": "The edge to the next vertex: left out (or 0) for a straight edge, otherwise an arc\nsweeping this angle, counter-clockwise when positive.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "x": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "y": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "type": "object"
+    },
+    "Via": {
+      "additionalProperties": false,
+      "description": "A plated hole joining copper on the Layers of its span.",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Point",
+          "description": "The centre."
+        },
+        "diameter": {
+          "$ref": "#/$defs/ViaDiameter",
+          "description": "The copper pad diameter."
+        },
+        "hole": {
+          "description": "The drilled hole diameter.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "locked": {
+          "description": "Locked against geometry changes; left out when false.",
+          "type": "boolean"
+        },
+        "mask": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Mask"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "net": {
+          "description": "Its PCB Net; left out for a Via on no Net.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "span": {
+          "$ref": "#/$defs/LayerSpan",
+          "description": "The copper Layers it joins."
+        },
+        "teardrop": {
+          "type": "boolean"
+        },
+        "unused_layers": {
+          "$ref": "#/$defs/UnusedLayers"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "zone_connection": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ZoneConnection"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "uuid",
+        "at",
+        "diameter",
+        "hole",
+        "span"
+      ],
+      "type": "object"
+    },
+    "ViaDiameter": {
+      "additionalProperties": false,
+      "description": "Diameters at the start, middle and end of a Via. A missing shape inherits start.",
+      "properties": {
+        "end": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "middle": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "start": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start"
+      ],
+      "type": "object"
+    },
+    "ViaEnd": {
+      "additionalProperties": false,
+      "description": "A Via end: `{via}`.",
+      "properties": {
+        "via": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "via"
+      ],
+      "type": "object"
+    },
+    "ViaRuleValues": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ZoneConnection"
+        },
+        {
+          "$ref": "#/$defs/TeardropValues"
+        }
+      ],
+      "description": "The two rule kinds with a nested `via` value use distinct typed shapes."
+    },
+    "ViaType": {
+      "additionalProperties": false,
+      "properties": {
+        "diameter": {
+          "$ref": "#/$defs/ViaDiameter"
+        },
+        "from": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "hole": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "micro": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "to": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "unused_layers": {
+          "$ref": "#/$defs/UnusedLayers"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uuid",
+        "from",
+        "to",
+        "hole",
+        "diameter"
+      ],
+      "type": "object"
+    },
+    "Waiver": {
+      "additionalProperties": false,
+      "description": "A recorded acceptance that one Violation is intentional, so checks stop reporting it.\n\nIt is stored in the Document that holds the objects involved, and matches a Violation\nof the same check whose objects are exactly these, in any order. Once those objects no\nlonger break the check together, it matches nothing.",
+      "properties": {
+        "author": {
+          "description": "Preference `user.name` at the instant this Waiver was created.",
+          "type": "string"
+        },
+        "check": {
+          "description": "The check id of the waived Violation, such as `unconnected_pin` or `clearance`.",
+          "type": "string"
+        },
+        "created": {
+          "description": "Milliseconds since the Unix epoch, UTC, from the injected Clock.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "objects": {
+          "description": "The UUIDs of the objects involved, sorted.",
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "reason": {
+          "description": "Why it is waived. Left out when empty.",
+          "type": "string"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uuid",
+        "check",
+        "objects",
+        "author",
+        "created"
+      ],
+      "type": "object"
+    },
+    "Zone": {
+      "additionalProperties": false,
+      "description": "A solid copper fill on one copper Layer, inside its outline, keeping clear of other\nNets' copper. Its fill is computed on demand and cached outside the Document. How it\njoins Pads and Vias of its Net comes from the `zone_connection` rule.",
+      "properties": {
+        "clearance": {
+          "description": "The gap kept to other Nets' copper. Left out, the clearance rule applies; set, the\nlarger of it and the rule applies.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "follows_outline": {
+          "description": "Whether the outline is the Board Outline, following its later edits; the fill\nkeeps the edge clearance from it. Left out when false.",
+          "type": "boolean"
+        },
+        "layer": {
+          "description": "The copper Layer it fills.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "locked": {
+          "description": "Locked against geometry changes; left out when false.",
+          "type": "boolean"
+        },
+        "min_island_area": {
+          "description": "Pieces of fill smaller than this, in square nanometres, are dropped, connected or\nnot.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "min_width": {
+          "description": "The narrowest copper the fill may leave: thinner necks are removed. Left out, the\nNet's `track_width` minimum.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "Its typed name, unique on the board. Left out, it shows a name derived from the\nboard's [`ZoneNameScheme`], which is never stored.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "net": {
+          "description": "Its PCB Net; left out for a fill on no Net.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pour_over": {
+          "$ref": "#/$defs/PourOver",
+          "description": "How the fill treats same-Net Zones and Tracks."
+        },
+        "priority": {
+          "description": "Where Zones overlap, the higher priority fills first and the others keep clear\nof it.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "remove_unconnected": {
+          "description": "Whether pieces of fill that touch no copper of the Net are dropped. No effect on a\nZone with no Net.",
+          "type": "boolean"
+        },
+        "shelved": {
+          "description": "Whether it is shelved: kept in the file but hidden from the canvas and skipped by\nfill, DRC, connectivity and outputs. Left out when false.",
+          "type": "boolean"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "vertices": {
+          "description": "The outline the fill stays inside; the last vertex joins the first. Empty while\nthe Zone [follows the Board Outline](Self::follows_outline).",
+          "items": {
+            "$ref": "#/$defs/Vertex"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "uuid",
+        "layer",
+        "pour_over",
+        "remove_unconnected",
+        "min_island_area",
+        "priority"
+      ],
+      "type": "object"
+    },
+    "ZoneConnection": {
+      "additionalProperties": false,
+      "description": "How a Zone fill joins a Pad of its own Net. Each value left out inherits from the\n`zone_connection` rule.",
+      "properties": {
+        "angle": {
+          "description": "0, 45 or 90 degrees in the Pad's frame.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "gap": {
+          "description": "The clear ring around a relieved or unconnected Pad.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "spoke_width": {
+          "description": "A length or coordinate in integer nanometres. Serialises as a bare integer.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "spokes": {
+          "description": "2 or 4.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "style": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConnectionStyle"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "ZoneCutout": {
+      "additionalProperties": false,
+      "description": "A Zone Cutout: removes the fill of every Zone on its copper Layer inside its outline,\nexactly to its edge. It belongs to no one Zone and is never plotted.",
+      "properties": {
+        "layer": {
+          "description": "The copper Layer whose Zones it cuts.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "uuid": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "vertices": {
+          "description": "The outline; the last vertex joins the first.",
+          "items": {
+            "$ref": "#/$defs/Vertex"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "uuid",
+        "layer",
+        "vertices"
+      ],
+      "type": "object"
+    },
+    "ZoneNameScheme": {
+      "description": "How a Zone with no typed name is named: its Net (`NONET` for none), its copper Layer\nas `Lxx` (copper number) or by name, and `Pxxx`, counting the Zones of that Net and\nLayer in priority order.",
+      "oneOf": [
+        {
+          "const": "NET_LXX_PXXX",
+          "description": "Such as `GND_L01_P000`.",
+          "type": "string"
+        },
+        {
+          "const": "LXX_NET_PXXX",
+          "description": "Such as `L01_GND_P000`.",
+          "type": "string"
+        },
+        {
+          "const": "NET_LAYERNAME_PXXX",
+          "description": "Such as `GND_Top_P000`.",
+          "type": "string"
+        },
+        {
+          "const": "LAYERNAME_NET_PXXX",
+          "description": "Such as `Top_GND_P000`.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A REDA PCB Document file (`.redapcb`).",
+  "properties": {
+    "board": {
+      "$ref": "#/$defs/BoardRow",
+      "description": "The board setup's identity."
+    },
+    "board_cutouts": {
+      "description": "Holes in the board material.",
+      "items": {
+        "$ref": "#/$defs/BoardCutout"
+      },
+      "type": "array"
+    },
+    "board_outline": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BoardOutline"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The board's edge; left out while the board has none."
+    },
+    "diff_pairs": {
+      "default": [],
+      "description": "The Differential Pairs, sorted by UUID; left out while the board has none. Names\nare unique, a Net is in at most one pair, and a pair's two Nets differ.",
+      "items": {
+        "$ref": "#/$defs/DiffPair"
+      },
+      "type": "array"
+    },
+    "dimensions": {
+      "default": [],
+      "description": "The Dimensions; left out while the board has none. Their values are derived.",
+      "items": {
+        "$ref": "#/$defs/Dimension"
+      },
+      "type": "array"
+    },
+    "footprint_copies": {
+      "default": [],
+      "description": "The part table: a copy of each Footprint in use, sorted by UUID.",
+      "items": {
+        "$ref": "#/$defs/FootprintCopyRow"
+      },
+      "type": "array"
+    },
+    "footprints": {
+      "default": [],
+      "description": "The placed Footprint instances, sorted by UUID.",
+      "items": {
+        "$ref": "#/$defs/FootprintInstance"
+      },
+      "type": "array"
+    },
+    "format": {
+      "const": 4,
+      "description": "The file-format version. REDA writes only the current one.",
+      "type": "integer"
+    },
+    "free_pads": {
+      "default": [],
+      "description": "Pads that belong to no Footprint, sorted by UUID; left out while there are none.",
+      "items": {
+        "$ref": "#/$defs/FreePad"
+      },
+      "type": "array"
+    },
+    "graphics": {
+      "description": "Lines, arcs and rectangles on copper, silkscreen and Mechanical Layers.",
+      "items": {
+        "$ref": "#/$defs/PcbGraphic"
+      },
+      "type": "array"
+    },
+    "grids": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GridsFile"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The grids stored with the board; left out while it has none."
+    },
+    "guides": {
+      "default": [],
+      "description": "The Guides the cursor snaps to, sorted by UUID; left out while the board has none.\nEditor aids: no output reads them.",
+      "items": {
+        "$ref": "#/$defs/Guide"
+      },
+      "type": "array"
+    },
+    "keepouts": {
+      "default": [],
+      "description": "The Keepouts; left out while the board has none.",
+      "items": {
+        "$ref": "#/$defs/Keepout"
+      },
+      "type": "array"
+    },
+    "layers": {
+      "$ref": "#/$defs/LayerSet",
+      "description": "The Layers, top to bottom. Objects name a Layer by its UUID."
+    },
+    "matched_groups": {
+      "default": [],
+      "description": "The Matched Groups, sorted by UUID; left out while the board has none. Names are\nunique, and every member is on the board.",
+      "items": {
+        "$ref": "#/$defs/MatchedGroup"
+      },
+      "type": "array"
+    },
+    "net_classes": {
+      "description": "The Net Classes besides the Default Net Class, which is not stored.",
+      "items": {
+        "$ref": "#/$defs/NetClass"
+      },
+      "type": "array"
+    },
+    "nets": {
+      "description": "The PCB Nets.",
+      "items": {
+        "$ref": "#/$defs/Net"
+      },
+      "type": "array"
+    },
+    "output_origin": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/OutputOrigin"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The Output Origin: the zero of a `relative` preset's Gerber, drill and CPL, and of\nthe editor's coordinates and grid; left out while it is not set."
+    },
+    "pcb": {
+      "$ref": "#/$defs/PcbRow",
+      "description": "The PCB Document's identity; it matches its entry in the Project file."
+    },
+    "rule_areas": {
+      "default": [],
+      "description": "The Rule Areas, sorted by UUID; left out while the board has none. Names and ranks\nare unique; rank 1 ranks highest.",
+      "items": {
+        "$ref": "#/$defs/RuleArea"
+      },
+      "type": "array"
+    },
+    "rules": {
+      "description": "The design rule records: one board-wide record per kind, and Net Class records.",
+      "items": {
+        "$ref": "#/$defs/DesignRule"
+      },
+      "type": "array"
+    },
+    "severities": {
+      "$ref": "#/$defs/DrcSeverities",
+      "description": "The severity of each DRC check."
+    },
+    "signal_paths": {
+      "default": [],
+      "description": "The Signal Paths, sorted by UUID; left out while the board has none. Names are\nunique. An end or hop that no longer resolves loads as it is: the path is broken.",
+      "items": {
+        "$ref": "#/$defs/SignalPath"
+      },
+      "type": "array"
+    },
+    "stackups": {
+      "description": "The board's physical build: one Stackup in v0.1.",
+      "items": {
+        "$ref": "#/$defs/Stackup"
+      },
+      "type": "array"
+    },
+    "texts": {
+      "description": "Free text on copper, silkscreen and Mechanical Layers.",
+      "items": {
+        "$ref": "#/$defs/PcbText"
+      },
+      "type": "array"
+    },
+    "tracks": {
+      "default": [],
+      "description": "The copper Track segments; left out while the board has none.",
+      "items": {
+        "$ref": "#/$defs/Track"
+      },
+      "type": "array"
+    },
+    "tuning_patterns": {
+      "default": [],
+      "description": "The Tuning Patterns, sorted by UUID; left out while the board has none. Each lists\nthe ordered UUIDs of its segments, which are rows in `tracks` on its Net and Layer\nand listed by no other pattern. Loading never makes copper.",
+      "items": {
+        "$ref": "#/$defs/TuningPattern"
+      },
+      "type": "array"
+    },
+    "vias": {
+      "default": [],
+      "description": "The Vias; left out while the board has none.",
+      "items": {
+        "$ref": "#/$defs/Via"
+      },
+      "type": "array"
+    },
+    "waivers": {
+      "default": [],
+      "description": "The Waivers of DRC Violations, sorted by UUID; left out while the board has none.",
+      "items": {
+        "$ref": "#/$defs/Waiver"
+      },
+      "type": "array"
+    },
+    "zone_cutouts": {
+      "default": [],
+      "description": "The Zone Cutouts; left out while the board has none.",
+      "items": {
+        "$ref": "#/$defs/ZoneCutout"
+      },
+      "type": "array"
+    },
+    "zones": {
+      "default": [],
+      "description": "The copper Zones (outlines and settings, never fills); left out while the board\nhas none.",
+      "items": {
+        "$ref": "#/$defs/Zone"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "format",
+    "pcb",
+    "layers",
+    "stackups",
+    "board",
+    "rules",
+    "severities",
+    "board_cutouts",
+    "net_classes",
+    "nets",
+    "texts",
+    "graphics"
+  ],
+  "title": "REDA PCB Document file",
+  "type": "object"
+}

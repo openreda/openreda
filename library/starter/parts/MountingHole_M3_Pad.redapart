@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "part": {"uuid":"1a21d727-dfca-41ae-9639-309d8abf4714","name":"MountingHole_M3_Pad","component_type":"mechanical","in_bom":false,"in_cpl":false},
   "footprints": [
     "8cef86d0-5480-4597-8542-ac0c2cbd9774"

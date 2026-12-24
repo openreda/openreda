@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use egui::{Align, Id, Layout, ScrollArea, Ui};
+use egui::{Id, ScrollArea, Ui};
 
 use super::{JobRunner, JobStatus, RunOutcome, RunReport};
 use crate::settings::{self, layout};
@@ -22,36 +22,15 @@ pub enum ReportAction {
 /// Draws the progress modal. Returns true when the user pressed Cancel.
 pub fn show_progress(ctx: &egui::Context, run: &JobRunner) -> bool {
     let mut cancel = false;
-    let step = run.step();
     crate::modal::Dialog::new(
         Id::NULL.with("job-run-progress"),
         tr!("output-job-running", job = run.job_name()),
     )
     .width(380.0)
     .show(ctx, |ui| {
-        let t = ui.tokens();
-        ui.add(widgets::progress(step.fraction).named(run.job_name()));
-        ui.add_space(t.space.stack);
-        ui.horizontal(|ui| {
-            // The percentage first, so a long message is cut rather than pushing it out.
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let percent = format!("{:.0}%", step.fraction.clamp(0.0, 1.0) * 100.0);
-                ui.label(t.ty.numeric_small.rich(percent).color(t.color.text.muted));
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    layout::muted(ui, &step.message);
-                });
-            });
-        });
+        run.run.show_progress(ui, run.job_name());
         crate::modal::buttons(ui, |ui| {
-            let cancelling = run.cancelling();
-            let label = if cancelling {
-                tr!("output-job-cancelling")
-            } else {
-                tr!("dialog-cancel")
-            };
-            cancel = ui
-                .add_enabled(!cancelling, widgets::button(label))
-                .clicked();
+            cancel = run.run.cancel_button(ui);
         });
     });
     cancel

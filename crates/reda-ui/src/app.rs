@@ -11,6 +11,7 @@ use egui::{Panel, ThemePreference, Ui, UiBuilder};
 use reda_engine::Engine;
 use reda_engine::model::{Scope, Uuid};
 use reda_engine::preferences;
+use reda_engine::render::gpu::{GpuContext, Memory};
 use serde_json::json;
 
 use crate::agents as bridge_ui;
@@ -38,6 +39,7 @@ use crate::shell::{InstalledFonts, Shell};
 use crate::start_page::StartAction;
 use crate::theme::TokensExt as _;
 use crate::user_preferences::Watcher;
+use crate::view3d::ViewMode;
 use crate::widgets::{self, Tooltip as _};
 use crate::writer::{CLOSE_LIMIT, Writer};
 use crate::{a11y, crash, keymap, tab_switcher, theme, title_bar, tr};
@@ -56,6 +58,7 @@ pub struct App {
     raise: Option<SettingsWindow>,
     /// The running Output Job, or the report of the last run.
     jobs: JobRuns,
+    saving: crate::view3d::saving::Saving,
     /// The Preferences generation the window last applied (theme, UI scale).
     applied_preferences: Option<u64>,
     /// Wakes the window when `preferences.toml` changes on disk.
@@ -107,6 +110,8 @@ pub struct App {
     /// The shortcut of a Command or Preset id, for the Palette (the Keymap's lookup).
     shortcuts: palette::ShortcutLookup,
     help: crate::help::Dialogs,
+    /// The Model Package window.
+    model_previews: crate::model_preview::ModelPreviews,
     /// A notice the Shell handed over (Import part's vendor terms), shown until OK.
     notice: Option<String>,
     /// The open schematic dialog (Find, Re-annotate…), if any.
@@ -139,6 +144,7 @@ impl App {
             settings: SettingsWindows::default(),
             raise: None,
             jobs: JobRuns::default(),
+            saving: Default::default(),
             applied_preferences: None,
             preferences_watcher: None,
             watch_preferences: false,
@@ -148,6 +154,7 @@ impl App {
             os_allows_motion: true,
             desktop_moves_pointer: true,
             help: Default::default(),
+            model_previews: Default::default(),
             palette: None,
             palette_recent: Vec::new(),
             dialogs: {
@@ -164,6 +171,7 @@ impl App {
                 crate::pcb::dxf_export::register(&mut dialogs);
                 crate::pcb::step_export::register(&mut dialogs);
                 crate::view3d::save_image::register_dialog(&mut dialogs);
+                crate::model_preview::register_dialog(&mut dialogs);
                 crate::footprint_editor::model_files::register(&mut dialogs);
                 crate::grid::custom_dialog::register(&mut dialogs);
                 dialogs
@@ -278,6 +286,11 @@ impl App {
 
     pub fn shell(&self) -> &Shell {
         &self.shell
+    }
+
+    /// The Model Package window, while it is open.
+    pub fn model_preview(&self) -> Option<&crate::model_preview::ModelPreview> {
+        self.model_previews.preview()
     }
 
     pub fn shell_mut(&mut self) -> &mut Shell {
@@ -404,6 +417,7 @@ impl App {
         }
         self.handle_requests(&ctx);
         self.help.show(&ctx, self.shell.engine());
+        self.model_previews.show(&ctx, &mut self.shell);
         crate::similar::show(&ctx, &mut self.shell);
         crate::pcb::fanout::show(&ctx, &mut self.shell);
         let windows = crate::panels::violation_details::show(&ctx, &self.shell);
@@ -459,6 +473,7 @@ impl App {
             self.jobs.run_from_dialog(&ctx, &mut self.shell, dialog);
         }
         self.jobs.show(&ctx, &mut self.shell);
+        self.saving.poll(&mut self.shell);
         if let Some(JournalAction::Export) = frame.journal {
             self.files.start(&ctx, Pick::ExportJournal);
         }
@@ -474,6 +489,17 @@ impl App {
             self.shell.report(tr!("error-command", error = e.message));
         }
         crate::impedance_moved::show(&ctx, &mut self.shell);
+        crate::interrupted_save::show(&ctx, &mut self.shell);
+        crate::inspection::show(&ctx, &mut self.shell);
+        if let Some(path) = crate::upgrade_backups::show(&ctx, &mut self.shell, &mut self.files) {
+            // Unsaved edits of the open Project are asked about first.
+            self.open_project(&path);
+        }
+        // The Model it opened is in front of it.
+        if self.model_previews.preview().is_none() {
+            crate::drafts::show(&ctx, &mut self.shell, &mut self.files);
+        }
+        crate::format_upgrade::show(&ctx, &mut self.shell, &mut self.files);
         self.show_relink_confirm(&ctx);
         if let Some((id, params)) = crate::pcb::placement_bar::dialogs(&ctx, &mut self.shell) {
             let _ = self.shell.run_reporting(&id, params);
@@ -486,6 +512,7 @@ impl App {
             let _ = self.shell.run_reporting(&id, params);
         }
         self.show_notice(&ctx);
+        self.show_settings_notice(&ctx);
         if let Some(dialog) = &mut self.schematic_dialog
             && !dialog.show(&ctx, &mut self.shell)
         {
@@ -557,8 +584,18 @@ impl App {
 
     /// Draws the closing prompt and carries out its answer.
     fn show_closing(&mut self, ctx: &egui::Context) {
-        let Some(answer) = crate::closing_dialog::show(ctx, &mut self.closing) else {
-            return;
+        // A save the prompt asked for may itself wait for an answer, and goes on with it.
+        let answered = self.shell.take_format_upgrade_answer();
+        let answer = match self.closing.waits_for_upgrade() {
+            true if self.shell.format_upgrade().is_some() => return,
+            true => match self.closing.upgrade_answered(answered) {
+                Some(answer) => answer,
+                None => return,
+            },
+            false => match crate::closing_dialog::show(ctx, &mut self.closing) {
+                Some(answer) => answer,
+                None => return,
+            },
         };
         match (self.closing).answer(&mut self.shell, &mut self.settings, answer) {
             Some(Then::Run(id, params)) => {
@@ -582,8 +619,9 @@ impl App {
         if let Some(wait) = self.shell.tick_recovery(Instant::now()) {
             ctx.request_repaint_after(wait);
         }
-        // The background Zone refill: keep its fills when it ends.
-        if self.shell.poll_zone_refill() {
+        // The background Zone refill, and an own Library collection being checked: keep what they
+        // give when they end.
+        if self.shell.poll_zone_refill() | self.shell.poll_library_file() {
             ctx.request_repaint_after(std::time::Duration::from_millis(50));
         }
         if let Some(prompt) = self.shell.recovery_prompt() {
@@ -630,6 +668,11 @@ impl App {
             || self.palette.is_some()
             || self.params_dialog.is_some()
             || self.schematic_dialog.is_some()
+            || self.model_previews.preview().is_some()
+            || self.shell.unopened().is_some()
+            || self.shell.inspection().is_some()
+            || self.shell.upgrade_backups().is_some()
+            || self.shell.drafts().is_some()
     }
 
     /// Runs what the Keymap binds to the keys pressed this frame. Text fields and dialogs
@@ -948,6 +991,11 @@ impl App {
         self.params_dialog = Some(Box::new(dialog));
     }
 
+    /// Whether Save image… is still drawing an image.
+    pub fn saving_image(&self) -> bool {
+        self.saving.busy()
+    }
+
     /// The open params dialog, for tests that look inside.
     pub fn params_dialog(&self) -> Option<&dyn ParamsDialog> {
         self.params_dialog.as_deref()
@@ -1026,6 +1074,15 @@ impl App {
                     self.params_dialog = None;
                     return;
                 }
+                if id == crate::view3d::save_image::COMMAND {
+                    let wake = ctx.clone();
+                    let wake = move || wake.request_repaint();
+                    match self.saving.start(&mut self.shell, params, wake) {
+                        Ok(()) => self.params_dialog = None,
+                        Err(e) => dialog.failed(&e),
+                    }
+                    return;
+                }
                 match self.shell.run_reporting(&id, params) {
                     Ok(out) => {
                         if let Some((next, params)) = dialog.then(&out) {
@@ -1065,6 +1122,32 @@ impl App {
         }
     }
 
+    /// Shows what of an earlier REDA's settings was reset, until OK.
+    fn show_settings_notice(&mut self, ctx: &egui::Context) {
+        if self.shell.settings_notice.is_empty() {
+            return;
+        }
+        let mut close = false;
+        let id = egui::Id::NULL.with("settings_notice");
+        let modal = crate::modal::Dialog::new(id, tr!("settings-notice-title"))
+            .width(560.0)
+            .show(ctx, |ui| {
+                egui::ScrollArea::vertical()
+                    .max_height(320.0)
+                    .show(ui, |ui| {
+                        for line in &self.shell.settings_notice {
+                            ui.label(line);
+                        }
+                    });
+                crate::modal::buttons(ui, |ui| {
+                    close = ui.add(widgets::button(tr!("notice-ok"))).clicked();
+                });
+            });
+        if close || modal.should_close() {
+            self.shell.settings_notice.clear();
+        }
+    }
+
     fn open_new_project(&mut self) {
         let (presets, default) = self.shell.fab_preset_choices();
         let index = self.shell.library_index();
@@ -1074,6 +1157,13 @@ impl App {
     fn collect_picked_files(&mut self) {
         match self.files.poll() {
             Some((Pick::OpenProject, path)) => self.open_project(&path),
+            Some((Pick::Inspect, path)) => self.shell.inspect(Some(path)),
+            Some((pick @ (Pick::BackupRestore | Pick::BackupExport), path)) => {
+                crate::upgrade_backups::picked(&mut self.shell, pick, &path);
+            }
+            Some((pick @ (Pick::DraftPhoto | Pick::GeneratorScript | Pick::DraftExport), path)) => {
+                crate::drafts::picked(&mut self.shell, pick, &path);
+            }
             Some((Pick::ExportJournal, path)) => {
                 let _ = self.shell.export_journal(&path);
             }
@@ -1083,6 +1173,16 @@ impl App {
             Some((Pick::NewProjectLocation, path)) => {
                 if let Some(form) = &mut self.new_project {
                     form.location = path.display().to_string();
+                }
+            }
+            Some((Pick::UpgradeBackups, path)) => {
+                if let Some(ask) = self.shell.format_upgrade_mut() {
+                    ask.backup_root = path.display().to_string();
+                }
+            }
+            Some((Pick::UpgradeDestination, path)) => {
+                if let Some(ask) = self.shell.format_upgrade_mut() {
+                    ask.destination = Some(path.display().to_string());
                 }
             }
             Some((Pick::LibraryFolder, path)) => {
@@ -1112,6 +1212,7 @@ impl App {
                 | Pick::ExportStep
                 | Pick::SaveImage
                 | Pick::AttachModel
+                | Pick::ModelPackage
                 | Pick::SaveModel,
                 _,
             ))
@@ -1170,7 +1271,12 @@ impl App {
 
     /// Carries out what the view Commands asked of the window.
     fn handle_requests(&mut self, ctx: &egui::Context) {
-        for request in bars::take_requests(self.shell.engine()) {
+        let requests = bars::take_requests(self.shell.engine());
+        if !requests.is_empty() {
+            // This frame is drawn already, and one an agent asked for moves no pointer.
+            ctx.request_repaint();
+        }
+        for request in requests {
             match request {
                 Request::NewProject => self.open_new_project(),
                 Request::Palette => self.open_palette(""),
@@ -1205,6 +1311,17 @@ impl App {
                 }),
                 Request::UiScale(scale) => ctx.set_zoom_factor(scale as f32),
                 Request::About => self.help.open_about(),
+                Request::ModelPackage(what) => {
+                    let libraries = self.shell.engine().library_folders();
+                    let proofs = self.shell.engine().mesh_cache().proofs().clone();
+                    self.model_previews.open(ctx, *what, libraries, proofs);
+                }
+                Request::Inspect(None) if self.shell.engine().project().is_none() => {
+                    self.files.start(ctx, Pick::Inspect);
+                }
+                Request::Inspect(path) => self.shell.inspect(path),
+                Request::Drafts(draft) => self.shell.open_drafts(draft),
+                Request::UpgradeBackups => self.shell.open_upgrade_backups(),
                 Request::Schematic(DialogKind::ExportPdf) => {
                     let name = schematic_dialogs::pdf_file_name(&self.shell);
                     self.files.start_save(ctx, Pick::ExportPdf, name);
@@ -1221,6 +1338,7 @@ impl App {
                 Request::KeyboardShortcuts => {
                     self.open_preferences(Some(PageId::KEYBOARD_SHORTCUTS))
                 }
+                Request::View3dPreferences => self.open_preferences(Some(PageId::VIEW_3D)),
                 Request::ViewMode(document, mode) => self.shell.set_view_mode(document, mode),
                 Request::View3d(document, ask) => self.shell.ask_3d(document, ask),
             }
@@ -1286,8 +1404,7 @@ impl App {
         match (self.shell.message(), self.shell.note()) {
             (Some(message), _) => {
                 let message = t.ty.small.rich(message).color(t.color.error.text);
-                ui.add_space(widgets::STATUS_ITEM_PAD);
-                ui.label(message);
+                status_text(ui, message);
                 if ui
                     .add(widgets::status_item(tr!("status-dismiss")))
                     .clicked()
@@ -1297,8 +1414,7 @@ impl App {
             }
             (None, Some(note)) => {
                 let note = t.ty.small.rich(note).color(t.color.text.muted);
-                ui.add_space(widgets::STATUS_ITEM_PAD);
-                ui.label(note);
+                status_text(ui, note);
                 if ui
                     .add(widgets::status_item(tr!("status-dismiss")))
                     .clicked()
@@ -1347,12 +1463,14 @@ impl App {
         }
     }
 
-    /// Frees the GPU state of canvases whose tabs closed.
+    /// Frees the GPU state of canvases whose tabs closed, and says which boards are on
+    /// screen in 3D, whose memory is the last to be given up.
     fn drop_closed_canvases(&self) {
         let Some(render_state) = &self.render_state else {
             return;
         };
-        let keep: Vec<egui::Id> = self.shell.document_tabs().iter().map(canvas_id).collect();
+        let tabs = self.shell.document_tabs().iter().map(canvas_id);
+        let keep: Vec<egui::Id> = tabs.chain(self.model_previews.canvas()).collect();
         if let Some(res) = render_state
             .renderer
             .write()
@@ -1360,6 +1478,12 @@ impl App {
             .get_mut::<CanvasResources>()
         {
             res.retain(&keep);
+            let layout = self.shell.layout();
+            let shown = (self.shell.document_tabs().iter())
+                .filter(|t| t.mode == ViewMode::ThreeD || t.view3d.is_some())
+                .filter(|t| layout.is_shown(&t.tab));
+            let shown = shown.map(canvas_id).chain(self.model_previews.canvas());
+            res.note_shown(shown.collect());
         }
     }
 }
@@ -1406,19 +1530,46 @@ fn theme_value(ctx: &egui::Context) -> &'static str {
     }
 }
 
+/// The window's GPU setup: egui's own, with what the 3D view's qualities need of the device
+/// where the GPU has it.
+fn wgpu_options() -> egui_wgpu::WgpuConfiguration {
+    let mut options = egui_wgpu::WgpuConfiguration::default();
+    if let egui_wgpu::WgpuSetup::CreateNew(setup) = &mut options.wgpu_setup {
+        let usual = setup.device_descriptor.clone();
+        setup.device_descriptor = Arc::new(move |adapter| {
+            let mut device = usual(adapter);
+            device.required_features |= reda_engine::render::gpu::wanted_features(adapter);
+            device
+        });
+    }
+    options
+}
+
 /// Makes the canvas pipelines for a window drawn with `render_state`. The window (or a
 /// test harness) must call this once before the first canvas paints.
 pub fn install_canvas(render_state: &egui_wgpu::RenderState, sample_count: u32) {
-    let resources = CanvasResources::new(
-        &render_state.device,
-        render_state.target_format,
-        sample_count,
+    let context = GpuContext::new(
+        &render_state.adapter,
+        render_state.device.clone(),
+        render_state.queue.clone(),
+        Memory::process(),
     );
+    context.memory().note_window(&context);
+    let resources = CanvasResources::new(context, render_state.target_format, sample_count);
     render_state
         .renderer
         .write()
         .callback_resources
         .insert(resources);
+}
+
+/// Draws every 3D view at rest in one go from now on, in place of piece by piece, for a test
+/// that takes one picture of the window. Call it after [`install_canvas`].
+pub fn draw_views_whole(render_state: &egui_wgpu::RenderState) {
+    let mut renderer = render_state.renderer.write();
+    if let Some(canvas) = (renderer.callback_resources).get_mut::<CanvasResources>() {
+        canvas.draw_whole();
+    }
 }
 
 /// Opens the REDA window on `engine` and runs until it closes. `fonts` supplies installed
@@ -1441,6 +1592,7 @@ pub fn run(
     let options = eframe::NativeOptions {
         viewport: title_bar::viewport(startup, viewport),
         renderer: eframe::Renderer::Wgpu,
+        wgpu_options: wgpu_options(),
         ..Default::default()
     };
     // Kept past the window, to wait for its writes.
@@ -1485,4 +1637,16 @@ pub fn run(
         std::process::exit(1);
     }
     ran
+}
+/// The room a message leaves for its Dismiss button in the status bar, in points.
+const DISMISS_WIDTH: f32 = 80.0;
+
+/// A message in the status bar, cut short where the bar is full: hovering shows all of it.
+fn status_text(ui: &mut Ui, text: egui::RichText) {
+    ui.add_space(widgets::STATUS_ITEM_PAD);
+    let dismiss = ui.tokens().size.of(DISMISS_WIDTH);
+    ui.scope(|ui| {
+        ui.set_max_width((ui.available_width() - dismiss).max(0.0));
+        ui.add(egui::Label::new(text).truncate());
+    });
 }

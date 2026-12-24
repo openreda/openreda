@@ -22,13 +22,13 @@ pub(super) fn show(
         return template_menu(ui, entry);
     }
     let mut picked = None;
-    if let Some(part) = &entry.part
+    if entry.kind == ElementKind::Part
         && target != Placing::Nowhere
         && ui
             .add(widgets::menu_item(tr!("library-menu-place")))
             .clicked()
     {
-        picked = place(target, part, None, part.footprints.first().copied()).map(Do::Out);
+        picked = place(target, entry.uuid, None, entry.footprints.first().copied()).map(Do::Out);
     }
     if ui
         .add(widgets::menu_item(tr!("library-menu-edit")))
@@ -53,7 +53,7 @@ pub(super) fn show(
     {
         picked = Some(Do::WhereUsed(entry.uuid));
     }
-    if entry.part.is_some()
+    if entry.kind == ElementKind::Part
         && status.is_some_and(|s| s.placed > 0)
         && ui
             .add(widgets::menu_item(tr!("library-menu-update")))
@@ -76,10 +76,7 @@ pub(super) fn show(
             json!({ "element": entry.uuid }),
         )));
     }
-    if let Some(url) = entry
-        .part
-        .as_ref()
-        .and_then(|p| datasheet(&p.fields.datasheet))
+    if let Some(url) = datasheet(&entry.datasheet)
         && ui
             .add(widgets::menu_item(tr!("library-menu-datasheet")))
             .clicked()

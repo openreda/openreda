@@ -2,12 +2,14 @@
 
 use reda_command::{Command, CommandError, Context, Kind, Length, Meta, Registry};
 use reda_model::{
-    BoardImagesOptions, DocumentKind, DxfEntry, DxfOptions, DxfUnit, FaceView,
+    Antialiasing, BoardImagesOptions, DocumentKind, DxfEntry, DxfOptions, DxfUnit, FaceView,
     NAME_TEMPLATE_TOKENS, NameTemplate, NotFittedPaste, Object, OutputJob, Outputs, PdfColour,
-    Project, RenderBackground, RenderShow, StepOptions, Uuid,
+    Project, RenderBackground, RenderShow, Shadows, StepOptions, Uuid,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+
+use crate::StepProblem;
 
 /// Adds every Output Job Command.
 pub fn register_all(registry: &mut Registry) {
@@ -43,6 +45,19 @@ pub struct JobCreated {
     pub uuid: Uuid,
     /// Its name.
     pub name: String,
+    /// What was asked for and not done: a retired option.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub problems: Vec<StepProblem>,
+}
+
+/// An edited job, and what was asked for and not done.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct JobEdited {
+    #[serde(flatten)]
+    pub job: OutputJob,
+    /// A retired option among the params.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub problems: Vec<StepProblem>,
 }
 
 /// Which outputs to write; each one left out keeps its current value (on for a new job).
@@ -234,8 +249,10 @@ pub struct StepParam {
     /// Write Not Fitted Components too.
     #[serde(default)]
     pub include_not_fitted: Option<bool>,
-    /// Write a Stand-in Body for each Component with no Body.
+    /// Deprecated and without effect: Stand-in Bodies are no longer made. `true` is listed
+    /// in `problems`.
     #[serde(default)]
+    #[schemars(extend("deprecated" = true))]
     pub stand_ins: Option<bool>,
     /// Text put in front of every product name; `null` or empty clears it.
     #[serde(default, deserialize_with = "nullable")]
@@ -244,6 +261,12 @@ pub struct StepParam {
 }
 
 impl StepParam {
+    /// What of it is not followed: `stand_ins: true`.
+    fn problems(step: Option<&StepParam>) -> Vec<StepProblem> {
+        let asked = step.is_some_and(|s| s.stand_ins == Some(true));
+        (asked.then(StepProblem::stand_ins_retired).into_iter()).collect()
+    }
+
     /// Applies the keys given to `options`, refusing a diameter that is not positive at
     /// `<at>/skip_holes_under`.
     pub fn apply(self, options: &mut StepOptions, at: &str) -> Result<(), CommandError> {
@@ -255,9 +278,6 @@ impl StepParam {
         }
         if let Some(value) = self.include_not_fitted {
             options.include_not_fitted = value;
-        }
-        if let Some(value) = self.stand_ins {
-            options.stand_ins = value;
         }
         if let Some(value) = self.name_prefix {
             options.name_prefix = value.filter(|p| !p.is_empty());
@@ -304,6 +324,15 @@ pub struct BoardImagesParam {
     /// Draw Not Fitted Components too.
     #[serde(default)]
     pub include_not_fitted: Option<bool>,
+    /// Draw the manufacturers' logos that Parts brought with them.
+    #[serde(default)]
+    pub logos: Option<bool>,
+    /// How the edges are smoothed, as `document.render` takes it.
+    #[serde(default)]
+    pub antialiasing: Option<Antialiasing>,
+    /// How the shadows are drawn, as `document.render` takes it.
+    #[serde(default)]
+    pub shadows: Option<Shadows>,
 }
 
 /// The largest Board Image side, as `document.render` takes it.
@@ -347,6 +376,15 @@ impl BoardImagesParam {
         }
         if let Some(value) = self.include_not_fitted {
             options.include_not_fitted = value;
+        }
+        if let Some(value) = self.logos {
+            options.logos = value;
+        }
+        if let Some(antialiasing) = self.antialiasing {
+            options.antialiasing = antialiasing;
+        }
+        if let Some(shadows) = self.shadows {
+            options.shadows = shadows;
         }
         Ok(())
     }
@@ -489,12 +527,13 @@ pub struct JobAddParams {
     #[serde(default)]
     pub dxf: Option<DxfParam>,
     /// What the STEP output writes: `via_holes` (off), `skip_holes_under` (none),
-    /// `include_not_fitted` (off), `stand_ins` (on) and `name_prefix` (none).
+    /// `include_not_fitted` (off) and `name_prefix` (none).
     #[serde(default)]
     pub step: Option<StepParam>,
     /// What the Board images output draws: `views` (`three_quarter`, `top` and `bottom`),
-    /// `size` (2048), `background` (`transparent`), `show` (everything on) and
-    /// `include_not_fitted` (off).
+    /// `size` (2048), `background` (`transparent`), `show` (everything on),
+    /// `include_not_fitted` (off), `logos` (on), `antialiasing` (`progressive_32`) and
+    /// `shadows` (`area_64_ao`).
     #[serde(default)]
     pub board_images: Option<BoardImagesParam>,
 }
@@ -534,6 +573,7 @@ impl Command for JobAdd {
                 unique_name(project, &preset.name)
             }
         };
+        let problems = StepParam::problems(p.step.as_ref());
         let uuid = cx.new_id();
         let project = cx.project()?;
         let mut job = new_job(uuid, name, pcb, p.fab_preset);
@@ -551,6 +591,7 @@ impl Command for JobAdd {
         let created = JobCreated {
             uuid: job.uuid,
             name: job.name.clone(),
+            problems,
         };
         cx.tx()?.insert(Object::OutputJob(job))?;
         Ok(created)
@@ -591,11 +632,12 @@ pub struct JobSetParams {
     #[serde(default)]
     pub dxf: Option<DxfParam>,
     /// What the STEP output writes: `via_holes`, `skip_holes_under`,
-    /// `include_not_fitted`, `stand_ins` and `name_prefix`; each key left out is kept.
+    /// `include_not_fitted` and `name_prefix`; each key left out is kept.
     #[serde(default)]
     pub step: Option<StepParam>,
     /// What the Board images output draws: `views`, `size`, `background`, `show` (merged
-    /// key by key) and `include_not_fitted`; each key left out is kept.
+    /// key by key), `include_not_fitted`, `logos`, `antialiasing` and `shadows`; each key
+    /// left out is kept.
     #[serde(default)]
     pub board_images: Option<BoardImagesParam>,
 }
@@ -607,7 +649,8 @@ impl Command for JobSet {
         description: "Changes an Output Job's name, PCB Document, Fab Preset copy, outputs, \
                       destination, name template, Not Fitted paste, schematic PDF colour, \
                       DXF entries and unit, STEP options or Board images (`views`, `size`, \
-                      `background`, `show`, `include_not_fitted`). \
+                       `background`, `show`, `include_not_fitted`, `logos`, \
+                       `antialiasing`, `shadows`). \
                       Values left out are kept; an empty `destination` restores \
                       the default. Returns the job.",
         category: "output",
@@ -615,9 +658,10 @@ impl Command for JobSet {
         kind: Kind::Edit,
     };
     type Params = JobSetParams;
-    type Output = OutputJob;
+    type Output = JobEdited;
 
-    fn run(&self, cx: &mut Context<'_>, p: JobSetParams) -> Result<OutputJob, CommandError> {
+    fn run(&self, cx: &mut Context<'_>, p: JobSetParams) -> Result<JobEdited, CommandError> {
+        let problems = StepParam::problems(p.step.as_ref());
         let project = cx.project()?;
         let mut job = job(project, p.job)?;
         if let Some(name) = p.name {
@@ -643,7 +687,7 @@ impl Command for JobSet {
         }
         .apply(project, &mut job)?;
         cx.tx()?.replace(Object::OutputJob(job.clone()))?;
-        Ok(job)
+        Ok(JobEdited { job, problems })
     }
 }
 
@@ -679,6 +723,7 @@ impl Command for JobDuplicate {
         let created = JobCreated {
             uuid: copy.uuid,
             name: copy.name.clone(),
+            problems: Vec::new(),
         };
         cx.tx()?.insert(Object::OutputJob(copy))?;
         Ok(created)

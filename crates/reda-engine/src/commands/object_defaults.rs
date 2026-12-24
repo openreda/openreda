@@ -64,20 +64,6 @@ fn kind_of(kind: Option<KindId>) -> Result<Option<&'static DefaultsKind>, Comman
     })
 }
 
-/// `path`, made absolute against the Project folder.
-fn resolve(cx: &mut Context<'_>, path: PathBuf) -> Result<PathBuf, CommandError> {
-    if path.is_absolute() {
-        return Ok(path);
-    }
-    match &cx.session()?.location {
-        Some(folder) => Ok(folder.join(path)),
-        None => Err(CommandError::invalid_params(
-            "/path",
-            "no Project folder to put a relative path in: give an absolute path",
-        )),
-    }
-}
-
 pub struct DefaultsReset;
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -138,7 +124,7 @@ impl Command for DefaultsSave {
 
     fn run(&self, cx: &mut Context<'_>, p: SaveParams) -> Result<Value, CommandError> {
         let kind = kind_of(p.kind)?;
-        let path = resolve(cx, p.path)?;
+        let path = p.path;
         let dirs = user_dirs(cx)?;
         let saved = defaults_file::save(&dirs, &path, kind)?;
         Ok(json!({ "path": path, "kinds": saved.kinds, "entries": saved.entries }))
@@ -171,8 +157,14 @@ impl Command for DefaultsLoad {
     type Params = LoadParams;
     type Output = Value;
 
+    fn needs(&self, params: &serde_json::Value) -> Vec<reda_command::Need> {
+        let mut needs = vec![reda_command::Need::own(reda_command::Permission::FileWrite)];
+        needs.extend(reda_command::Need::reads(params, &["path"]));
+        needs
+    }
+
     fn run(&self, cx: &mut Context<'_>, p: LoadParams) -> Result<Value, CommandError> {
-        let path = resolve(cx, p.path)?;
+        let path = p.path;
         let dirs = user_dirs(cx)?;
         let loaded = defaults_file::load(&dirs, &path)?;
         Ok(json!({

@@ -199,6 +199,8 @@ pub struct Solid {
     /// Whether its shells are closed ones. A closed solid whose every face meshed gives a
     /// closed mesh.
     pub closed: bool,
+    /// Whether a shell faced the wrong way in the file, and was turned over to be drawn.
+    pub turned: bool,
     pub mesh: Mesh,
 }
 
@@ -457,6 +459,7 @@ impl Mesher<'_> {
         let solid_colour = self.colours.get(&item).copied();
         let mut mesh = Mesh::default();
         let mut closed = true;
+        let mut turned = false;
         let mut failed = 0;
         let mut first_failure: Option<String> = None;
         for u in &shells {
@@ -492,6 +495,7 @@ impl Mesher<'_> {
                 let v = shell_mesh.volume();
                 if (v < 0.0) != u.void {
                     shell_mesh.reverse();
+                    turned = true;
                 }
             }
             let base = mesh.positions.len() as u32;
@@ -528,6 +532,7 @@ impl Mesher<'_> {
             item,
             colour: solid_colour,
             closed,
+            turned,
             mesh,
         })
     }

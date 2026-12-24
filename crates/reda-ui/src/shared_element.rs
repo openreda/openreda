@@ -124,7 +124,7 @@ pub fn hold(shell: &mut Shell, id: &str, params: &Value) -> bool {
     }
     let index = shell.library_index();
     let parts: Vec<String> = (index.parts_using(element).iter())
-        .map(|hit| format!("{} / {}", hit.library.info.name, hit.part.name))
+        .map(|hit| format!("{} / {}", hit.library.info.name, hit.part.name()))
         .collect();
     if parts.len() < 2 {
         state_mut(shell).approved.insert(element);

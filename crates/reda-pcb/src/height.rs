@@ -4,8 +4,8 @@
 //! all read these, so they agree.
 //!
 //! A Component's height is its Footprint copy's `height`, measured outward from the board
-//! surface on its side. There is no stand-in value: the Stand-in Body's 1 mm is a display
-//! fallback and never a height. Not Fitted Components are not checked.
+//! surface on its side. Nothing is assumed for one without a `height`. Not Fitted Components
+//! are not checked.
 
 use reda_model::geom::Nm;
 use reda_model::{FootprintInstance, Keepout, PcbDocument, RuleField, RuleKind, Side, Uuid};

@@ -1,0 +1,21 @@
+[package]
+name = "reda-package"
+description = "REDA's own Model format: reading, checking and measuring native packages."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+reda-model = { path = "../reda-model" }
+serde.workspace = true
+serde_json.workspace = true
+
+[features]
+# Small made-up packages for tests ([`synthetic`]); never enabled by a shipped crate.
+synthetic = []
+
+[lints]
+workspace = true

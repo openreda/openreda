@@ -9,19 +9,24 @@ repository.workspace = true
 publish.workspace = true
 
 [features]
-# The wgpu backend and PNG output. Off by default so the Scene builds for wasm32; the engine
+# The wgpu backend. Off by default so the Scene builds for wasm32; the engine
 # turns it on for native targets.
-gpu = ["dep:wgpu", "dep:png"]
+gpu = ["dep:wgpu", "dep:smaa"]
 
 [dependencies]
 i_triangle.workspace = true
-png = { workspace = true, optional = true }
+image.workspace = true
+png.workspace = true
 reda-command = { path = "../reda-command" }
 reda-model = { path = "../reda-model" }
 reda-text = { path = "../reda-text" }
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# SMAA for the 3D view: a port of its authors' shader with
+# their lookup tables, MIT. Below it are wgpu, and pp-rs and unicode-xid through naga's GLSL
+# reader.
+smaa = { workspace = true, optional = true }
 wgpu = { workspace = true, optional = true }
 
 [lints]

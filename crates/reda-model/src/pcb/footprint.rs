@@ -6,7 +6,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::Side;
-use crate::{ComponentRef, ComponentType, Fields, Package, TextStyle, Uuid};
+use crate::{Appearance, ComponentRef, ComponentType, Fields, Package, TextStyle, Uuid};
 
 /// One Footprint placed on the board.
 ///
@@ -47,6 +47,9 @@ pub struct FootprintInstance {
     pub in_cpl: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     pub not_fitted: bool,
+    /// How it looks, as last synced from its Component.
+    #[serde(default, skip_serializing_if = "Appearance::is_default")]
+    pub appearance: Appearance,
     /// Sparse placement/style overrides, sorted by the UUID of the Footprint text entry.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub text_overrides: Vec<TextOverride>,

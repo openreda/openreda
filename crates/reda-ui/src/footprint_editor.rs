@@ -13,7 +13,8 @@
 //! - The canvas has a board's 2D | 3D switch and `3` / `2` keys: in 3D it shows the
 //!   Footprint on a piece of board ([`crate::view3d::footprint`]), where a click selects a
 //!   Body, Pad, graphic or text. The panel beside it lists the Bodies and edits the
-//!   selected one by numbers ([`bodies`]).
+//!   selected one by numbers ([`bodies`]), and links the contacts of a native Model to
+//!   the Pads ([`contacts`]).
 //!
 //! The settings and what is in flight are view state; the Footprint changes only through
 //! `library.footprint.*` Commands, which the engine refuses for a read-only (starter
@@ -22,6 +23,7 @@
 //! [`element_editor`]: crate::element_editor
 
 mod bodies;
+mod contacts;
 pub mod inspector;
 pub mod model_files;
 mod preview;

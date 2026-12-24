@@ -1,7 +1,8 @@
 //! The camera a 3D view and a Board Image look at a Scene through
 //! (board-image.md#parameters-in-3d): a turntable
-//! about the board's normal that tilts from straight above to straight below and never
-//! rolls, looking at a target point, in orthographic or perspective.
+//! about the board's normal that tilts from straight above to straight below, looking at a
+//! target point, in orthographic or perspective. The 3D view never rolls it; a view an agent
+//! asks for by its up vector may.
 //!
 //! Coordinates are the Scene's: board millimetres, x and y as in 2D (y up), z up out of
 //! the top. A view's size is in whatever units it is drawn in (egui points for the 3D
@@ -10,15 +11,16 @@
 pub use reda_model::FaceView;
 
 use crate::scene::Bounds3;
-use crate::vec3::{dist, dot, sub};
+use crate::vec3::{dist, dot, sub, unit};
 
 /// The three-quarter view entering tilts to: turned a little and tilted towards the
 /// board's front (−Y).
 pub const THREE_QUARTER: Turn = Turn {
     yaw: -0.35,
     tilt: 0.67,
+    roll: 0.0,
 };
-/// The vertical field of view in perspective.
+/// The vertical field of view of the 3D view in perspective.
 pub const FIELD_OF_VIEW: f64 = 35.0 * std::f64::consts::PI / 180.0;
 /// How much of the view a fitted box fills, its longer way.
 pub const FIT_SHARE: f64 = 0.9;
@@ -47,7 +49,7 @@ impl Projection {
     }
 }
 
-/// Which way the camera faces: its turn about the board's normal and its tilt.
+/// Which way the camera faces: its turn about the board's normal, its tilt and its roll.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Turn {
     /// The turn about the board's normal (+z), radians; 0 has the board's +Y up on screen.
@@ -55,6 +57,9 @@ pub struct Turn {
     /// The tilt from straight above, radians: 0 looks straight down at the top, π
     /// straight up at the bottom.
     pub tilt: f64,
+    /// How far up on screen leans to the left after that, radians; 0 keeps the board's normal
+    /// upright.
+    pub roll: f64,
 }
 
 /// The camera's axes in board coordinates: screen right, screen up, and the way it
@@ -80,7 +85,11 @@ impl Turn {
             FaceView::Right => (FRAC_PI_2, FRAC_PI_2),
             FaceView::ThreeQuarter => return THREE_QUARTER,
         };
-        Turn { yaw, tilt }
+        Turn {
+            yaw,
+            tilt,
+            roll: 0.0,
+        }
     }
 
     pub fn basis(self) -> Basis {
@@ -88,11 +97,37 @@ impl Turn {
         let (st, ct) = self.tilt.sin_cos();
         // At yaw 0: right +X; forward and up turn about X as the view tilts.
         let yaw = |v: [f64; 3]| [cy * v[0] - sy * v[1], sy * v[0] + cy * v[1], v[2]];
+        let (right, up) = (yaw([1.0, 0.0, 0.0]), yaw([0.0, ct, st]));
+        let (sr, cr) = self.roll.sin_cos();
         Basis {
-            right: yaw([1.0, 0.0, 0.0]),
-            up: yaw([0.0, ct, st]),
+            right: [0, 1, 2].map(|i| cr * right[i] + sr * up[i]),
+            up: [0, 1, 2].map(|i| cr * up[i] - sr * right[i]),
             forward: yaw([0.0, st, -ct]),
         }
+    }
+
+    /// The turn that looks along `forward` with `up` as far up on screen as that allows;
+    /// `None` when either is no direction or they are along one line.
+    pub fn looking(forward: [f64; 3], up: [f64; 3]) -> Option<Turn> {
+        let (forward, up) = (unit(forward)?, unit(up)?);
+        let along = dot(up, forward);
+        if along.abs() > 1.0 - 1e-9 {
+            return None;
+        }
+        let tilt = (-forward[2]).clamp(-1.0, 1.0).acos();
+        // Straight up or down there is no way to turn towards: the roll says it all.
+        let yaw = match forward[0].hypot(forward[1]) > 1e-9 {
+            true => (-forward[0]).atan2(forward[1]),
+            false => 0.0,
+        };
+        let plain = Turn {
+            yaw,
+            tilt,
+            roll: 0.0,
+        };
+        let b = plain.basis();
+        let roll = (-dot(up, b.right)).atan2(dot(up, b.up));
+        Some(Turn { roll, ..plain })
     }
 
     /// The turn that looks at the board as the 2D canvas does: straight down, or from
@@ -113,6 +148,7 @@ impl Turn {
         Turn {
             yaw: azimuth.to_radians(),
             tilt: (90.0 - elevation.clamp(-90.0, 90.0)).to_radians(),
+            roll: 0.0,
         }
     }
 
@@ -146,6 +182,9 @@ pub struct Camera {
     /// Millimetres per unit of the view's size, at the target's depth.
     pub mm_per_unit: f64,
     pub projection: Projection,
+    /// The vertical field of view in perspective, in radians: [`FIELD_OF_VIEW`] in the 3D
+    /// view.
+    pub field_of_view: f64,
 }
 
 impl Camera {
@@ -175,7 +214,7 @@ impl Camera {
         self.target = centre(bounds);
         let (w, h) = (size[0].max(1.0), size[1].max(1.0));
         // In perspective the eye stands `mm * k` from the target.
-        let k = h / 2.0 / (FIELD_OF_VIEW / 2.0).tan();
+        let k = h / 2.0 / (self.field_of_view / 2.0).tan();
         let mut mm = f64::MIN_POSITIVE;
         for c in corners(bounds) {
             let v = sub(c, self.target);
@@ -198,7 +237,7 @@ impl Camera {
     fn eye_distance(&self, height: f64, reach: f64) -> f64 {
         match self.projection {
             Projection::Perspective => {
-                self.mm_per_unit * height / 2.0 / (FIELD_OF_VIEW / 2.0).tan()
+                self.mm_per_unit * height / 2.0 / (self.field_of_view / 2.0).tan()
             }
             Projection::Orthographic => reach + 1.0,
         }
@@ -260,7 +299,7 @@ impl Camera {
             }
             Projection::Perspective => {
                 near = near.max(d * 0.01);
-                let t = 1.0 / (FIELD_OF_VIEW / 2.0).tan();
+                let t = 1.0 / (self.field_of_view / 2.0).tan();
                 let (sx, sy) = (t * h / w, t);
                 let a = far / (far - near);
                 [
@@ -280,11 +319,21 @@ impl Camera {
         std::array::from_fn(|c| std::array::from_fn(|r| rows[r][c] as f32))
     }
 
-    /// The way towards the light, from over the viewer's left shoulder, so faces read as
-    /// the board turns.
+    /// The way towards the Studio's key light, from over the viewer's left shoulder, so faces
+    /// read as the board turns.
     pub fn light(&self) -> [f32; 3] {
         let b = self.basis();
-        [0, 1, 2].map(|i| (-b.forward[i] + 0.6 * b.up[i] - 0.3 * b.right[i]) as f32)
+        [0, 1, 2].map(|i| (-0.79 * b.forward[i] + 0.52 * b.up[i] - 0.32 * b.right[i]) as f32)
+    }
+
+    /// The viewer as `reda-render`'s 3D pass takes them, on a view of `size` units: the way
+    /// towards them and 0 in orthographic, the eye's position and 1 in perspective.
+    pub fn viewer(&self, size: [f64; 2]) -> [f32; 4] {
+        let (at, w) = match self.eye(size) {
+            Some(eye) => (eye, 1.0),
+            None => (self.basis().forward.map(|v| -v), 0.0),
+        };
+        [at[0] as f32, at[1] as f32, at[2] as f32, w]
     }
 }
 

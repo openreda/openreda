@@ -1,8 +1,8 @@
 //! The one snapping engine of every 3D view (bodies.md#placing-a-model-by-picking): a point under the pointer snaps to a Hotspot of
 //! what is there. A Model read with its exact geometry offers each face's vertices, edge
 //! midpoints, circle and arc centres and, for a planar face, its centre
-//! ([`reda_step::Hotspot`]); any other mesh (a Model the reader could only mesh, a
-//! Stand-in or Extruded Body, the board, copper) offers the vertices of the triangle
+//! ([`reda_step::Hotspot`]); any other mesh (a Model the reader could only mesh,
+//! an Extruded Body, the board, copper) offers the vertices of the triangle
 //! under the pointer. Measure and the height above board read the snapped point; placing
 //! a Model by picking reads it in the Model's own coordinates ([`Snap::local`]).
 
@@ -23,6 +23,9 @@ pub struct Snap {
     /// The same point in the hit mesh's own coordinates: a Model's, for a Model Body.
     pub local: [f64; 3],
     pub kind: HotspotKind,
+    /// Whether it is only a corner of the mesh of an imported Model, of which REDA has no
+    /// geometry there: what is measured from it is an estimate.
+    pub estimate: bool,
 }
 
 impl Scene {
@@ -86,6 +89,7 @@ impl Scene {
             point: best.0,
             local: best.1.point,
             kind: best.1.kind,
+            estimate: self.is_only_mesh(&hit),
         })
     }
 

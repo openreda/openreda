@@ -13,6 +13,7 @@ pub(crate) use guides::degrees;
 mod library;
 pub(crate) mod local_grids;
 mod member_groups;
+mod model_choice;
 mod net_memory;
 mod overview;
 mod plated_edge;
@@ -26,6 +27,7 @@ mod tool_defaults;
 mod track;
 mod tuning_pattern;
 mod unit;
+pub(crate) mod vertices;
 mod via;
 mod zone;
 
@@ -37,7 +39,7 @@ use reda_engine::model::Uuid;
 use serde_json::{Value, json};
 
 use crate::placement::Placing;
-use reda_engine::model::geom::{Nm, Point};
+use reda_engine::model::geom::Nm;
 use reda_engine::preferences::Units;
 
 use crate::keymap::Chord;
@@ -49,7 +51,7 @@ use crate::properties::{
 use crate::shell::Shell;
 use crate::theme::TokensExt as _;
 use crate::tr;
-use crate::widgets::{self, Column, Tooltip as _};
+use crate::widgets::{self, Tooltip as _};
 
 /// The most a property's text field is wide. In a narrow Dock it takes what its row has
 /// left, down to [`MIN_FIELD_WIDTH`].
@@ -57,8 +59,6 @@ const FIELD_WIDTH: f32 = 160.0;
 const MIN_FIELD_WIDTH: f32 = 72.0;
 /// The width of a short field: a new field's name or value.
 const SHORT_FIELD_WIDTH: f32 = 80.0;
-/// The width of a vertex's coordinate field.
-const VERTEX_FIELD_WIDTH: f32 = 70.0;
 
 /// What the panel asks for after a frame.
 #[derive(Clone, Debug, PartialEq)]
@@ -464,99 +464,20 @@ fn region<R>(
     widgets::SectionResponse { header, body }
 }
 
-/// The vertex list of the one Wire selected: Index, X and Y for each vertex (X and Y
-/// typed as lengths, a bare number in `units`), a Remove button on each row while more
-/// than two are left, and Add, which puts a new end one snap grid (`grid`) on.
+/// The vertex list of the one Wire selected, and Add, which puts a new end one snap grid
+/// (`grid`) on.
 fn vertex_section(ui: &mut Ui, list: &WireVertices, units: Units, grid: Nm, edits: &mut Vec<Edit>) {
-    ui.label(tr!("properties-vertices"));
-    let removable = list.vertices.len() > 2;
-    let columns = [
-        Column::auto().number(),
-        Column::auto(),
-        Column::auto(),
-        Column::auto(),
-    ];
-    let table = widgets::table("properties-vertices").columns(columns);
-    table.show(ui, |table| {
-        table.header(|h| {
-            h.text(tr!("properties-vertex-index"));
-            h.text(tr!("properties-vertex-x"));
-            h.text(tr!("properties-vertex-y"));
-            h.empty();
-        });
-        for (i, at) in list.vertices.iter().enumerate() {
-            table.row(|row| {
-                row.text(i.to_string());
-                let axes = [("x", at.x), ("y", at.y)];
-                for (axis, value) in axes {
-                    let key = format!("vertex-{}-{i}-{axis}", list.wire);
-                    let shown = Shared::Same(crate::pcb::view::format_length(value, units));
-                    let label = tr!("properties-vertex-field", index = i as i64, axis = axis);
-                    if let Some(text) = row.ui(|ui| vertex_field(ui, &key, &label, &shown))
-                        && let Some(length) = parse_length(&text, units)
-                    {
-                        let to = match axis {
-                            "x" => Point::new(length, at.y),
-                            _ => Point::new(at.x, length),
-                        };
-                        edits.push(Edit::Vertex(i, to));
-                    }
-                }
-                // A small × named Remove: the row has no room for the word.
-                let remove = row.ui_enabled(removable, |ui| {
-                    let side = ui.tokens().row_height();
-                    ui.add(widgets::glyph_button(widgets::Glyph::Close).side(side))
-                });
-                let name = tr!("properties-vertex-remove");
-                remove.widget_info(|| WidgetInfo::labeled(Role::Button, removable, name.clone()));
-                let tip = tr!("properties-vertex-remove-tip", index = i as i64);
-                if remove.tooltip(tip).clicked() {
-                    edits.push(Edit::RemoveVertex(i));
-                }
-            });
-        }
-    });
+    match vertices::table(ui, list.wire, &list.vertices, 2, units) {
+        Some(vertices::Change::Move(i, to)) => edits.push(Edit::Vertex(i, to)),
+        Some(vertices::Change::Remove(i)) => edits.push(Edit::RemoveVertex(i)),
+        None => {}
+    }
     if ui
         .add(widgets::button(tr!("properties-vertex-add")))
         .clicked()
     {
         edits.push(Edit::AddVertex(grid));
     }
-}
-
-/// A coordinate field in the vertex list, labelled for accessibility but drawn without
-/// its own label (the column headers name it).
-fn vertex_field(ui: &mut Ui, key: &str, label: &str, value: &Shared<String>) -> Option<String> {
-    let id = Id::NULL.with(("properties-field", key));
-    let shown = value.same().cloned().unwrap_or_default();
-    let mut draft: Draft = ui.data(|d| d.get_temp(id)).unwrap_or_default();
-    let focused = ui.memory(|m| m.has_focus(id));
-    if draft.shown.as_ref() != Some(&shown) && !focused {
-        draft = Draft {
-            text: shown.clone(),
-            shown: Some(shown.clone()),
-            committed: None,
-        };
-    }
-    let field = widgets::text_field(&mut draft.text).id(id);
-    let response = ui.add(field.width(VERTEX_FIELD_WIDTH));
-    let name = label.to_owned();
-    response.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, name.as_str()));
-    if response.changed() {
-        draft.committed = None;
-    }
-    let mut committed = None;
-    if response.lost_focus() && draft.text != shown && draft.committed.as_ref() != Some(&draft.text)
-    {
-        if ui.input(|i| i.key_pressed(Key::Escape)) {
-            draft.text = shown.clone();
-        } else {
-            draft.committed = Some(draft.text.clone());
-            committed = Some(draft.text.clone());
-        }
-    }
-    ui.data_mut(|d| d.insert_temp(id, draft));
-    committed
 }
 
 /// `text` as a length: a bare number in `units`, else a length with its unit.
@@ -778,7 +699,9 @@ fn component_section(
         ui.add(widgets::form_name(tr!("properties-footprint")));
         footprint_combo(ui, component, edits);
         ui.end_row();
+        model_choice::show(ui, shell, component, edits);
     });
+    model_choice::problems(ui, shell, component);
     if component.footprints.is_empty() {
         field_locks(ui, component, edits);
     }

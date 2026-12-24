@@ -42,24 +42,33 @@ pub use defaults::{
     StrokeByKind, SymbolDefaults, TextLook, TuningPatternDefaults, ViaDefaults, ZoneDefaults,
     defaults_kind, kind_of_key,
 };
-pub use file::{Loaded, applied, load, parse, reset, set, value_of};
+pub use file::{
+    KeyChange, KeyFate, Loaded, applied, brought_forward, load, parse, reset, set, value_of,
+};
 pub use grid::{DisplayPrecision, GridPreferences, GridRow, GridStyle, GridTables};
 pub use typed::{LengthUnit, TypedArea, TypedLength};
-pub use view3d::{ArrivalProjection, MaterialColours, View3dBackground, View3dPreferences};
+pub use view3d::{
+    ArrivalProjection, MaterialColours, View3dBackground, View3dPreferences, window_support,
+};
 pub use wheel::{
     Touchpad, Wheel, WheelAction, WheelBinding, WheelModifiers, WheelPreset, ZOOM_SPEEDS,
 };
 
 /// Renamed keys: `(old, new)`. A file that still uses an old key is read as the new one,
-/// and the next write of that key replaces the old spelling.
+/// and the next write of that key replaces the old spelling. One that was split is listed
+/// once for each key that took its place: each gets its value, and the first is meant where
+/// a Command names it.
 pub const ALIASES: &[(&str, &str)] = &[
     ("editing.hud.delta", "editing.delta"),
     ("pcb.place.alignment_guides", "snap.alignment_guides"),
+    ("pcb.view3d.shadows", "pcb.view3d.shadows_rest"),
+    ("pcb.view3d.shadows", "pcb.view3d.shadows_moving"),
 ];
 
 /// Keys that are gone, by prefix, with where their kind of value lives now. The file has
 /// no format number, so a load drops them with a warning (their values are not carried
-/// over) and the next write takes them out of the file.
+/// over), and bringing an earlier REDA's settings forward takes them out of the file
+/// ([`settings`](crate::settings)).
 pub const RETIRED: &[(&str, &str)] = &[
     ("pcb.zone.tool.", "defaults.pcb.zone"),
     ("pcb.keepout.", "defaults.pcb.keepout"),
@@ -1617,6 +1626,9 @@ pub struct Libraries {
     pub inactive: Vec<String>,
     /// Whether the Starter Library is active: scanned and searched.
     pub starter_active: bool,
+    /// Whether the Library collection is active: the one that ships with REDA, or your own
+    /// in its place (`library.collection.install`).
+    pub collection_active: bool,
     /// How the Library check reports each of its checks: Error, Warning or Off. It never
     /// blocks a save.
     pub severities: reda_model::LibrarySeverities,
@@ -1628,6 +1640,7 @@ impl Default for Libraries {
             paths: vec![],
             inactive: vec![],
             starter_active: true,
+            collection_active: true,
             severities: reda_model::LibrarySeverities::default(),
         }
     }

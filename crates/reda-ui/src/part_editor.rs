@@ -12,7 +12,9 @@
 pub(crate) mod view;
 
 use std::cmp::Ordering;
+use std::sync::Arc;
 
+use reda_engine::library::ElementKind;
 use reda_engine::model::{
     ComponentType, Field, Footprint, LibraryElement, Part, PinPads, Symbol, Uuid,
 };
@@ -66,33 +68,40 @@ pub const FIELD_GRID: [&str; 4] = ["value", "datasheet", "manufacturer", "mpn"];
 
 /// Every Symbol in the registered Libraries, by label.
 pub fn symbol_choices(shell: &mut Shell) -> Vec<Choice> {
+    choices(shell, ElementKind::Symbol)
+}
+
+/// Every Footprint in the registered Libraries, by label.
+pub fn footprint_choices(shell: &mut Shell) -> Vec<Choice> {
+    choices(shell, ElementKind::Footprint)
+}
+
+fn choices(shell: &mut Shell, kind: ElementKind) -> Vec<Choice> {
     let index = shell.library_index();
     let mut choices: Vec<Choice> = index
-        .libraries()
-        .flat_map(|l| {
-            l.symbols.values().map(|s| Choice {
-                uuid: s.uuid,
-                label: format!("{} / {}", l.info.name, s.name),
-            })
+        .element_names()
+        .filter(|(_, own, ..)| *own == kind)
+        .map(|(library, _, uuid, name)| Choice {
+            uuid,
+            label: format!("{} / {name}", library.info.name),
         })
         .collect();
     choices.sort_by(|a, b| a.label.cmp(&b.label));
     choices
 }
 
-/// Every Footprint in the registered Libraries, by label.
-pub fn footprint_choices(shell: &mut Shell) -> Vec<Choice> {
-    let index = shell.library_index();
-    let mut choices: Vec<Choice> = index
-        .libraries()
-        .flat_map(|l| {
-            l.footprints.values().map(|f| Choice {
-                uuid: f.uuid,
-                label: format!("{} / {}", l.info.name, f.name),
-            })
-        })
-        .collect();
-    choices.sort_by(|a, b| a.label.cmp(&b.label));
+/// [`symbol_choices`] or [`footprint_choices`], made again only when the Libraries may have
+/// changed: the editor asks every frame.
+pub(crate) fn kept_choices(ui: &egui::Ui, shell: &mut Shell, kind: ElementKind) -> Arc<[Choice]> {
+    type Kept = Option<(u64, Arc<[Choice]>)>;
+    let id = egui::Id::NULL.with(("part-choices", kind));
+    let generation = shell.library_generation();
+    let kept: Kept = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+    if let Some((_, choices)) = kept.filter(|(made, _)| *made == generation) {
+        return choices;
+    }
+    let choices: Arc<[Choice]> = choices(shell, kind).into();
+    ui.data_mut(|d| d.insert_temp::<Kept>(id, Some((generation, choices.clone()))));
     choices
 }
 
@@ -110,6 +119,24 @@ pub fn footprint(shell: &mut Shell, uuid: Uuid) -> Option<Footprint> {
         return Some(f.clone());
     }
     shell.library_index().footprint(uuid).cloned()
+}
+
+/// The Symbol of `part`. One that a family makes shows the Symbol it was accepted with.
+pub fn symbol_of(shell: &mut Shell, part: &Part) -> Option<Symbol> {
+    let index = shell.library_index();
+    match index.accepted_part(part.uuid) {
+        Some(_) => index.symbol_of(part).cloned(),
+        None => symbol(shell, part.symbol?),
+    }
+}
+
+/// The Footprint `uuid` of `part`, likewise.
+pub fn footprint_of(shell: &mut Shell, part: &Part, uuid: Uuid) -> Option<Footprint> {
+    let index = shell.library_index();
+    match index.accepted_part(part.uuid) {
+        Some(_) => index.footprint_of(part, uuid).cloned(),
+        None => footprint(shell, uuid),
+    }
 }
 
 /// Orders Pin and Pad numbers as people count them: `2` before `10`, numbers before
@@ -479,10 +506,7 @@ pub fn map_rows(part: &Part, symbol: Option<&Symbol>, footprints: &[Footprint]) 
 pub fn library_of(shell: &mut Shell, element: Uuid) -> Option<(Uuid, bool)> {
     let index = shell.library_index();
     let library = index.library_of(element)?;
-    Some((
-        library.info.uuid,
-        library.origin != reda_engine::library::LibraryOrigin::Starter,
-    ))
+    Some((library.info.uuid, library.origin.read_only().is_none()))
 }
 
 /// What the Pins Panel's rows and the Part editor's previews point at for each other

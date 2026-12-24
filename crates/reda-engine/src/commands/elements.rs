@@ -3,13 +3,14 @@
 //! (`Scope::Element`), where `reda-library`'s edit Commands change it, until it is saved
 //! to its file in its Library and closed.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use reda_command::{
     AvailabilityContext, Command, CommandError, Context, Kind, Meta, NO_ELEMENTS, Registry,
     Session, Unavailable,
 };
-use reda_library::{ElementKind, LibraryIndex, Origin, check_element_name};
+use reda_library::{ElementKind, LibraryIndex, check_element_name};
 use reda_model::{
     ComponentType, ElementSource, Fields, Footprint, FootprintText, LibraryElement, Part, PinMap,
     Project, ProjectProps, Scope, Symbol, Unit, Uuid,
@@ -20,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use crate::format::library::write_element;
 use crate::fs::write_atomic;
 use crate::library::{embed_models, prune_models, scan_registered};
+use crate::upgrade;
 
 pub(crate) fn register_all(registry: &mut Registry) {
     registry.add(ElementNew);
@@ -37,7 +39,7 @@ pub struct ElementSummary {
     pub name: String,
     /// The Library it belongs to.
     pub library: Uuid,
-    /// Elements of the starter Library cannot be edited.
+    /// Elements of the starter Library, and Parts that a family makes, cannot be edited.
     pub read_only: bool,
 }
 
@@ -132,8 +134,7 @@ impl Command for ElementNew {
 }
 
 /// Where a new element of `kind` called `name` goes in the registered Library
-/// `library`: refused when the Library is not registered, is the read-only starter
-/// Library, or already has a file of that name.
+/// `library`: refused when the Library is not registered, is read-only, or already has a file of that name.
 pub(crate) fn new_element_source(
     session: &mut Session,
     library: Uuid,
@@ -144,10 +145,10 @@ pub(crate) fn new_element_source(
     let found = index.library(library).ok_or_else(|| {
         CommandError::not_found(format!("no registered Library has UUID {library}"))
     })?;
-    if found.origin == Origin::Starter {
-        return Err(CommandError::rejected(
-            "the starter Library is read-only; create the element in your own Library",
-        ));
+    if let Some(why) = found.origin.read_only() {
+        return Err(CommandError::rejected(format!(
+            "{why}; create the element in your own Library"
+        )));
     }
     let path = found
         .root
@@ -234,6 +235,7 @@ pub(crate) fn new_element(
             fields: Fields::default(),
             pin_map: PinMap::default(),
             provenance: None,
+            appearance: None,
         }),
         ElementKind::BoardTemplate => {
             unreachable!("library.element.new refuses Board Templates")
@@ -257,15 +259,19 @@ impl Command for ElementOpen {
         title: "Edit in Library",
         description: "Opens a Symbol, Footprint or Part of a registered Library for editing \
                       on its own undo stack, keyed by its UUID. Starter Library elements \
-                      open read-only. Opening an element that is already open returns it \
-                      unchanged. No Project needs to be open; elements open then stay open \
-                      when a Project opens.",
+                      and Parts that a family makes open read-only. Opening an element \
+                      that is already open returns it unchanged. No Project needs to be \
+                      open; elements open then stay open when a Project opens.",
         category: "library",
         icon: "library_element_open",
         kind: Kind::File,
     };
     type Params = ElementParams;
     type Output = ElementSummary;
+
+    fn needs(&self, _params: &serde_json::Value) -> Vec<reda_command::Need> {
+        vec![reda_command::Need::own(reda_command::Permission::Read)]
+    }
 
     fn run(&self, cx: &mut Context<'_>, p: ElementParams) -> Result<ElementSummary, CommandError> {
         let session = cx.session()?;
@@ -295,7 +301,7 @@ impl Command for ElementOpen {
         }
         let source = ElementSource {
             library: library.info.uuid,
-            read_only: library.origin == Origin::Starter,
+            read_only: index.read_only(p.element).is_some(),
         };
         let out = summary(source, &element);
         holder(session)
@@ -336,7 +342,11 @@ impl Command for ElementSave {
                       is not read-only. A new element's file is `<name>.<extension>` in the \
                       Library's `symbols/`, `footprints/` or `parts/` folder. A Footprint's \
                       Models are embedded as `models/<hash>.stpz` beside them, and Models \
-                      no Footprint of the Library places any more are deleted.",
+                      no Footprint of the Library places any more are deleted. While a file \
+                      it replaces, or a Symbol or Footprint a Part names in the same \
+                      Library, is of an older format, it is refused with reason \
+                      `migration.approval_required` and the plan; `ask` holds the params \
+                      `migration.preview` and `migration.apply` take for it.",
         category: "library",
         icon: "save",
         kind: Kind::File,
@@ -367,9 +377,11 @@ impl Command for ElementSave {
                     )));
                 };
                 if source.read_only {
+                    let why = scan_registered(session).read_only(uuid);
                     return Err(CommandError::rejected(format!(
-                        "{} is in the starter Library, which is read-only",
-                        element.name()
+                        "{} is read-only: {}",
+                        element.name(),
+                        why.unwrap_or_else(|| "its Library is no longer registered".into())
                     )));
                 }
                 vec![(source, element.clone())]
@@ -381,6 +393,13 @@ impl Command for ElementSave {
                 .collect(),
         };
         let index = scan_registered(session);
+        let mut by_library: BTreeMap<Uuid, Vec<&LibraryElement>> = BTreeMap::new();
+        for (source, element) in &wanted {
+            by_library.entry(source.library).or_default().push(element);
+        }
+        for (library, elements) in &by_library {
+            upgrade::library::check_save(session, &index, *library, elements)?;
+        }
         let mut written = vec![];
         let mut libraries = vec![];
         for (source, element) in &wanted {
@@ -460,6 +479,10 @@ impl Command for ElementClose {
     };
     type Params = ElementParams;
     type Output = ElementSummary;
+
+    fn needs(&self, _params: &serde_json::Value) -> Vec<reda_command::Need> {
+        vec![reda_command::Need::own(reda_command::Permission::DraftEdit)]
+    }
 
     fn available(&self, cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {
         need_elements(cx)

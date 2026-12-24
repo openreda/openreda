@@ -13,7 +13,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::pcb::InDocument;
-use crate::{ComponentType, Fields, Footprint, Object, Part, Symbol, Uuid, Waiver};
+use crate::{Appearance, ComponentType, Fields, Footprint, Object, Part, Symbol, Uuid, Waiver};
 
 mod frame;
 
@@ -123,6 +123,10 @@ pub struct UnitInstance {
     pub in_cpl: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     pub not_fitted: bool,
+    /// What the Component chose for the Bodies of its Footprints. Every Unit carries the
+    /// same.
+    #[serde(default, skip_serializing_if = "Appearance::is_default")]
+    pub appearance: Appearance,
     /// The fields drawn on the sheet, by name: `designator`, a built-in field's stored name
     /// (such as `value`) or a free-form field's name. Designator and value by default.
     #[serde(

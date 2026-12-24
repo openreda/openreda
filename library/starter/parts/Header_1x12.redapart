@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "part": {"uuid":"a8deb9cf-ac22-40ee-9b46-fa92eabb01d4","name":"Header_1x12","component_type":"standard","in_bom":true,"in_cpl":true,"symbol":"a9373323-eea5-490e-8f48-687452852110"},
   "footprints": [
     "09c6a332-1b12-4cf4-b4bb-2efd89fec62a",

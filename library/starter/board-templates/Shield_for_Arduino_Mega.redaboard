@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "uuid": "904d6b10-3290-4328-84c9-6450af5319c2",
   "name": "Shield for Arduino Mega",
   "description": "A 101.6 x 53.34 mm shield for the Arduino Mega 2560 header layout. The Uno headers sit at the Uno positions, with the analog row as two 1 x 8 headers (A0 to A15), the D14 to D21 header and the 2 x 18 XIO header. The outline follows Arduino's CAD files, with the 45 degree chamfered right-hand profile and R1 on three corners. The male headers are on the bottom, at the Arduino positions, including the 160 mil gap between D7 and D8. The ICSP header is left out. The holes have no Keepouts, because Arduino publishes none. Arduino is a trademark of Arduino SA.",

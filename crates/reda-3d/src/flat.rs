@@ -21,7 +21,7 @@ pub(crate) type Area = Vec<Vec<Contour>>;
 /// How far a drawn circle's chords may stray inside it: 5 µm.
 const ROUND_TOLERANCE: f64 = 5_000.0;
 /// Arcs of the Board Outline are drawn as chords of at most this angle.
-const ARC_STEP: f64 = 5.0;
+pub(crate) const ARC_STEP: f64 = 5.0;
 
 /// One primitive's area.
 #[derive(Clone, Debug, PartialEq)]
@@ -247,14 +247,6 @@ fn rect(center: Point, size: (Nm, Nm), rotation: Millideg, radius: Nm) -> Piece 
 /// A point in nm as the overlay takes it.
 pub(crate) fn int_point(p: P) -> IntPoint<i64> {
     IntPoint::new(p[0], p[1])
-}
-
-/// A circle of radius `r` nm round `c` as a closed contour of chords, counter-clockwise.
-pub(crate) fn circle_contour(c: [f64; 2], r: f64) -> Contour {
-    circle(c, r, segments(r))
-        .into_iter()
-        .map(int_point)
-        .collect()
 }
 
 /// A closed contour of straight and arc edges, the arcs as chords.

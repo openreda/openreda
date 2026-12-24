@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "footprint": {"uuid":"faf19069-7635-45a5-b9b3-17f3c9fd2d0d","name":"SKTV0W40P127R1L2540T127H400B","description":"Socket, 1 × 20, 1.27 mm pitch","height":4000000},
   "generator": {"command":"library.footprint.generate.header","params":{"absent_pins":[],"chamfer":true,"description":"Socket, 1 × 20, 1.27 mm pitch","dimensions":{"body_height":4000000,"body_length":25400000,"body_width":1270000,"height":4000000},"library":"5a7e0000-0000-4000-8000-000000000001","name":"SKTV0W40P127R1L2540T127H400B","outputs":{"assembly":true,"assembly_width":100000,"courtyard":true,"courtyard_width":50000,"silkscreen":true,"silkscreen_width":150000},"pads":{"diameter":1000000,"hole":800000},"pins_per_row":20,"pitch":"1.27","rows":1,"socket":true,"standoff":0,"tolerances":{"courtyard_excess":250000}}},
   "pads": [

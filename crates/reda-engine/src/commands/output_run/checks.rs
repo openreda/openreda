@@ -140,7 +140,7 @@ pub(crate) fn warnings(
             .collect()
     };
     let erc = apply_waivers(
-        reda_schematic::erc::check(project, &no_library),
+        reda_schematic::erc::check(project, &no_library, &reda_model::look::Exactly),
         waivers,
         false,
         |_| false,
@@ -190,25 +190,45 @@ pub(crate) fn warnings(
 }
 
 /// The `step_problem` warning for one thing the STEP output left out: args
-/// `designator`, `message`, and `file` for a Model Body.
+/// `designator`, `message`, `body` where one is to blame, and `file` for a Model Body.
 pub(crate) fn step_problem(problem: &reda_output::StepProblem) -> Violation {
-    let v = Violation::new("step_problem", Severity::Warning)
-        .arg("designator", problem.designator.as_str())
-        .arg("message", problem.message.as_str());
-    match &problem.file {
-        Some(file) => v.arg("file", file.as_str()),
-        None => v,
-    }
+    let designator = problem.designator.as_deref().unwrap_or_default();
+    left_out(
+        "step_problem",
+        designator,
+        &problem.message,
+        problem.body,
+        problem.file.as_deref(),
+    )
 }
 
-/// The `board_image_problem` warning for one Model the Board Images left out or swapped
-/// for a Stand-in Body: args `designator`, `message`, and `file`.
+/// The `board_image_problem` warning for one thing the Board Images left out: the args
+/// [`step_problem`] gives.
 pub(crate) fn board_image_problem(problem: &reda_render::RenderProblem) -> Violation {
-    let v = Violation::new("board_image_problem", Severity::Warning)
-        .arg("designator", problem.designator.as_str())
-        .arg("message", problem.message.as_str());
-    match &problem.file {
-        Some(file) => v.arg("file", file.as_str()),
+    left_out(
+        "board_image_problem",
+        &problem.designator,
+        &problem.message,
+        problem.body,
+        problem.file.as_deref(),
+    )
+}
+
+fn left_out(
+    code: &str,
+    designator: &str,
+    message: &str,
+    body: Option<Uuid>,
+    file: Option<&str>,
+) -> Violation {
+    let mut v = Violation::new(code, Severity::Warning)
+        .arg("designator", designator)
+        .arg("message", message);
+    if let Some(body) = body {
+        v = v.arg("body", body.to_string());
+    }
+    match file {
+        Some(file) => v.arg("file", file),
         None => v,
     }
 }

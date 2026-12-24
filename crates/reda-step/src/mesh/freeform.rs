@@ -252,6 +252,8 @@ pub(crate) struct Revolution {
     /// The axis is the frame's z; x and y are any pair across it.
     axis: Frame,
     size: f64,
+    /// Which way from the axis the curve reaches furthest, when it also reaches past it.
+    side: Option<V3>,
 }
 
 impl Revolution {
@@ -267,7 +269,27 @@ impl Revolution {
         };
         let axis = Frame::from_axes(origin, z, V3::X).ok_or("its axis cannot be read")?;
         let size = curve_size(&curve, origin);
-        Ok(Revolution { curve, axis, size })
+        let across = |t: f64| {
+            let d = curve.eval(t) - origin;
+            d - z * d.dot(z)
+        };
+        let (a, b) = curve.range().unwrap_or((0.0, 1.0));
+        let side = (0..=16)
+            .map(|i| across(a + (b - a) * f64::from(i) / 16.0))
+            .max_by(|p, q| p.length().total_cmp(&q.length()))
+            .and_then(V3::unit)
+            .filter(|side| {
+                (0..=16).any(|i| {
+                    let past = across(a + (b - a) * f64::from(i) / 16.0).dot(*side);
+                    past < -SINGULAR * size.max(1.0)
+                })
+            });
+        Ok(Revolution {
+            curve,
+            axis,
+            size,
+            side,
+        })
     }
 
     fn local(&self, t: f64) -> [V3; 3] {
@@ -310,9 +332,28 @@ impl Revolution {
             let l = f.to_local(q);
             V3(l.0.hypot(l.1), l.2, 0.0)
         };
-        let v = self.curve.closest(p, &meridian);
+        let v = (self.side.and_then(|side| self.on_side(p, side)))
+            .unwrap_or_else(|| self.curve.closest(p, &meridian));
         let (lp, lc) = (f.to_local(p), self.local(v)[0]);
         (lp.1.atan2(lp.0) - lc.1.atan2(lc.0), v)
+    }
+
+    /// Where `p` is along the part of the curve on one side of the axis, when it is there. A
+    /// curve that crosses the axis, as a whole ellipse does, draws the surface twice, and
+    /// all points of a face must be found on one side.
+    fn on_side(&self, p: V3, side: V3) -> Option<f64> {
+        let f = self.axis;
+        let place = |q: V3| {
+            let l = f.to_local(q);
+            let out = l.0.hypot(l.1);
+            let far = (q - f.origin).dot(side) < 0.0;
+            V3(if far { -out } else { out }, l.2, 0.0)
+        };
+        let l = f.to_local(p);
+        let there = f.origin + side * l.0.hypot(l.1) + f.z * l.2;
+        let v = self.curve.closest(there, &place);
+        let off = (place(self.curve.eval(v)) - place(there)).length();
+        (off <= SINGULAR * self.size.max(1.0)).then_some(v)
     }
 
     pub fn ends(&self) -> (Option<End>, Option<End>) {

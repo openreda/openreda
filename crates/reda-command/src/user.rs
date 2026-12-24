@@ -14,17 +14,20 @@ pub struct UserDirs {
     pub data: PathBuf,
     /// Per-session files for the bridge: `instances/<pid>.json`. Owner-only.
     pub runtime: PathBuf,
+    /// Files made from others, which may be deleted at any time: the display meshes.
+    pub cache: PathBuf,
     /// How `preferences.toml` and `state.json` are written.
     pub files: Files,
 }
 
 impl UserDirs {
-    /// Everything under one folder, as `REDA_HOME` asks: `config/`, `data/`, `runtime/`.
+    /// Everything under one folder, as `REDA_HOME` asks: `config/`, `data/`, `runtime/`, `cache/`.
     pub fn under(home: &Path) -> UserDirs {
         UserDirs {
             config: home.join("config"),
             data: home.join("data"),
             runtime: home.join("runtime"),
+            cache: home.join("cache"),
             files: Files::default(),
         }
     }

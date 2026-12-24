@@ -7,21 +7,28 @@
 //! session's Models until `library.element.save` embeds it in the Library's `models/`.
 //! The edits are one step each on the element's undo stack.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use reda_3d::Placeable;
 use reda_command::{
-    AvailabilityContext, Command, CommandError, Context, Kind, Length, Meta, Registry, Unavailable,
+    AvailabilityContext, Command, CommandError, Context, Kind, Length, Meta, Need, Registry,
+    Unavailable,
 };
 use reda_library::edit::{edit_footprint, find_body_mut};
 use reda_model::geom::{Bounds, Millideg, Nm};
 use reda_model::{
-    Body, Footprint, LibraryElement, ModelBody, ModelHash, Offset3, Pad, Rotation3, Uuid,
+    Body, Footprint, LibraryElement, ModelBody, ModelHash, Native, Offset3, Pad, Rotation3, Uuid,
 };
+use reda_output::{ModelStepInput, StepCompression, model_step};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{ModelWarning, attach};
+use super::model_package::{replace_folder, replaceable};
+use crate::fs::write_atomic;
+use crate::models::{
+    Attached, AttachedPackage, ModelWarning, attach, package_folder, stored_package,
+};
 
 pub(crate) fn register_all(registry: &mut Registry) {
     registry.add(AddModel);
@@ -48,10 +55,12 @@ const fn meta(id: &'static str, title: &'static str, description: &'static str) 
 pub struct ModelAttached {
     /// The Model Body.
     pub body: Uuid,
-    /// The Model's hash, which names its file `models/<model>.stpz`.
+    /// The Model's hash: the SHA-256 of its STEP text, or of the `package.json` of one of
+    /// REDA's own.
     pub model: ModelHash,
     /// What the attach checks found about a file they accepted: `model_unreadable` (it
-    /// draws nothing) and `large_model` (over 20 MB). Empty when none.
+    /// draws nothing), `large_model` (over 20 MB) and `contact_off_pad` (a contact that
+    /// isn't on the Pad with its number, or a Pad without one). Empty when none.
     pub warnings: Vec<ModelWarning>,
 }
 
@@ -62,8 +71,90 @@ pub struct AddModel;
 pub struct AddModelParams {
     /// The open Footprint.
     pub footprint: Uuid,
-    /// A `.step`, `.stp` or `.stpz` file.
+    /// A `.step`, `.stp` or `.stpz` file, or the folder of one of REDA's own Models (or the
+    /// `package.json` in it).
     pub path: PathBuf,
+    /// Of one of REDA's own Models, the Named configuration shown. Left out, its first.
+    #[serde(default)]
+    pub configuration: Option<Uuid>,
+    /// Of one of REDA's own Models, the finish shown. Left out, its base finish.
+    #[serde(default)]
+    pub finish: Option<Uuid>,
+}
+
+/// What attaching the file or folder `path` in `params` needs: a `package.json` stands for
+/// its whole folder, which is what is read.
+fn attach_needs(params: &serde_json::Value) -> Vec<Need> {
+    let mut params = params.clone();
+    let path = params["path"].as_str().map(PathBuf::from);
+    if let Some(folder) = path.as_deref().and_then(package_folder) {
+        params["path"] = folder.to_string_lossy().into();
+    }
+    Need::of_kind(Kind::Edit, &params)
+}
+
+/// A file or folder read for a Model Body to place.
+enum Source {
+    Step(Attached),
+    Package(Box<AttachedPackage>),
+}
+
+impl Source {
+    /// Reads what `path` names. Only one of REDA's own Models has configurations and finishes.
+    fn read(
+        cx: &Context<'_>,
+        path: &Path,
+        configuration: Option<Uuid>,
+        finish: Option<Uuid>,
+    ) -> Result<Source, CommandError> {
+        if let Some(folder) = package_folder(path) {
+            let proofs = crate::mesh_cache::proofs(cx.user_dirs());
+            let package = AttachedPackage::read(&folder, configuration, finish, &proofs)?;
+            return Ok(Source::Package(Box::new(package)));
+        }
+        for (given, pointer) in [(configuration, "/configuration"), (finish, "/finish")] {
+            if given.is_some() {
+                return Err(CommandError::invalid_params(
+                    pointer,
+                    "a STEP file has no configurations or finishes; only one of REDA's own Models \
+                     has",
+                ));
+            }
+        }
+        attach(path, "/path").map(Source::Step)
+    }
+
+    /// Makes `body`, on a Footprint that is `footprint` otherwise, place it.
+    fn put(&self, body: &mut ModelBody, footprint: &Footprint) -> ModelAttached {
+        let (model, file_name, native, warnings) = match self {
+            Source::Step(step) => (&step.hash, &step.file_name, None, step.warnings.clone()),
+            Source::Package(package) => {
+                let footings = package.footings(body);
+                (
+                    &package.hash,
+                    &package.file_name,
+                    Some(package.native(&footings, footprint)),
+                    package.warnings(&footings, footprint),
+                )
+            }
+        };
+        body.model.clone_from(model);
+        body.file_name.clone_from(file_name);
+        body.native = native;
+        ModelAttached {
+            body: body.uuid,
+            model: model.clone(),
+            warnings,
+        }
+    }
+
+    /// Keeps it in the session for the save that embeds it.
+    fn keep(self, cx: &Context<'_>) {
+        match self {
+            Source::Step(step) => cx.keep_model(&step.hash, step.text, step.info),
+            Source::Package(package) => package.keep(cx),
+        }
+    }
 }
 
 impl Command for AddModel {
@@ -73,38 +164,42 @@ impl Command for AddModel {
         "Reads a STEP file (`.step`, `.stp` or `.stpz`), embeds it as a Model and adds a \
          Model Body placing it at zero offset and rotation: the file's origin on the \
          Footprint origin. A file that is not STEP Part 21 is refused with the reason. One \
-         that parses but draws nothing is accepted with the warning `model_unreadable` (the \
-         Footprint shows its Stand-in Body), and one over 20 MB with `large_model`. The \
+         that parses but draws nothing is accepted with the warning `model_unreadable` \
+         (nothing is shown for it in 3D), and one over 20 MB with `large_model`. The \
          Model is stored as given, named by the SHA-256 of its text, and is written to the \
-         Library's `models/` when the Footprint is saved.",
+         Library's `models/` when the Footprint is saved. The folder of one of REDA's own \
+         Models is embedded whole in the same way, in the Named configuration \
+         `configuration` and the finish `finish`, each of its contacts on the Pads with its number; a contact off \
+         its Pad is accepted with the warning `contact_off_pad`.",
     );
     type Params = AddModelParams;
     type Output = ModelAttached;
+
+    fn needs(&self, params: &serde_json::Value) -> Vec<Need> {
+        attach_needs(params)
+    }
 
     fn available(&self, cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {
         cx.elements()
     }
 
     fn run(&self, cx: &mut Context<'_>, p: AddModelParams) -> Result<ModelAttached, CommandError> {
-        let attached = attach(&p.path, "/path")?;
-        let uuid = cx.new_id();
-        let body = Body::Model(ModelBody {
-            uuid,
-            model: attached.hash.clone(),
-            file_name: attached.file_name.clone(),
+        let source = Source::read(cx, &p.path, p.configuration, p.finish)?;
+        let mut body = ModelBody {
+            uuid: cx.new_id(),
+            model: ModelHash::default(),
+            file_name: String::new(),
             offset: Offset3::default(),
             rotation: Rotation3::default(),
             material: None,
-        });
+            native: None,
+        };
         let out = edit_footprint(cx, p.footprint, |f| {
-            f.bodies.push(body);
-            Ok(ModelAttached {
-                body: uuid,
-                model: attached.hash.clone(),
-                warnings: attached.warnings.clone(),
-            })
+            let out = source.put(&mut body, f);
+            f.bodies.push(Body::Model(body));
+            Ok(out)
         })?;
-        cx.keep_model(&attached.hash, attached.text, attached.info);
+        source.keep(cx);
         Ok(out)
     }
 }
@@ -118,21 +213,31 @@ pub struct ReplaceModelParams {
     pub footprint: Uuid,
     /// One of its Model Bodies.
     pub body: Uuid,
-    /// The new `.step`, `.stp` or `.stpz` file.
+    /// The new `.step`, `.stp` or `.stpz` file, or the folder of one of REDA's own Models.
     pub path: PathBuf,
+    /// Of one of REDA's own Models, the Named configuration shown. Left out, its first.
+    #[serde(default)]
+    pub configuration: Option<Uuid>,
+    /// Of one of REDA's own Models, the finish shown. Left out, its base finish.
+    #[serde(default)]
+    pub finish: Option<Uuid>,
 }
 
 impl Command for ReplaceModel {
     const META: Meta = meta(
         "library.footprint.body.replace_model",
         "Replace Model",
-        "Swaps the file of one of an open Footprint's Model Bodies for another STEP file, \
-         keeping the Body's offset, rotation and Material. The new file goes through the \
+        "Swaps the Model of one of an open Footprint's Model Bodies for another STEP file \
+         or another of REDA's own Models, keeping the Body's offset, rotation and Material. The new file goes through the \
          same checks as library.footprint.body.add_model. The old Model is deleted from the \
          Library on save once no Body uses it.",
     );
     type Params = ReplaceModelParams;
     type Output = ModelAttached;
+
+    fn needs(&self, params: &serde_json::Value) -> Vec<Need> {
+        attach_needs(params)
+    }
 
     fn available(&self, cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {
         cx.elements()
@@ -143,22 +248,17 @@ impl Command for ReplaceModel {
         cx: &mut Context<'_>,
         p: ReplaceModelParams,
     ) -> Result<ModelAttached, CommandError> {
-        let attached = attach(&p.path, "/path")?;
-        let out = edit_footprint(cx, p.footprint, |f| match find_body_mut(f, p.body)? {
-            Body::Model(b) => {
-                b.model = attached.hash.clone();
-                b.file_name = attached.file_name.clone();
-                Ok(ModelAttached {
-                    body: p.body,
-                    model: attached.hash.clone(),
-                    warnings: attached.warnings.clone(),
-                })
+        let source = Source::read(cx, &p.path, p.configuration, p.finish)?;
+        let out = edit_footprint(cx, p.footprint, |f| {
+            let plain = f.clone();
+            match find_body_mut(f, p.body)? {
+                Body::Model(b) => Ok(source.put(b, &plain)),
+                Body::Extruded(_) => Err(CommandError::rejected(
+                    "that Body is an Extruded Body, which has no Model to replace",
+                )),
             }
-            Body::Extruded(_) => Err(CommandError::rejected(
-                "that Body is an Extruded Body, which has no Model to replace",
-            )),
         })?;
-        cx.keep_model(&attached.hash, attached.text, attached.info);
+        source.keep(cx);
         Ok(out)
     }
 }
@@ -173,7 +273,8 @@ pub struct SaveModelParams {
     /// One of its Model Bodies.
     pub body: Uuid,
     /// The file to write: `.step` or `.stp` writes the STEP text as it was attached,
-    /// `.stpz` gzips it.
+    /// `.stpz` gzips it. For one of REDA's own Models they write an exact STEP of it, and a
+    /// path without an extension its folder.
     pub path: PathBuf,
 }
 
@@ -192,18 +293,52 @@ impl Command for SaveModel {
             "Save Model As",
             "Writes the embedded Model of one of an open Footprint's Model Bodies out to a \
              file, so an embedded Model never traps the user's file: `.step` or `.stp` as \
-             the STEP text it was attached as, `.stpz` gzipped. Changes nothing in the \
-             design.",
+             the STEP text it was attached as, `.stpz` gzipped. One of REDA's own Models is \
+             written as an exact STEP in the configuration and finish of the Body, or as the folder it \
+             was attached from when `path` has no extension; a folder that is there must be \
+             empty or hold a package. Changes nothing in the design.",
         )
     };
     type Params = SaveModelParams;
     type Output = ModelSaved;
+
+    fn needs(&self, params: &serde_json::Value) -> Vec<Need> {
+        Need::writes(params, &["path"])
+    }
 
     fn available(&self, cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {
         cx.elements()
     }
 
     fn run(&self, cx: &mut Context<'_>, p: SaveModelParams) -> Result<ModelSaved, CommandError> {
+        let not_open = || {
+            CommandError::not_found(format!(
+                "no open Footprint has UUID {}; open it with library.element.open",
+                p.footprint
+            ))
+        };
+        let footprint = match cx.project()?.element(p.footprint) {
+            Some(LibraryElement::Footprint(f)) => f,
+            _ => return Err(not_open()),
+        };
+        let body = match footprint.body(p.body) {
+            Some(Body::Model(b)) => b.clone(),
+            Some(Body::Extruded(_)) => {
+                return Err(CommandError::rejected(
+                    "that Body is an Extruded Body, which has no Model to save",
+                ));
+            }
+            None => {
+                return Err(CommandError::not_found(format!(
+                    "no Body has UUID {}",
+                    p.body
+                )));
+            }
+        };
+        if let Some(native) = &body.native {
+            return save_native(cx, &body, native, p.path);
+        }
+        let hash = &body.model;
         let extension = p
             .path
             .extension()
@@ -219,31 +354,7 @@ impl Command for SaveModel {
                 ));
             }
         };
-        let not_open = || {
-            CommandError::not_found(format!(
-                "no open Footprint has UUID {}; open it with library.element.open",
-                p.footprint
-            ))
-        };
-        let footprint = match cx.project()?.element(p.footprint) {
-            Some(LibraryElement::Footprint(f)) => f,
-            _ => return Err(not_open()),
-        };
-        let hash = match footprint.body(p.body) {
-            Some(Body::Model(b)) => b.model.clone(),
-            Some(Body::Extruded(_)) => {
-                return Err(CommandError::rejected(
-                    "that Body is an Extruded Body, which has no Model to save",
-                ));
-            }
-            None => {
-                return Err(CommandError::not_found(format!(
-                    "no Body has UUID {}",
-                    p.body
-                )));
-            }
-        };
-        let text = cx.model_text(&hash).ok_or_else(|| {
+        let text = cx.model_text(hash).ok_or_else(|| {
             CommandError::not_found(format!(
                 "Model {hash} is in no registered Library, the Project or this session"
             ))
@@ -257,6 +368,57 @@ impl Command for SaveModel {
             .map_err(|e| CommandError::internal(format!("writing {}: {e}", p.path.display())))?;
         Ok(ModelSaved { path: p.path })
     }
+}
+
+/// Writes the native Model of `body` to `path`: a STEP of it by the extension, its folder
+/// without one.
+fn save_native(
+    cx: &Context<'_>,
+    body: &ModelBody,
+    native: &Native,
+    path: PathBuf,
+) -> Result<ModelSaved, CommandError> {
+    let find = |hash: &str| cx.model_text(hash);
+    let failed =
+        |e: std::io::Error| CommandError::internal(format!("writing {}: {e}", path.display()));
+    let extension = path.extension().filter(|_| !path.is_dir());
+    let extension = extension.map(|e| e.to_string_lossy().to_lowercase());
+    match extension.as_deref() {
+        None => {
+            let files = stored_package(native, &body.uses(), &find)?;
+            replaceable(&path)?;
+            replace_folder(&path, &files).map_err(failed)?;
+        }
+        Some("step" | "stp" | "stpz") => {
+            let uses = body.uses();
+            let chosen = uses.native.as_ref().ok_or_else(|| {
+                CommandError::internal("a native Model Body is drawn as a native Model")
+            })?;
+            let proofs = crate::mesh_cache::proofs(cx.user_dirs());
+            let placed = Placeable::load(&uses.model, chosen, &find, &proofs)
+                .map_err(|why| CommandError::rejected(format!("{}: {why}", body.file_name)))?;
+            let name = path.file_stem().unwrap_or_default().to_string_lossy();
+            let written = model_step(&ModelStepInput {
+                package: &placed.package,
+                configuration: placed.configuration(),
+                variant: placed.variant(),
+                finishes: None,
+                name: &name,
+                version: cx.version(),
+                compression: StepCompression::for_path(&path),
+            })
+            .map_err(CommandError::rejected)?;
+            write_atomic(&path, &written.bytes).map_err(failed)?;
+        }
+        Some(_) => {
+            return Err(CommandError::invalid_params(
+                "/path",
+                "one of REDA's own Models is saved as .step, .stp or .stpz, or as a folder, \
+                 which has no extension",
+            ));
+        }
+    }
+    Ok(ModelSaved { path })
 }
 
 /// Where a Model Body ends up: what the aids and the picks return.
@@ -429,7 +591,7 @@ pub fn placed_extent(
             body.file_name
         ))
     };
-    let info = cx.model_info(&body.model).ok_or_else(missing)?;
+    let info = cx.model_info(&body.uses()).ok_or_else(missing)?;
     let bounds = info.bounds.ok_or_else(draws_nothing)?;
     let quarter = |a: Millideg| a.0 % 90_000 == 0;
     let r = body.rotation;
@@ -437,7 +599,7 @@ pub fn placed_extent(
         bounds.corners().into()
     } else {
         // Meshed once a session: seating or centring the same Model again reuses it.
-        cx.model_points(&body.model)
+        cx.model_points(&body.uses())
             .ok_or_else(missing)?
             .map_err(|why| {
                 CommandError::rejected(format!("{} cannot be read: {why}", body.file_name))

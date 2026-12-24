@@ -248,6 +248,7 @@ pub fn build(
         fields,
         pin_map: PinMap::default(),
         provenance: Some(Box::new(provenance)),
+        appearance: None,
     };
 
     let report = Report {
@@ -303,6 +304,7 @@ pub fn attach_model(imported: &mut Imported, model: AttachedModel, uuid: Uuid) {
         offset: placed.offset,
         rotation: placed.rotation,
         material: None,
+        native: None,
     };
     if let Some(bounds) = &bounds {
         let top = body.top(bounds);

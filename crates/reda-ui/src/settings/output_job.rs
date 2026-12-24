@@ -15,8 +15,8 @@ use std::time::SystemTime;
 
 use reda_engine::Engine;
 use reda_engine::model::{
-    DocumentKind, DxfUnit, FaceView, NameTemplate, NotFittedPaste, OutputJob, PdfColour, Project,
-    RenderBackground, Uuid,
+    Antialiasing, DocumentKind, DxfUnit, FaceView, NameTemplate, NotFittedPaste, OutputJob,
+    PdfColour, Project, RenderBackground, Shadows, Uuid,
 };
 use reda_engine::output::job_destination;
 use reda_engine::output_preview::{JobPreview, job_preview};
@@ -207,6 +207,9 @@ fn apply_board_images(job: &mut OutputJob, draft: &JobDraft) {
     job.outputs.board_images = *draft.board_images.value();
     job.board_images.views = draft.board_image_views.value().clone();
     job.board_images.background = *draft.board_image_background.value();
+    job.board_images.antialiasing = *draft.board_image_antialiasing.value();
+    job.board_images.shadows = *draft.board_image_shadows.value();
+    job.board_images.logos = *draft.board_image_logos.value();
 }
 
 /// The job's settings as edited, what the pages need from the Project, and the previews
@@ -236,13 +239,15 @@ pub struct JobDraft {
     /// set with `output.job.set`.
     pub step_via_holes: Draft<bool>,
     pub step_include_not_fitted: Draft<bool>,
-    pub step_stand_ins: Draft<bool>,
     /// The Board Images beside the zip.
     pub board_images: Draft<bool>,
     /// The views ticked, in [`BOARD_IMAGE_VIEWS`] order; the size, Show set and Include
     /// Not Fitted are set with `output.job.set`.
     pub board_image_views: Draft<Vec<FaceView>>,
     pub board_image_background: Draft<RenderBackground>,
+    pub board_image_antialiasing: Draft<Antialiasing>,
+    pub board_image_shadows: Draft<Shadows>,
+    pub board_image_logos: Draft<bool>,
     pub not_fitted_paste: Draft<NotFittedPaste>,
     /// The destination folder as typed; empty for the default.
     pub destination: Draft<String>,
@@ -289,10 +294,12 @@ impl JobDraft {
             step: Draft::default(),
             step_via_holes: Draft::default(),
             step_include_not_fitted: Draft::default(),
-            step_stand_ins: Draft::default(),
             board_images: Draft::default(),
             board_image_views: Draft::default(),
             board_image_background: Draft::default(),
+            board_image_antialiasing: Draft::default(),
+            board_image_shadows: Draft::default(),
+            board_image_logos: Draft::default(),
             not_fitted_paste: Draft::default(),
             destination: Draft::default(),
             name_template: Draft::default(),
@@ -360,12 +367,16 @@ impl JobDraft {
         self.step_via_holes.load(job.step.via_holes, reset);
         self.step_include_not_fitted
             .load(job.step.include_not_fitted, reset);
-        self.step_stand_ins.load(job.step.stand_ins, reset);
         self.board_images.load(job.outputs.board_images, reset);
         self.board_image_views
             .load(job.board_images.views.clone(), reset);
         self.board_image_background
             .load(job.board_images.background, reset);
+        self.board_image_antialiasing
+            .load(job.board_images.antialiasing, reset);
+        self.board_image_logos.load(job.board_images.logos, reset);
+        self.board_image_shadows
+            .load(job.board_images.shadows, reset);
         self.not_fitted_paste.load(job.not_fitted_paste, reset);
         self.destination
             .load(job.destination.clone().unwrap_or_default(), reset);
@@ -426,7 +437,6 @@ impl JobDraft {
         for (key, draft) in [
             ("via_holes", &self.step_via_holes),
             ("include_not_fitted", &self.step_include_not_fitted),
-            ("stand_ins", &self.step_stand_ins),
         ] {
             if draft.changed() {
                 step.insert(key.into(), json!(draft.value()));
@@ -444,6 +454,16 @@ impl JobDraft {
                 "background".into(),
                 json!(self.board_image_background.value()),
             );
+        }
+        if self.board_image_antialiasing.changed() {
+            let antialiasing = self.board_image_antialiasing.value();
+            images.insert("antialiasing".into(), json!(antialiasing));
+        }
+        if self.board_image_logos.changed() {
+            images.insert("logos".into(), json!(self.board_image_logos.value()));
+        }
+        if self.board_image_shadows.changed() {
+            images.insert("shadows".into(), json!(self.board_image_shadows.value()));
         }
         if !images.is_empty() {
             params.insert("board_images".into(), Value::Object(images));
@@ -523,7 +543,6 @@ impl JobDraft {
         o.step = *self.step.value();
         job.step.via_holes = *self.step_via_holes.value();
         job.step.include_not_fitted = *self.step_include_not_fitted.value();
-        job.step.stand_ins = *self.step_stand_ins.value();
         apply_board_images(&mut job, self);
         job.schematic_pdf_colour = *self.schematic_pdf_colour.value();
         job.dxf.unit = *self.dxf_unit.value();

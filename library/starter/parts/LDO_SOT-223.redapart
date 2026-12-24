@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "part": {"uuid":"625b953b-31e3-41bd-8ac2-68f5b35f3140","name":"LDO_SOT-223","component_type":"standard","in_bom":true,"in_cpl":true,"symbol":"19d1ebee-1ef7-4886-a492-7aba5ba4b452"},
   "footprints": [
     "29bd1760-af17-4842-97db-7d25d557604a"

@@ -12,6 +12,7 @@ use reda_command::{
     Meta, NO_PROJECT, RatioParam, Registry, Unavailable, ZoneConnectionParam,
 };
 use reda_library::edit::{GraphicPatch, PadPatch, PointParam, ShapeParam, present};
+use reda_model::look::with_look_of;
 use reda_model::{
     Corners, EditedFrom, Footprint, FootprintCopy, FootprintInstance, FootprintLayer, InDocument,
     Object, PadKind, PadShape, PcbDocument, Side, Uuid,
@@ -123,6 +124,53 @@ pub(crate) fn place_edited(
             .replace(Object::FootprintInstance(InDocument::new(doc, placed)))?;
     }
     prune_copies(cx)
+}
+
+/// The copy an instance on the PCB copy `on` gets when `base`, which has the same layout as
+/// the copy `on` came from and is on the PCB, takes that one's place: `base` itself, or
+/// with the local edits of `on` when it has any.
+pub(crate) fn keep_edits(
+    cx: &mut Context<'_>,
+    on: Uuid,
+    base: FootprintCopy,
+) -> Result<FootprintCopy, CommandError> {
+    let pcb = pcb(cx)?;
+    let doc = pcb.uuid;
+    let on = (pcb.footprint_copy(on))
+        .ok_or_else(|| CommandError::internal("a Footprint instance's copy is gone"))?;
+    if on.edited_from.is_none() {
+        return Ok(base);
+    }
+    let footprint = with_look_of(&on.footprint, &base.footprint, cx);
+    let hash = footprint_hash(&footprint)?;
+    if hash == base.hash {
+        return Ok(base);
+    }
+    let same =
+        (pcb.footprint_copies()).find(|c| c.footprint.uuid == footprint.uuid && c.hash == hash);
+    if let Some(copy) = same {
+        return match &copy.edited_from {
+            Some(from) if from.uuid == base.uuid => Ok(copy.clone()),
+            // As in `place_edited`: the table can't tell the two apart.
+            _ => Err(CommandError::conflict(format!(
+                "with its local edits {} would be the same as another copy of it on the \
+                 board; revert the edits first",
+                footprint.name
+            ))),
+        };
+    }
+    let copy = FootprintCopy {
+        uuid: cx.new_id(),
+        hash,
+        edited_from: Some(EditedFrom {
+            uuid: base.uuid,
+            hash: base.hash,
+        }),
+        footprint,
+    };
+    cx.tx()?
+        .insert(Object::FootprintCopy(InDocument::new(doc, copy.clone())))?;
+    Ok(copy)
 }
 
 /// Removes the PCB's Footprint copies that no instance uses and no used entry's

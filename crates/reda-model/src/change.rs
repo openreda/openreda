@@ -436,6 +436,17 @@ impl ChangeSet {
         self.changes.get(&uuid)
     }
 
+    /// Lets `change` rewrite every object in it, before and after. It must leave their UUIDs
+    /// and scopes as they are.
+    pub fn amend(&mut self, change: &mut impl FnMut(&mut Object)) {
+        for c in self.changes.values_mut() {
+            c.before
+                .iter_mut()
+                .chain(&mut c.after)
+                .for_each(&mut *change);
+        }
+    }
+
     /// Every change, sorted by UUID.
     pub fn iter(&self) -> impl Iterator<Item = (&Uuid, &Change)> {
         self.changes.iter()

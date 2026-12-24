@@ -6,13 +6,16 @@
 //! The same picker is Choose Component on page 2 of Update from Library, where it only
 //! returns the Part chosen.
 
+use std::collections::BTreeMap;
+
 use egui::{Id, Role, WidgetInfo};
 use reda_engine::command::CommandError;
-use reda_engine::library::{LibraryIndex, SearchQuery};
+use reda_engine::library::{Library, LibraryIndex, Matches, PartRow, SearchQuery};
 use reda_engine::model::Uuid;
+use reda_engine::schematic::Mechanical;
 use serde_json::json;
 
-use super::update::{Section, describe_change};
+use super::update::{Pictures, PicturesOf, Section, describe_change, review};
 use crate::shell::Shell;
 use crate::tr;
 use crate::widgets;
@@ -77,12 +80,19 @@ pub struct ReplaceDialog {
     current: Option<Uuid>,
     pub search: String,
     index: LibraryIndex,
-    rows: Vec<PickRow>,
+    /// What the search finds, and where the current Part is in it.
+    found: Matches,
+    current_at: Option<usize>,
     chosen: Option<Uuid>,
     pub keep_fields: KeepFields,
     /// The chosen Part's pin and Unit differences, and its problems.
     differences: Vec<String>,
     blocked: bool,
+    /// The mechanical differences to look at, by Component, and whether that is done.
+    review: BTreeMap<Uuid, Vec<Mechanical>>,
+    reviewed: bool,
+    preview_hash: String,
+    pictures: Pictures,
     /// Only picks a Part (Choose Component), without replacing.
     picker: bool,
     error: Option<String>,
@@ -105,11 +115,16 @@ impl ReplaceDialog {
             current: None,
             search: String::new(),
             index: shell.engine().libraries(),
-            rows: Vec::new(),
+            found: Matches::default(),
+            current_at: None,
             chosen: None,
             keep_fields: KeepFields::default(),
             differences: Vec::new(),
             blocked: false,
+            review: BTreeMap::new(),
+            reviewed: false,
+            preview_hash: String::new(),
+            pictures: Pictures::default(),
             picker: false,
             error: None,
         };
@@ -163,37 +178,54 @@ impl ReplaceDialog {
     pub fn refresh(&mut self) {
         let query = SearchQuery {
             text: self.search.clone(),
+            placeable: true,
             ..SearchQuery::default()
         };
-        let row =
-            |library: &reda_engine::library::Library, part: &reda_engine::model::Part| PickRow {
-                part: part.uuid,
-                name: part.name.clone(),
-                value: if part.fields.value != part.name {
-                    part.fields.value.clone()
-                } else {
-                    String::new()
-                },
-                library: library.info.name.clone(),
-                current: Some(part.uuid) == self.current,
-            };
-        let mut rows: Vec<PickRow> = Vec::new();
-        if let Some(current) = self.current
-            && let Some((library, part)) = self.index.parts().find(|(_, p)| p.uuid == current)
-        {
-            rows.push(row(library, part));
-        }
-        for hit in self.index.search(&query) {
-            if hit.part.symbol.is_some() && Some(hit.part.uuid) != self.current {
-                rows.push(row(hit.library, hit.part));
-            }
-        }
-        self.rows = rows;
+        self.found = self.index.find(&query);
+        self.current_at = (self.current).and_then(|part| self.found.place(&self.index, part));
     }
 
-    /// The Parts offered, the current one first.
-    pub fn rows(&self) -> &[PickRow] {
-        &self.rows
+    /// The current Part, when a Library holds it.
+    fn current_row(&self) -> Option<PickRow> {
+        let (library, part) = self.index.row(self.current?)?;
+        Some(self.pick_row(library, part))
+    }
+
+    fn pick_row(&self, library: &Library, part: PartRow<'_>) -> PickRow {
+        PickRow {
+            part: part.uuid(),
+            name: part.name().to_owned(),
+            value: match part.field("value") {
+                value if value != part.name() => value.to_owned(),
+                _ => String::new(),
+            },
+            library: library.info.name.clone(),
+            current: Some(part.uuid()) == self.current,
+        }
+    }
+
+    /// How many Parts are offered.
+    pub fn len(&self) -> usize {
+        let first = usize::from(self.current_row().is_some());
+        self.found.len() - usize::from(self.current_at.is_some()) + first
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// The Part offered at `i`, the current one first.
+    pub fn row(&self, i: usize) -> Option<PickRow> {
+        let first = self.current_row();
+        let i = match first {
+            Some(first) if i == 0 => return Some(first),
+            Some(_) => i - 1,
+            None => i,
+        };
+        // It isn't listed twice.
+        let i = i + usize::from(self.current_at.is_some_and(|at| at <= i));
+        let hit = self.found.get(&self.index, i)?;
+        Some(self.pick_row(hit.library, hit.part))
     }
 
     pub fn chosen(&self) -> Option<Uuid> {
@@ -202,21 +234,64 @@ impl ReplaceDialog {
 
     /// Chooses `part` and previews the Replace: its pin and Unit differences show.
     pub fn choose(&mut self, shell: &mut Shell, part: Uuid) {
+        self.review.clear();
+        self.preview_hash.clear();
         self.chosen = Some(part);
+        self.preview(shell, false);
+    }
+
+    /// Says that the mechanical differences of the Components were looked at, or takes it
+    /// back.
+    pub fn set_reviewed(&mut self, shell: &mut Shell, on: bool) {
+        self.preview(shell, on);
+    }
+
+    /// The mechanical differences that have to be looked at first, by Component.
+    pub fn review(&self) -> &BTreeMap<Uuid, Vec<Mechanical>> {
+        &self.review
+    }
+
+    /// Previews the Replace with the chosen Part, whose differences were looked at with
+    /// `reviewed`. One that is no longer the one looked at has to be looked at again.
+    fn preview(&mut self, shell: &mut Shell, reviewed: bool) {
+        let Some(part) = self.chosen else {
+            return;
+        };
+        let given = match reviewed {
+            true => review::given(&self.review),
+            false => json!([]),
+        };
         self.differences.clear();
         self.blocked = false;
         self.error = None;
         match shell.run(
             "schematic.component.replace_preview",
             json!({"components": self.components, "part": part,
-                   "keep_fields": self.keep_fields.id()}),
+                   "keep_fields": self.keep_fields.id(), "reviewed": given}),
         ) {
             Ok(out) => {
+                let hash = out["preview_hash"].as_str().unwrap_or_default();
+                if reviewed && hash != self.preview_hash {
+                    self.choose(shell, part);
+                    return;
+                }
+                hash.clone_into(&mut self.preview_hash);
+                self.reviewed = reviewed;
+                self.review.clear();
                 for c in out["components"].as_array().into_iter().flatten() {
                     let designator = c["designator"].as_str().unwrap_or_default();
+                    let (review, _) = review::of(c);
+                    let mechanical = !review.is_empty();
+                    if let Some(of) = c["component"].as_str().and_then(|c| c.parse().ok())
+                        && mechanical
+                    {
+                        self.review.insert(of, review);
+                    }
                     for change in c["changes"].as_array().into_iter().flatten() {
                         let (section, text) = describe_change(change);
-                        if matches!(section, Section::Pins | Section::Units) {
+                        let kept = matches!(section, Section::Pins | Section::Units)
+                            || (mechanical && section == Section::Footprints);
+                        if kept {
                             self.differences.push(format!("{designator}: {text}"));
                         }
                     }
@@ -232,6 +307,11 @@ impl ReplaceDialog {
                 self.error = Some(e.message);
             }
         }
+        // A picker only picks: whoever asked shows the differences and takes the tick. What
+        // stops it here are the Problems alone.
+        if self.picker && !reviewed && !self.review.is_empty() {
+            self.preview(shell, true);
+        }
     }
 
     /// The chosen Part's pin and Unit differences, and its problems, in words.
@@ -244,11 +324,14 @@ impl ReplaceDialog {
         let Some(part) = self.chosen else {
             return Ok(());
         };
-        shell.run_reporting(
-            "schematic.component.replace_part",
-            json!({"components": self.components, "part": part,
-                   "keep_fields": self.keep_fields.id()}),
-        )?;
+        let mut params = json!({
+            "components": self.components, "part": part, "keep_fields": self.keep_fields.id(),
+        });
+        if self.reviewed {
+            params["reviewed"] = review::given(&self.review);
+            params["preview_hash"] = json!(self.preview_hash);
+        }
+        shell.run_reporting("schematic.component.replace_part", params)?;
         Ok(())
     }
 
@@ -260,6 +343,8 @@ impl ReplaceDialog {
     pub fn show(&mut self, ctx: &egui::Context, shell: &mut Shell) -> Outcome {
         let mut clicked = None;
         let mut searched = false;
+        let mut review_ticked = None;
+        let kept = self.keep_fields;
         let mut done = (false, false);
         let title = if self.picker {
             tr!("replace-choose-title")
@@ -280,25 +365,26 @@ impl ReplaceDialog {
                     .id_salt("replace-parts")
                     .max_height(LIST_HEIGHT)
                     .show(ui, |ui| {
-                        widgets::rows(ui, |ui| {
-                            for row in &self.rows {
-                                let mut text = row.name.clone();
-                                if !row.value.is_empty() {
-                                    text += &format!(" · {}", row.value);
-                                }
-                                text += &format!("  ({})", row.library);
-                                if row.current {
-                                    text += &tr!("replace-current");
-                                }
-                                let chosen = self.chosen == Some(row.part);
-                                let response = ui.add(widgets::list_row(text).selected(chosen));
-                                let name = row.name.clone();
-                                response.widget_info(|| {
-                                    WidgetInfo::selected(Role::ListItem, true, chosen, &name)
-                                });
-                                if response.clicked() {
-                                    clicked = Some(row.part);
-                                }
+                        widgets::long_rows(ui, self.len(), |ui, i| {
+                            let Some(row) = self.row(i) else {
+                                return;
+                            };
+                            let mut text = row.name.clone();
+                            if !row.value.is_empty() {
+                                text += &format!(" · {}", row.value);
+                            }
+                            text += &format!("  ({})", row.library);
+                            if row.current {
+                                text += &tr!("replace-current");
+                            }
+                            let chosen = self.chosen == Some(row.part);
+                            let response = ui.add(widgets::list_row(text).selected(chosen));
+                            let name = row.name.clone();
+                            response.widget_info(|| {
+                                WidgetInfo::selected(Role::ListItem, true, chosen, &name)
+                            });
+                            if response.clicked() {
+                                clicked = Some(row.part);
                             }
                         });
                     });
@@ -325,6 +411,23 @@ impl ReplaceDialog {
                 for text in &self.differences {
                     ui.label(text);
                 }
+                if !self.picker
+                    && let Some((of, _)) = self.review.first_key_value()
+                {
+                    let mut all: Vec<Mechanical> =
+                        self.review.values().flatten().copied().collect();
+                    all.sort_unstable();
+                    all.dedup();
+                    let of = PicturesOf {
+                        of: *of,
+                        aspects: Vec::new(),
+                        part: self.chosen.map(|part| (part, None)),
+                        preview_hash: self.preview_hash.clone(),
+                        linked: true,
+                    };
+                    self.pictures.show(ui, shell, of, true);
+                    review_ticked = review::tick(ui, "", &all, self.reviewed);
+                }
                 if let Some(error) = &self.error {
                     super::error(ui, error);
                 }
@@ -337,6 +440,14 @@ impl ReplaceDialog {
             });
         if searched {
             self.refresh();
+        }
+        if let Some(on) = review_ticked {
+            self.set_reviewed(shell, on);
+        }
+        if kept != self.keep_fields
+            && let Some(part) = self.chosen
+        {
+            self.choose(shell, part);
         }
         if let Some(part) = clicked {
             self.choose(shell, part);

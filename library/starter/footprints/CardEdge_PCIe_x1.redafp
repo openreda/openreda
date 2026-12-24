@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "footprint": {"uuid":"f67dd609-2ee8-4c9c-9ad1-a212bc15aeca","name":"CardEdge_PCIe_x1","description":"PCI Express x1 card edge, 18 fingers a side: Edge Connector Pads 0.70 mm wide on a 1.0 mm pitch, B side on top and A side below, from 1.40 mm off the edge (clear of a 1.30 mm bevel; present-detect A1 and B17 from 2.40 mm), the open-hardware values; the origin is the key centreline on the finger edge","height":35000},
   "pads": [
     {"uuid":"124959f2-706d-4abf-8726-4d0af1093525","number":"A12","kind":"smd","role":"edge_connector","shape":"rect","at":{"x":1500000,"y":3500000},"rotation":0,"width":700000,"height":4200000,"side":"bottom","paste":"none"},

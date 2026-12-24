@@ -1,0 +1,149 @@
+# Installers for every system, made by hand (Actions > Packages > Run workflow). Nothing is
+# published: the files are attached to the run and go after two weeks. They are not signed,
+# and hold the Starter Library only.
+name: Packages
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: packages
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Pinned: packaging/windows/installer.nsi is a copy of this version's template.
+  CARGO_PACKAGER_VERSION: 0.11.8
+  CARGO_ABOUT_VERSION: 0.9.3
+
+jobs:
+  package:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos-arm64
+            os: macos-latest
+          - name: windows-x86_64
+            os: windows-latest
+          # Ubuntu 22.04 keeps the glibc floor low enough for Debian 12 and Ubuntu 22.04.
+          - name: linux-x86_64
+            os: ubuntu-22.04
+          - name: linux-aarch64
+            os: ubuntu-22.04-arm
+    runs-on: ${{ matrix.os }}
+    env:
+      # A release build: the plain version, and Libraries from the package only.
+      REDA_RELEASE: "1"
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+      REDA_CRATE_NOTICES: ${{ github.workspace }}/target/crate-notices.txt
+      # The AppImage tools are AppImages themselves; runners have no FUSE.
+      APPIMAGE_EXTRACT_AND_RUN: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-packager@${{ env.CARGO_PACKAGER_VERSION }},cargo-about@${{ env.CARGO_ABOUT_VERSION }}
+      - name: Read the version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "STEM=REDA-$version-${{ matrix.name }}" >> "$GITHUB_ENV"
+      - name: Gather the licences of the crates
+        run: |
+          mkdir -p target dist
+          cargo about generate --locked --workspace --fail \
+            --config packaging/notices/about.toml \
+            -o "$REDA_CRATE_NOTICES" packaging/notices/about.hbs
+      - name: Build
+        run: |
+          cargo build --release --locked -p reda-app -p reda-cli
+          test "$(target/release/reda --version)" = "reda $VERSION"
+          test "$(target/release/reda-app --version)" = "reda-app $VERSION"
+
+      - name: Package for Linux (.deb, AppImage, .tar.gz)
+        if: runner.os == 'Linux'
+        run: |
+          cargo packager --release -p reda-app --formats deb,appimage
+          mv target/packages/*.deb "dist/$STEM.deb"
+          mv target/packages/*.AppImage "dist/$STEM.AppImage"
+          mkdir -p "$STEM/share/mime/packages" "$STEM/share/icons" "$STEM/library"
+          cp target/release/reda-app target/release/reda LICENSE "$STEM/"
+          cp packaging/linux/reda-mime.xml "$STEM/share/mime/packages/reda.xml"
+          cp packaging/icons/src/*.svg "$STEM/share/icons/"
+          cp -R library/starter library/LICENSE "$STEM/library/"
+          tar -czf "dist/$STEM.tar.gz" "$STEM"
+      - name: Package for macOS (.dmg, .tar.gz)
+        if: runner.os == 'macOS'
+        # The ad-hoc signature is needed: without one, Apple Silicon Macs call a downloaded app
+        # "damaged" instead of offering Open Anyway.
+        run: |
+          cargo packager --release -p reda-app --formats app
+          codesign --force --deep --sign - target/packages/REDA.app
+          mkdir dmg-root
+          cp -R target/packages/REDA.app dmg-root/
+          ln -s /Applications dmg-root/Applications
+          hdiutil create -volname REDA -srcfolder dmg-root -fs HFS+ -format UDZO "dist/$STEM.dmg"
+          tar -czf "dist/$STEM.tar.gz" -C target/packages REDA.app
+      - name: Package for Windows (installer, .zip)
+        if: runner.os == 'Windows'
+        run: |
+          cargo packager --release -p reda-app --formats nsis
+          mv target/packages/*-setup.exe "dist/$STEM-setup.exe"
+          mkdir -p "$STEM/library"
+          cp target/release/reda-app.exe target/release/reda.exe LICENSE "$STEM/"
+          cp -R library/starter library/LICENSE "$STEM/library/"
+          7z a "dist/$STEM.zip" "$STEM" > /dev/null
+
+      # Unpacked away from the checkout, each package's own `reda` must find the Starter Library.
+      - name: Check the packages
+        run: |
+          check="$RUNNER_TEMP/check"
+          mkdir -p "$check"
+          dist="$PWD/dist"
+          starter="$PWD/library/starter"
+          holds() { # <folder of the Library> <reda>
+            diff -r "$starter" "$1/starter"
+            (cd "$check" && REDA_HOME="$check/home" "$2" run library.search --text Resistor | grep '"Resistor"')
+          }
+          case "$RUNNER_OS" in
+            Linux)
+              mkdir "$check/tar" "$check/deb" "$check/appimage"
+              tar -xzf "$dist/$STEM.tar.gz" -C "$check/tar"
+              holds "$check/tar/$STEM/library" "$check/tar/$STEM/reda"
+              dpkg-deb -x "$dist/$STEM.deb" "$check/deb"
+              holds "$check/deb/usr/lib/reda-app/library" "$check/deb/usr/bin/reda"
+              chmod +x "$dist/$STEM.AppImage"
+              (cd "$check/appimage" && "$dist/$STEM.AppImage" --appimage-extract > /dev/null)
+              root="$check/appimage/squashfs-root"
+              holds "$root/usr/lib/reda-app/library" "$root/usr/bin/reda" ;;
+            macOS)
+              mkdir "$check/tar" "$check/dmg"
+              tar -xzf "$dist/$STEM.tar.gz" -C "$check/tar"
+              hdiutil attach "$dist/$STEM.dmg" -nobrowse -readonly -mountpoint "$check/dmg"
+              for app in "$check/tar/REDA.app" "$check/dmg/REDA.app"; do
+                holds "$app/Contents/Resources/library" "$app/Contents/MacOS/reda"
+              done
+              hdiutil detach "$check/dmg" ;;
+            Windows)
+              7z x "$dist/$STEM.zip" "-o$check/zip" > /dev/null
+              7z x "$dist/$STEM-setup.exe" "-o$check/setup" > /dev/null
+              holds "$check/zip/$STEM/library" "$check/zip/$STEM/reda.exe"
+              holds "$check/setup/library" "$check/setup/reda.exe" ;;
+          esac
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14

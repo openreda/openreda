@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "part": {"uuid":"6ad2a4fb-15fe-4c32-b244-29a4bee87635","name":"Timer_555","component_type":"standard","in_bom":true,"in_cpl":true,"symbol":"eebdad0d-b78a-4f9b-be97-ae74568d41ed"},
   "footprints": [
     "7afee21e-6914-4820-8f71-a396e8dd3ac1",

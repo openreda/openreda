@@ -15,6 +15,8 @@
 
 mod describe;
 mod draw;
+mod pictures;
+pub(crate) mod review;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -22,14 +24,15 @@ use reda_engine::command::CommandError;
 use reda_engine::model::library_update::LibraryUpdateSettings;
 use reda_engine::model::local_edit::LocalEdit;
 use reda_engine::model::{Footprint, Object, Project, Uuid};
-use reda_engine::schematic::{Aspect, LibraryStatus};
+use reda_engine::schematic::{Aspect, LibraryStatus, Mechanical};
 use serde_json::{Value, json};
 
 use crate::shell::Shell;
 
 pub use describe::Section;
 pub(crate) use describe::{change as describe_change, problem as describe_problem};
-pub(crate) use draw::{local_edits as local_edits_compare, status_text};
+pub(crate) use draw::{aspect_name, local_edits as local_edits_compare, row_width, status_text};
+pub use pictures::{Of as PicturesOf, Pictures};
 
 /// What the dialog opens on: the whole Project, or narrowed by its entry point.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -117,6 +120,10 @@ pub struct Replacement {
     pub changes: Vec<(Section, String)>,
     pub problems: Vec<String>,
     pub blocked: bool,
+    /// The mechanical differences to look at, and whether that is done.
+    pub review: Vec<Mechanical>,
+    pub reviewed: bool,
+    preview_hash: String,
 }
 
 /// One Component of page 2.
@@ -134,11 +141,17 @@ pub struct ComponentRow {
     pub aspects: Vec<Aspect>,
     /// The preview in words, by section.
     pub changes: Vec<(Section, String)>,
+    /// How many Components get each of `changes`, for those several share.
+    pub shared: Vec<usize>,
     /// The field grid, when the Fields aspect is taken.
     pub cells: Vec<GridCell>,
     pub problems: Vec<String>,
-    /// A Problem stops this Component, or it is Source Missing.
+    /// A Problem or something not looked at stops this Component, or it is Source Missing.
     pub blocked: bool,
+    /// The mechanical differences to look at, where a native Model comes in the place of a
+    /// STEP one, and whether that is done.
+    pub review: Vec<Mechanical>,
+    pub reviewed: bool,
     /// The local edits on the board the update removes.
     pub lost_local_edits: Vec<LocalEdit>,
     /// Whether Apply updates it.
@@ -154,7 +167,7 @@ pub struct UpdateDialog {
     /// The Components of the entry point's selection, for Selected Parts Only.
     selection: Vec<Uuid>,
     pub selected_only: bool,
-    /// The aspects every Component takes; all three is Full Replace.
+    /// The aspects every Component takes; all four is Full Replace.
     pub aspects: BTreeSet<Aspect>,
     /// The settings, from the Project's saved ones; saved again on Apply.
     pub settings: LibraryUpdateSettings,
@@ -166,6 +179,8 @@ pub struct UpdateDialog {
     component_aspects: BTreeMap<Uuid, Vec<Aspect>>,
     /// Cells set by Update Selected (`true`) or Reject Selected (`false`).
     overrides: BTreeMap<(Uuid, String), bool>,
+    /// What was looked at of a Component's update.
+    reviewed: BTreeMap<Uuid, Vec<Mechanical>>,
     /// Another Part chosen for a Component.
     replacements: BTreeMap<Uuid, Replacement>,
     /// The Components selected on page 2, in pick order.
@@ -176,6 +191,7 @@ pub struct UpdateDialog {
     shown: Option<Uuid>,
     /// The Choose Component picker, while it is open.
     picker: Option<super::ReplaceDialog>,
+    pictures: Pictures,
     error: Option<String>,
 }
 
@@ -195,11 +211,13 @@ impl UpdateDialog {
             preview_hash: String::new(),
             component_aspects: BTreeMap::new(),
             overrides: BTreeMap::new(),
+            reviewed: BTreeMap::new(),
             replacements: BTreeMap::new(),
             selected_rows: Vec::new(),
             selected_cells: BTreeSet::new(),
             shown: None,
             picker: None,
+            pictures: Pictures::default(),
             error: None,
         };
         if let Some(project) = shell.engine().project() {
@@ -337,6 +355,7 @@ impl UpdateDialog {
     /// Page 2: previews the update chosen on page 1.
     pub fn next(&mut self, shell: &mut Shell) {
         self.page = Page::Preview;
+        self.reviewed.clear();
         self.preview(shell);
     }
 
@@ -349,15 +368,18 @@ impl UpdateDialog {
     fn preview(&mut self, shell: &mut Shell) {
         self.error = None;
         let excluded: BTreeSet<Uuid> = (self.rows.iter())
-            .filter(|r| !r.included)
+            .filter(|r| !r.included && !r.blocked)
             .map(|r| r.component)
             .collect();
         self.rows.clear();
-        match shell.run("schematic.component.update_preview", self.params()) {
+        let mut params = self.params();
+        params["reviewed"] = review::given(&self.reviewed);
+        match shell.run("schematic.component.update_preview", params) {
             Ok(out) => {
                 self.preview_hash = out["preview_hash"].as_str().unwrap_or_default().to_owned();
                 for c in out["components"].as_array().into_iter().flatten() {
                     if let Some(mut row) = component_row(c) {
+                        row.shared = shared_by(c, &out["shared"]);
                         row.included = !row.blocked && !excluded.contains(&row.component);
                         self.rows.push(row);
                     }
@@ -384,10 +406,19 @@ impl UpdateDialog {
         self.rows.iter().find(|r| r.component == component)
     }
 
+    /// Whether what `component` takes is stopped: the Part chosen for it, else its update.
+    pub fn is_blocked(&self, component: Uuid) -> bool {
+        match self.replacements.get(&component) {
+            Some(replacement) => replacement.blocked,
+            None => self.row(component).is_some_and(|r| r.blocked),
+        }
+    }
+
     /// Ticks or unticks `component` for Apply; a blocked one can't be ticked.
     pub fn set_included(&mut self, component: Uuid, on: bool) {
+        let blocked = self.is_blocked(component);
         for row in &mut self.rows {
-            if row.component == component && (!row.blocked || !on) {
+            if row.component == component && (!blocked || !on) {
                 row.included = on;
             }
         }
@@ -416,6 +447,27 @@ impl UpdateDialog {
         }
         aspects.sort();
         self.component_aspects.insert(component, aspects);
+        self.reviewed.remove(&component);
+        self.preview(shell);
+    }
+
+    /// Says that the mechanical differences of `component` were looked at, or takes it back:
+    /// those of the Part chosen for it, else those of its update.
+    pub fn set_reviewed(&mut self, shell: &mut Shell, component: Uuid, on: bool) {
+        if let Some(replacement) = self.replacements.get(&component) {
+            let part = replacement.part;
+            let what = on.then(|| replacement.review.clone());
+            self.preview_replacement(shell, component, part, what);
+            self.set_included(component, on);
+            return;
+        }
+        let Some(row) = self.row(component) else {
+            return;
+        };
+        match on {
+            true => self.reviewed.insert(component, row.review.clone()),
+            false => self.reviewed.remove(&component),
+        };
         self.preview(shell);
     }
 
@@ -514,28 +566,54 @@ impl UpdateDialog {
         if components.is_empty() {
             return;
         }
-        match shell.run(
-            "schematic.component.replace_preview",
-            json!({"components": components, "part": part}),
-        ) {
+        for component in components {
+            self.preview_replacement(shell, component, part, None);
+        }
+    }
+
+    /// Previews `part` in the place of `component`, whose differences in `reviewed` were
+    /// looked at. A preview that is no longer the one looked at has to be looked at again.
+    fn preview_replacement(
+        &mut self,
+        shell: &mut Shell,
+        component: Uuid,
+        part: Uuid,
+        reviewed: Option<Vec<Mechanical>>,
+    ) {
+        let preview = |shell: &mut Shell, reviewed: &Value| {
+            shell.run(
+                "schematic.component.replace_preview",
+                json!({"components": [component], "part": part, "reviewed": reviewed}),
+            )
+        };
+        let looked_at = reviewed.map(|what| review::given(&BTreeMap::from([(component, what)])));
+        let mut out = preview(shell, looked_at.as_ref().unwrap_or(&json!([])));
+        let hash = |out: &Value| out["preview_hash"].as_str().unwrap_or_default().to_owned();
+        let before = self.replacements.get(&component);
+        let moved = (out.as_ref()).is_ok_and(|out| {
+            looked_at.is_some() && before.is_some_and(|b| b.preview_hash != hash(out))
+        });
+        if moved {
+            out = preview(shell, &json!([]));
+        }
+        match out {
             Ok(out) => {
-                let part_name = out["part_name"].as_str().unwrap_or_default().to_owned();
-                for c in out["components"].as_array().into_iter().flatten() {
-                    let Some(component) = uuid(&c["component"]) else {
-                        continue;
-                    };
-                    let (changes, problems, blocked) = preview_parts(c);
-                    self.replacements.insert(
-                        component,
-                        Replacement {
-                            part,
-                            part_name: part_name.clone(),
-                            changes,
-                            problems,
-                            blocked,
-                        },
-                    );
-                }
+                let row = &out["components"][0];
+                let (changes, problems, blocked) = preview_parts(row);
+                let (review, reviewed) = review::of(row);
+                self.replacements.insert(
+                    component,
+                    Replacement {
+                        part,
+                        part_name: out["part_name"].as_str().unwrap_or_default().to_owned(),
+                        changes,
+                        problems,
+                        blocked,
+                        review,
+                        reviewed,
+                        preview_hash: hash(&out),
+                    },
+                );
             }
             Err(e) => self.error = Some(e.message),
         }
@@ -553,6 +631,7 @@ impl UpdateDialog {
         for c in self.chosen_rows() {
             self.replacements.remove(&c);
             self.overrides.retain(|(component, _), _| *component != c);
+            again |= self.reviewed.remove(&c).is_some();
             again |= self.component_aspects.remove(&c).is_some();
             self.set_included(c, true);
         }
@@ -603,19 +682,29 @@ impl UpdateDialog {
             params["excluded_components"] = json!(excluded);
             params["excluded_cells"] = json!(rejected);
             params["updated_cells"] = json!(updated);
+            params["reviewed"] = review::given(&self.reviewed);
             shell.run_reporting("schematic.component.update_from_library", params)?;
         }
+        let mut looked_at = Vec::new();
         let mut by_part: BTreeMap<Uuid, Vec<Uuid>> = BTreeMap::new();
         for row in self.rows.iter().filter(|r| r.included) {
             if let Some(r) = self.replacements.get(&row.component) {
+                if r.reviewed {
+                    // By itself, as it was looked at.
+                    let what = BTreeMap::from([(row.component, r.review.clone())]);
+                    looked_at.push(json!({
+                        "components": [row.component], "part": r.part,
+                        "reviewed": review::given(&what), "preview_hash": r.preview_hash,
+                    }));
+                    continue;
+                }
                 by_part.entry(r.part).or_default().push(row.component);
             }
         }
-        for (part, components) in by_part {
-            shell.run_reporting(
-                "schematic.component.replace_part",
-                json!({"components": components, "part": part}),
-            )?;
+        let by_part = by_part.into_iter();
+        let together = by_part.map(|(part, c)| json!({"components": c, "part": part}));
+        for params in looked_at.into_iter().chain(together) {
+            shell.run_reporting("schematic.component.replace_part", params)?;
         }
         Ok(())
     }
@@ -663,6 +752,19 @@ fn preview_parts(c: &Value) -> (Vec<(Section, String)>, Vec<String>, bool) {
     (changes, problems, c["blocked"].as_bool().unwrap_or(false))
 }
 
+/// How many Components get each change of the row `c`, by the preview's `shared`: 1 for one
+/// nobody else gets.
+fn shared_by(c: &Value, shared: &Value) -> Vec<usize> {
+    let shared = shared.as_array().map_or(&[][..], Vec::as_slice);
+    (c["changes"].as_array().into_iter().flatten())
+        .map(|change| {
+            let row = shared.iter().find(|s| s["change"] == *change);
+            row.and_then(|s| s["components"].as_array())
+                .map_or(1, Vec::len)
+        })
+        .collect()
+}
+
 /// One Component of `schematic.component.update_preview`.
 fn component_row(c: &Value) -> Option<ComponentRow> {
     let component = uuid(&c["component"])?;
@@ -695,7 +797,10 @@ fn component_row(c: &Value) -> Option<ComponentRow> {
         .collect();
     let lost_local_edits =
         serde_json::from_value(c["lost_local_edits"].clone()).unwrap_or_default();
+    let (review, reviewed) = review::of(c);
     Some(ComponentRow {
+        review,
+        reviewed,
         component,
         designator: c["designator"].as_str().unwrap_or_default().to_owned(),
         part_name: c["part_name"].as_str().unwrap_or_default().to_owned(),
@@ -703,6 +808,7 @@ fn component_row(c: &Value) -> Option<ComponentRow> {
         differs: aspects(&c["differs"]),
         aspects: aspects(&c["aspects"]),
         changes,
+        shared: Vec::new(),
         cells,
         problems,
         blocked: blocked || status == LibraryStatus::SourceMissing,

@@ -20,9 +20,9 @@ pub fn write_through<T>(
     cx: &mut Context<'_>,
     edit: impl FnOnce(&mut Context<'_>) -> Result<T, CommandError>,
 ) -> Result<T, CommandError> {
-    let before = Plan::new(cx.project()?).map(|p| p.list);
+    let before = Plan::new(cx.project()?, cx).map(|p| p.list);
     let out = edit(cx)?;
-    let (Some(before), Some(after)) = (before, Plan::new(cx.project()?)) else {
+    let (Some(before), Some(after)) = (before, Plan::new(cx.project()?, cx)) else {
         return Ok(out);
     };
     let by_id: BTreeMap<&str, _> = after.list.changes().map(|c| (c.id.as_str(), c)).collect();

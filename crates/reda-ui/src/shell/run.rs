@@ -12,7 +12,7 @@ impl Shell {
     /// an object the Tool in use depends on, the Tool's preview is cancelled with a note.
     pub fn run_bridged(
         &mut self,
-        source: Source,
+        actor: &reda_engine::Actor,
         id: &str,
         params: Value,
         signals: &Signals,
@@ -25,7 +25,14 @@ impl Shell {
         let base = id.split(':').next().unwrap_or(id);
         self.save_view_before(base);
         self.prepare_route_command();
-        let mut out = self.engine.run_from(source, id, params, signals)?;
+        self.recorder.before_save(base, &params);
+        let mut out = match self.engine.run_as(actor, id, params, signals) {
+            Ok(out) => out,
+            Err(error) => {
+                self.note_denied(actor, &error);
+                return Err(error);
+            }
+        };
         self.apply_route_command(RouteCommand::from_id(base), &mut out);
         self.apply_tuning_command(TuningCommand::from_id(base), &out);
         self.after_run(id, &out);
@@ -35,7 +42,7 @@ impl Shell {
             self.note = Some(tr!(
                 "status-tool-cancelled",
                 tool = tool.title.as_str(),
-                source = source.label()
+                source = actor.source.label()
             ));
             self.tool = None;
         }
@@ -127,6 +134,7 @@ impl Shell {
         let shown = self.preferences().editing.highlight.clone();
         self.engine.view_mut().set(shown);
         self.prepare_route_command();
+        self.recorder.before_save(base, &params);
         let out = self.engine.run(id, params.clone());
         if !matches!(kind, Some(Kind::View | Kind::Query)) {
             // A move put down shows until its Command has run, whatever the outcome.
@@ -134,6 +142,9 @@ impl Shell {
         }
         if let Err(e) = &out {
             self.loop_retry = crate::pcb::board_shapes::retry_for(id, &params, e);
+            if let Some(ask) = self.ask_format_upgrade(id, &params, e) {
+                self.format_upgrade = Some(ask);
+            }
         }
         let mut out = out?;
         self.apply_route_command(RouteCommand::from_id(base), &mut out);
@@ -219,7 +230,10 @@ impl Shell {
             "library.element.save" => crate::element_editor::check_after_save(self),
             "library.element.copy" => {
                 let copy = out["name"].as_str().unwrap_or_default().to_owned();
-                self.set_note(tr!("to-library-copied", copy = copy));
+                self.set_note(match out["note"].is_string() {
+                    true => tr!("to-library-copied-from-family", copy = copy),
+                    false => tr!("to-library-copied", copy = copy),
+                });
             }
             "library.extract_from_project" => {
                 let count = |key: &str| out[key].as_array().map_or(0, Vec::len);
@@ -253,7 +267,7 @@ impl Shell {
     }
 
     /// Refreshes what a successful run of `id` may have changed.
-    pub(super) fn after_run(&mut self, id: &str, out: &Value) {
+    pub(crate) fn after_run(&mut self, id: &str, out: &Value) {
         let base = id.split(':').next().unwrap_or(id);
         // First, so the Scenes the refresh below rebuilds are drawn with them.
         if matches!(
@@ -274,6 +288,9 @@ impl Shell {
                 self.recorder.opened(&self.engine);
                 if base == "project.open" {
                     self.run_health_checks();
+                    if let Some(note) = crate::interrupted_save::note(out) {
+                        self.set_note(note);
+                    }
                 }
                 self.impedance_moved = crate::impedance_moved::lines(self.engine.project(), out);
             }
@@ -325,6 +342,18 @@ impl Shell {
         self.note_focus();
         if matches!(base, "project.open" | "project.new" | "project.save") {
             self.remember_project();
+        }
+        if base == "migration.apply" {
+            self.after_format_upgrade(out);
+        }
+        let saved = match base {
+            "project.save" => out,
+            "migration.apply" => &out["saved"],
+            _ => &Value::Null,
+        };
+        if let Some(files) = saved["not_trashed"].as_array() {
+            let files: Vec<&str> = files.iter().filter_map(|f| f.as_str()).collect();
+            self.set_note(tr!("save-not-trashed", files = files.join(", ")));
         }
     }
 
@@ -384,6 +413,8 @@ impl Shell {
         match &out {
             Ok(_) if self.reports != reports => {}
             Ok(_) => self.message = None,
+            // The dialog says it.
+            Err(_) if self.format_upgrade.is_some() => self.message = None,
             Err(e) => self.message = Some(tr!("error-command", error = e.message.clone())),
         }
         out

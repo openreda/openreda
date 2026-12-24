@@ -413,6 +413,9 @@ fn humanise(value: &str) -> String {
 }
 
 /// What a blank [`Kind::Count`] means, for its hint.
-pub fn unlimited() -> String {
-    tr!("pref-unlimited")
+pub fn blank_count(key: &str) -> String {
+    match key.starts_with("pcb.view3d.") {
+        true => tr!("pref-auto"),
+        false => tr!("pref-unlimited"),
+    }
 }

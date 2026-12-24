@@ -113,6 +113,31 @@ pub fn button_row<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     .inner
 }
 
+/// The most frames in a row that [`settle`] asks for by itself.
+const SETTLING: u32 = 3;
+
+/// Asks for another frame when the window `id` has another size than in its last one. egui
+/// clips a window's content to the size it had, and centres it by that, so one that grew by
+/// itself, as when an answer arrives, is cut off until it is drawn again. A window whose size
+/// never comes to rest gets [`SETTLING`] frames and then waits for input, as any other.
+fn settle(ctx: &Context, id: Id, size: Vec2) {
+    let key = id.with("settled-size");
+    let (last, asked) = ctx
+        .data(|d| d.get_temp::<(Vec2, u32)>(key))
+        .unwrap_or((Vec2::ZERO, 0));
+    let moved = (size - last).abs().max_elem() >= 0.5;
+    // Input draws frames of its own and may resize the window in each.
+    let asked = match (moved, ctx.input(|i| i.events.is_empty())) {
+        (false, _) => 0,
+        (true, false) => 1,
+        (true, true) => asked.saturating_add(1),
+    };
+    if moved && asked <= SETTLING {
+        ctx.request_repaint();
+    }
+    ctx.data_mut(|d| d.insert_temp(key, (size, asked)));
+}
+
 /// A dialog or a small window titled `title`. It opens at its content's size and can be
 /// moved; [`Window::open`] gives it a close ×.
 pub fn window<'open>(id: Id, title: impl Into<String>) -> Window<'open> {
@@ -324,6 +349,7 @@ impl<'open> Window<'open> {
             close_clicked = title_at(ui, row, &title, close);
             inner
         })?;
+        settle(ctx, id, response.rect.size());
         if !self.still {
             let look = Look::grow(t.motion.dialog_scale, response.rect.center());
             motion::layer(ctx, response.layer_id, look, t.motion.dialog);

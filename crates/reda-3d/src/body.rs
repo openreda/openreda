@@ -1,29 +1,48 @@
-//! Footprints' Bodies as meshes, in the Footprint's own
-//! frame: x and y as in the Footprint editor, z up from the board surface on its side.
-//! [`stand_in::placement`](crate::stand_in::placement) puts them on the board, turning a
-//! bottom-side Footprint's over with it.
+//! Extruded Bodies as meshes: that of their native construction ([`crate::extrusion`]), so
+//! the 3D view and a STEP file come from the same solid.
+//! [`Placed`](crate::Placed) puts them on the
+//! board.
 
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+
+use reda_model::geom::Nm;
 use reda_model::{BodyOutline, ExtrudedBody};
 
-use crate::flat::{self, Area};
+use crate::native::{NativeModel, extrusion};
 use crate::scene::Mesh;
 
-/// An Extruded Body: its outline as a closed prism from `bottom` to `top`.
-pub(crate) fn extruded(body: &ExtrudedBody) -> Mesh {
-    let contour = match &body.outline {
-        BodyOutline::Polygon { points } => points
-            .iter()
-            .map(|p| flat::int_point([p.x.0, p.y.0]))
-            .collect(),
-        BodyOutline::Circle { center, radius } => {
-            flat::circle_contour([center.x.0 as f64, center.y.0 as f64], radius.0 as f64)
-        }
-    };
-    // Through the overlay, so either winding and a self-touching outline both fill.
-    let area: Area = flat::difference(&vec![vec![contour]], &Area::new());
-    crate::build::prism(&area, mm(body.bottom.0), mm(body.top.0))
+/// What the mesh follows from: a Body's Material is only its finish, and where its bottom is
+/// only its placement.
+type Shape = (BodyOutline, Nm);
+/// A mesh, or why there is none.
+type Made = Result<Arc<Mesh>, String>;
+
+/// The mesh of `body` in its construction's own coordinates, which
+/// [`offset`](reda_package::extrusion::offset) places, or why its outline makes no solid.
+/// Bodies of one shape share theirs, as a board has many of each.
+pub(crate) fn extruded(body: &ExtrudedBody) -> Made {
+    /// The most shapes remembered.
+    const MOST: usize = 10_000;
+    static MADE: LazyLock<Mutex<HashMap<Shape, Made>>> = LazyLock::new(Mutex::default);
+    let made = || MADE.lock().unwrap_or_else(PoisonError::into_inner);
+    let shape = (body.outline.clone(), body.top - body.bottom);
+    if let Some(mesh) = made().get(&shape) {
+        return mesh.clone();
+    }
+    let mesh = make(body);
+    let mut made = made();
+    if made.len() >= MOST {
+        made.clear();
+    }
+    made.insert(shape, mesh.clone());
+    mesh
 }
 
-fn mm(nm: i64) -> f64 {
-    nm as f64 / 1e6
+fn make(body: &ExtrudedBody) -> Made {
+    let package = extrusion(body)?;
+    let configuration = (package.configuration(None)).map_err(|issue| issue.message)?;
+    let model = NativeModel::of(&package, configuration, None);
+    let part = model.parts.first().ok_or("nothing of it can be drawn")?;
+    Ok(part.mesh.clone())
 }

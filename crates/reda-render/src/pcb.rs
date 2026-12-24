@@ -468,7 +468,7 @@ impl Builder<'_> {
 }
 
 /// `#rrggbb` as a colour.
-fn parse_hex(text: &str) -> Option<crate::Rgba> {
+pub fn parse_hex(text: &str) -> Option<crate::Rgba> {
     let hex = text.strip_prefix('#').filter(|h| h.len() == 6)?;
     let byte = |i: usize| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok();
     Some(crate::Rgba::rgb(byte(0)?, byte(2)?, byte(4)?))

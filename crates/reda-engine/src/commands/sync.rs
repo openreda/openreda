@@ -36,7 +36,7 @@ impl Command for SyncPreview {
         description: "Compares the Schematic Sheets with the PCB Document and returns the \
                       pending Change List, one group per kind of change in a fixed order \
                       (add_components, remove_components, change_footprints, designators, \
-                      fields, component_types, in_bom, in_cpl, not_fitted, add_nets, \
+                      fields, component_types, in_bom, in_cpl, not_fitted, appearances, add_nets, \
                       rename_nets, remove_nets, pad_nets, add_pairs, change_pairs, \
                       remove_pairs). Each change has a stable id, the \
                       ids it requires (unticking a change also unticks every change that \
@@ -57,7 +57,7 @@ impl Command for SyncPreview {
     }
 
     fn run(&self, cx: &mut Context<'_>, _: NoParams) -> Result<ChangeList, CommandError> {
-        sync::plan(cx.project()?).ok_or_else(|| CommandError::unavailable(NO_PCB))
+        sync::plan(cx.project()?, cx).ok_or_else(|| CommandError::unavailable(NO_PCB))
     }
 }
 

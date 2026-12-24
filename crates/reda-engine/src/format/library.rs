@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! {
-//!   "format": 4,
+//!   "format": 5,
 //!   "symbol": {"uuid":"…","name":"OpAmp_Dual","designator_prefix":"U"},
 //!   "units": [
 //!     {"uuid":"…","name":"A"}
@@ -25,8 +25,8 @@ use std::path::Path;
 use reda_model::text;
 use reda_model::{
     Body, ComponentType, Fields, Footprint, FootprintGenerator, FootprintGraphic, FootprintText,
-    Guide, LibraryElement, LibraryInfo, Pad, Part, Pin, PinMap, Provenance, Symbol, SymbolGraphic,
-    Unit, Uuid,
+    Guide, LibraryElement, LibraryInfo, ModelHash, Pad, Part, Pin, PinMap, Provenance, Symbol,
+    SymbolGraphic, Unit, Uuid,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -144,6 +144,10 @@ pub(crate) struct PartFile {
     /// lines. Elements made in REDA have none.
     #[serde(default)]
     provenance: Option<Box<Provenance>>,
+    /// The record in the Library's `models/` that says what the Part prints and in which
+    /// finishes, by digest. Only a copy of a Part that a family makes has one.
+    #[serde(default)]
+    appearance: Option<ModelHash>,
     /// The alternate Footprints by UUID, in order; the first is the default.
     footprints: Vec<Uuid>,
     /// The default fields, copied onto each Component placed from the Part.
@@ -391,6 +395,7 @@ impl PartRow {
         fields: Fields,
         pin_map: &PinMap,
         provenance: Option<Box<Provenance>>,
+        appearance: Option<ModelHash>,
     ) -> Part {
         Part {
             uuid: self.uuid,
@@ -403,6 +408,7 @@ impl PartRow {
             fields,
             pin_map: sorted(pin_map),
             provenance,
+            appearance,
         }
     }
 }
@@ -425,6 +431,9 @@ pub(crate) fn encode_part(part: &Part, format: u32) -> Result<Vec<u8>, Canonical
     let mut w = CanonicalWriter::new(format);
     w.field("part", &PartRow::of(part))?;
     write_provenance(&mut w, &part.provenance)?;
+    if let Some(appearance) = &part.appearance {
+        w.field("appearance", appearance)?;
+    }
     w.list("footprints", &part.footprints)?;
     w.field("fields", &part.fields)?;
     w.field("pin_map", &sorted(&part.pin_map))?;
@@ -433,14 +442,31 @@ pub(crate) fn encode_part(part: &Part, format: u32) -> Result<Vec<u8>, Canonical
 
 pub fn read_part(path: &Path, bytes: &[u8]) -> Result<Part, LoadError> {
     let file: PartFile = parse(FileKind::Part, path, bytes)?;
-    let part = file
-        .part
-        .into_part(file.footprints, file.fields, &file.pin_map, file.provenance);
+    look_problem(file.appearance.as_ref())
+        .map_err(|why| LoadError::Invalid(path.to_owned(), format!("part: {why}")))?;
+    let part = file.part.into_part(
+        file.footprints,
+        file.fields,
+        &file.pin_map,
+        file.provenance,
+        file.appearance,
+    );
     let mut texts = vec![];
     text::part_texts(&part, &mut texts);
     text::check_texts(&format!("part {}", part.uuid), &texts)
         .map_err(|why| LoadError::Invalid(path.to_owned(), why))?;
     Ok(part)
+}
+
+/// Refuses a Part's `appearance` that isn't a record's digest.
+pub(crate) fn look_problem(digest: Option<&ModelHash>) -> Result<(), String> {
+    match digest {
+        Some(digest) if !reda_model::is_digest(digest) => Err(format!(
+            "its appearance {:?} is not a SHA-256 hash",
+            digest.as_str()
+        )),
+        _ => Ok(()),
+    }
 }
 
 /// The `provenance` line, written only for imported elements.

@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "part": {"uuid":"80873169-1c54-48b1-a67e-240cbf5ea927","name":"PMOS","component_type":"standard","in_bom":true,"in_cpl":true,"symbol":"0e644f21-6432-456f-a5a2-ca83fb776142"},
   "footprints": [
     "43ca8637-7f8d-4597-866a-d91d359dd6bb"

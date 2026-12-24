@@ -10,8 +10,8 @@
 //! Backspace's `tool.undo_segment` is shared with the drawing Tools (`crate::tools`).
 
 use reda_engine::command::{
-    AvailabilityContext, Command, CommandError, Context, Kind, Length, Meta, NoParams, Preset,
-    Registry, Unavailable,
+    AvailabilityContext, Command, CommandError, Context, Kind, Length, Meta, Need, NoParams,
+    Permission, Preset, Registry, Unavailable,
 };
 use reda_engine::model::geom::Nm;
 use schemars::JsonSchema;
@@ -60,6 +60,10 @@ pub fn register_all(registry: &mut Registry) {
     registry.add(ChooserOpen);
     registry.add(ViaSizeSet);
     registry.add(ArcRadiusStep);
+    // The Shell carries them out as edits of the user's, so an agent needs to be allowed
+    // those.
+    let edit = Need::own(Permission::DraftEdit);
+    registry.also_needs(|id| RouteCommand::from_id(id).is_some(), &edit);
 }
 
 fn needs_pcb(cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {

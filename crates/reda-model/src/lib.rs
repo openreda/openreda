@@ -5,6 +5,7 @@
 //! file format is not defined here: the engine maps these types to canonical JSON.
 
 pub mod annotate;
+mod appearance;
 pub mod auto_increment;
 mod board_grid;
 mod board_template;
@@ -20,6 +21,7 @@ mod library;
 pub mod library_update;
 pub mod local_edit;
 mod local_grid;
+pub mod look;
 pub mod net_name;
 mod openings;
 mod output;
@@ -35,6 +37,7 @@ mod transaction;
 pub mod typed_length;
 mod uuid;
 
+pub use appearance::{Appearance, BodyChoice, FinishChoice};
 pub use board_grid::BoardGrid;
 pub use board_template::{
     BoardTemplate, ChoiceOption, ChoiceParameter, DisplayUnit, DrawingKind, LengthParameter,
@@ -44,8 +47,9 @@ pub use board_template::{
     TemplatePlacement, TemplatePoint, TemplateVertex, When,
 };
 pub use body::{
-    Body, BodyOutline, CustomMaterial, ExtrudedBody, Material, ModelBody, ModelBox, ModelHash,
-    ModelInfo, NamedMaterial, Offset3, Rgb, Rotation3, file_name_problem, is_model_hash,
+    Body, BodyOutline, ContactPads, CustomMaterial, ExtrudedBody, Material, ModelBody, ModelBox,
+    ModelHash, ModelInfo, ModelUse, NamedMaterial, Native, NativeUse, Offset3, PinnedVariant, Rgb,
+    Rotation3, file_name_problem, is_digest,
 };
 pub use change::{Change, ChangeSet, Object, ObjectType, Scope, ScopeSummary};
 pub use check::{
@@ -64,8 +68,9 @@ pub use library::{
 };
 pub use local_grid::{AppliesTo, CartesianGrid, LocalGrid, LocalGridShape, PolarGrid};
 pub use output::{
-    BoardImagesOptions, DEFAULT_BOARD_IMAGE_SIZE, DEFAULT_VIEWS, FULL_OPACITY, FaceView,
-    RenderBackground, RenderShow, ShowKind, ShowRow, opacity_fraction, opacity_percent,
+    Antialiasing, BoardImagesOptions, DEFAULT_BOARD_IMAGE_SIZE, DEFAULT_VIEWS, FULL_OPACITY,
+    FaceView, RenderBackground, RenderShow, Shadows, ShowKind, ShowRow, opacity_fraction,
+    opacity_percent,
 };
 pub use output::{
     BomGroup, BomLayout, BomSettings, BottomPosition, BottomRotation, Column, ColumnSource,

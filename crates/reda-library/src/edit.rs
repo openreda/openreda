@@ -225,8 +225,8 @@ fn edit_element<T>(
     }
     if source.read_only {
         return Err(CommandError::rejected(format!(
-            "{} is in the starter Library, which is read-only; copy it into your own \
-             Library to change it",
+            "{} is read-only: it is in the starter Library, or a family makes it from its \
+             table; copy it into your own Library to change it",
             element.name()
         )));
     }

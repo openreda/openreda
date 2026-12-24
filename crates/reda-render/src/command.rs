@@ -3,7 +3,10 @@
 
 use reda_command::{Command, CommandError, Context, Fonts, Kind, Length, Meta, Registry};
 use reda_model::geom::Point;
-use reda_model::{DocumentKind, LayerKind, PcbDocument, Project, SchematicSheet, Side, Uuid};
+use reda_model::{
+    Antialiasing, DocumentKind, LayerKind, PcbDocument, Project, SchematicSheet, Shadows, Side,
+    Uuid,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -149,7 +152,8 @@ pub struct DocumentRenderParams {
     /// `"2d"` (the default), or `"3d"` for a PCB drawn as the 3D view draws it: a Board
     /// Image. In 3D `layers`, `active_layer`, `inactive_layers`, `from_bottom`,
     /// `ratsnest`, `format: "svg"` and a `rect` view are refused; `camera`,
-    /// `projection`, `show`, `include_not_fitted` and `background` are 3D only.
+    /// `projection`, `show`, `include_not_fitted`, `logos`, `background`, `antialiasing` and
+    /// `shadows` are 3D only.
     pub mode: Option<RenderMode>,
     /// What to show: `"fit"` (the default), `{"rect": {"min", "max"}}` (2D only) or
     /// `{"objects": [uuid…]}`.
@@ -191,8 +195,21 @@ pub struct DocumentRenderParams {
     pub show: Option<RenderShow>,
     /// 3D: draw Not Fitted Components too; false by default.
     pub include_not_fitted: Option<bool>,
+    /// 3D: draw the manufacturers' logos that Parts brought with them from a Library built
+    /// with logos; true by default.
+    pub logos: Option<bool>,
     /// 3D: `theme` (the default: the theme's canvas background) or `transparent`.
     pub background: Option<RenderBackground>,
+    /// 3D: how edges are smoothed, `off`, `fxaa`, `smaa_high`, `msaa_2`, `msaa_4`, `msaa_8`,
+    /// `ssaa_2`, `ssaa_4`, `ssaa_8`, `ssaa_16`, `taa`, `taa_sharpen`, `progressive_8`,
+    /// `progressive_32` (the default, whatever the 3D view's Preferences say) or
+    /// `progressive_128`. One the GPU can't draw fails (`details.cause:
+    /// quality_unsupported`) rather than draw another.
+    pub antialiasing: Option<Antialiasing>,
+    /// 3D: how shadows are drawn, `off`, `hard`, `pcf`, `pcss`, `studio_soft`, `area_64` or
+    /// `area_64_ao` (the default, whatever the 3D view's Preferences say). One the GPU can't
+    /// draw fails (`details.cause: quality_unsupported`) rather than draw another.
+    pub shadows: Option<Shadows>,
 }
 
 fn default_size() -> u32 {
@@ -218,8 +235,8 @@ pub struct DocumentRenderResult {
     /// 3D: the view used, and its projection.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub camera: Option<RenderedCamera>,
-    /// 3D: each Model left out or replaced by a Stand-in Body, naming the Designator and
-    /// the Model's file, as the STEP export lists them.
+    /// 3D: each Model left out or drawn in part, naming the Designator, the Body and the
+    /// Model's file, and each Component whose Footprint has no Model.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub problems: Option<Vec<RenderProblem>>,
 }
@@ -400,9 +417,9 @@ fn png(
     highlight: &[Uuid],
     layers: Option<&[Composite]>,
 ) -> Result<Vec<u8>, CommandError> {
-    use crate::gpu::{Flags, Headless, Highlight, RenderError};
+    use crate::gpu::{Flags, Headless, Highlight};
 
-    let gpu = Headless::shared().map_err(|e| no_renderer(e.to_string()))?;
+    let gpu = Headless::shared().map_err(render_failed)?;
     let mut marks = Highlight::new();
     marks.mark_all(highlight.iter().copied(), Flags::HIGHLIGHTED);
     let view = crate::View {
@@ -411,10 +428,7 @@ fn png(
     };
     let image = gpu
         .render_layers(scene, &view, palette, &marks, layers)
-        .map_err(|e| match e {
-            RenderError::NoAdapter(_) | RenderError::NoDevice(_) => no_renderer(e.to_string()),
-            _ => CommandError::internal(e.to_string()),
-        })?;
+        .map_err(render_failed)?;
     Ok(image.to_png())
 }
 
@@ -440,5 +454,27 @@ pub fn no_renderer(message: String) -> CommandError {
     CommandError {
         details: Some(serde_json::json!({"cause": "no_renderer"})),
         ..CommandError::unavailable(message)
+    }
+}
+
+/// The Command error for a headless render that failed: `unavailable` with the cause and
+/// the limits in force under `details` ([`GpuFailure::details`](crate::gpu::GpuFailure::details),
+/// or [`no_renderer`]), as the image can be made on another machine or with other limits.
+#[cfg(feature = "gpu")]
+pub fn render_failed(error: crate::gpu::RenderError) -> CommandError {
+    use crate::gpu::RenderError;
+
+    let message = error.to_string();
+    match error {
+        RenderError::NoAdapter(_) | RenderError::NoDevice(_) => no_renderer(message),
+        RenderError::BadSize { .. } => CommandError::internal(message),
+        RenderError::Quality(unsupported) => CommandError {
+            details: Some(unsupported.details()),
+            ..CommandError::unavailable(message)
+        },
+        RenderError::Failed(failure) => CommandError {
+            details: Some(failure.details()),
+            ..CommandError::unavailable(message)
+        },
     }
 }

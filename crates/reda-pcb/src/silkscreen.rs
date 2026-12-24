@@ -5,7 +5,8 @@
 //! would come closer to a mask target than the silk-to-mask clearance, or closer to the
 //! board edge than the silk-to-edge clearance, and (with `delete_outside_board`) wherever
 //! they leave the board. A clipped rectangle or polygon becomes lines and a clipped circle
-//! arcs. A line or arc shorter than `min_remaining_length` goes, clipped or not. Text that
+//! arcs. A line or arc shorter than `min_remaining_length` goes, clipped or not; a
+//! Footprint's own only when it was clipped, since its Library drew it that short. Text that
 //! is not clear moves to the nearest clear place no further than `max_distance`, searched
 //! outward on a 0.1 mm grid; text that finds none stays and is listed in `unplaced`.
 //!
@@ -170,7 +171,7 @@ pub fn plan(pcb: &PcbDocument, fonts: &Fonts, options: &Options) -> Plan {
                 Drawn::closed(&[from, Point::new(to.x, from.y), to, Point::new(from.x, to.y)])
             }
         };
-        if let Some(pieces) = env.clip(side, graphic.width, &drawn) {
+        if let Some(pieces) = env.clip(side, graphic.width, &drawn, Short::Goes) {
             plan.graphics.push(GraphicEdit {
                 graphic: graphic.uuid,
                 pieces: pieces.iter().map(Piece::board_shape).collect(),
@@ -192,7 +193,7 @@ pub fn plan(pcb: &PcbDocument, fonts: &Fonts, options: &Options) -> Plan {
             let Some(drawn) = Drawn::of_shape(&graphic.shape, graphic.fill) else {
                 continue;
             };
-            if let Some(pieces) = env.clip(side, graphic.width, &drawn) {
+            if let Some(pieces) = env.clip(side, graphic.width, &drawn, Short::Stays) {
                 let local = pieces.iter().map(|p| p.local_shape(&frame)).collect();
                 edited.push((graphic.graphic, local));
             }
@@ -265,6 +266,14 @@ pub fn plan(pcb: &PcbDocument, fonts: &Fonts, options: &Options) -> Plan {
         }
     }
     plan
+}
+
+/// What becomes of a line or arc that nothing cut and that is still too short.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Short {
+    Goes,
+    /// In a Footprint: taking it out would make a locally edited copy for nothing.
+    Stays,
 }
 
 /// One silkscreen drawing as centre lines.
@@ -509,7 +518,7 @@ impl<'a> Env<'a> {
 
     /// The pieces a drawing on `side` with a pen `width` wide becomes, or `None` when it
     /// stays as it is.
-    fn clip(&self, side: Side, width: Nm, drawn: &Drawn) -> Option<Vec<Piece>> {
+    fn clip(&self, side: Side, width: Nm, drawn: &Drawn, short: Short) -> Option<Vec<Piece>> {
         let cuts = self.forbidden(side, width.0 / 2);
         let board = self.board.as_ref();
         let min = self.options.min_remaining_length.0 as f64;
@@ -517,6 +526,9 @@ impl<'a> Env<'a> {
             Drawn::Open(curve) => {
                 let stretches = kept(curve, &cuts, board);
                 let whole = stretches == [(0.0, 1.0)];
+                if whole && short == Short::Stays {
+                    return None;
+                }
                 let pieces: Vec<Piece> = stretches
                     .into_iter()
                     .map(|s| Piece::of(curve, s))

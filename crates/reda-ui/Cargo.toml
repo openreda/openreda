@@ -29,6 +29,7 @@ toml_edit.workspace = true
 # Read physical keypad location before egui translates a digit.
 winit.workspace = true
 unic-langid.workspace = true
+zune-jpeg.workspace = true
 
 # The OS reduced-motion read (theme/motion/system.rs), one platform each; versions and
 # features are in the workspace. No `unsafe` is written for it.

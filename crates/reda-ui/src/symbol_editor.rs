@@ -689,8 +689,9 @@ pub(crate) fn edit_in_library(shell: &mut Shell, unit: Uuid) {
     };
     // On Source Missing there is nothing to open: offer to extract it to a Library.
     let index = shell.library_index();
+    let alike = shell.engine().likeness();
     let missing = shell.engine().project().is_some_and(|p| {
-        reda_engine::library::library_statuses(p, &index)
+        reda_engine::library::library_statuses(p, &index, &alike)
             .iter()
             .any(|s| {
                 s.component == component

@@ -42,7 +42,7 @@ pub trait Progress: Send + Sync {
 }
 
 /// The cancellation token and the optional progress reporter of one run.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Signals {
     pub cancel: CancelToken,
     progress: Option<Arc<dyn Progress>>,

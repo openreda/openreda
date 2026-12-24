@@ -1,7 +1,7 @@
 //! STEP export from the window: File ▸
-//! Export ▸ STEP… calls `pcb.export_step` with no file, so this dialog opens with the six
+//! Export ▸ STEP… calls `pcb.export_step` with no file, so this dialog opens with the five
 //! options: Via holes, Skip holes under, Include Not Fitted, Selection only (enabled while
-//! something is selected), Export stand-ins and Name prefix. Export… asks where to save,
+//! something is selected) and Name prefix. Export… asks where to save,
 //! starting with `<project>.step` (a `.stpz` name writes gzip), and runs one
 //! `pcb.export_step`. What it leaves out goes to the Messages panel ([`after_run`]).
 
@@ -45,7 +45,6 @@ pub struct StepExportDialog {
     pub selection_only: bool,
     /// Whether anything is selected, so Selection only can be ticked.
     pub has_selection: bool,
-    pub stand_ins: bool,
     pub name_prefix: String,
     /// The file name the save picker suggests.
     file_name: String,
@@ -58,9 +57,9 @@ pub struct StepExportDialog {
 
 impl StepExportDialog {
     /// The dialog for a call with `given` params: each option starts as given, otherwise
-    /// at its default (only Export stand-ins on).
+    /// at its default.
     pub fn new(shell: &Shell, given: &Value) -> StepExportDialog {
-        let flag = |key: &str, default: bool| given[key].as_bool().unwrap_or(default);
+        let flag = |key: &str| given[key].as_bool().unwrap_or(false);
         let project = shell
             .engine()
             .project()
@@ -68,15 +67,14 @@ impl StepExportDialog {
         let has_selection = !shell.engine().view().selected().is_empty();
         StepExportDialog {
             files: FileDialogs::default(),
-            via_holes: flag("via_holes", false),
+            via_holes: flag("via_holes"),
             skip_holes_under: given["skip_holes_under"]
                 .as_str()
                 .unwrap_or_default()
                 .to_owned(),
-            include_not_fitted: flag("include_not_fitted", false),
-            selection_only: has_selection && flag("selection_only", false),
+            include_not_fitted: flag("include_not_fitted"),
+            selection_only: has_selection && flag("selection_only"),
             has_selection,
-            stand_ins: flag("stand_ins", true),
             name_prefix: given["name_prefix"].as_str().unwrap_or_default().to_owned(),
             file_name: format!("{project}.step"),
             save_to: None,
@@ -101,7 +99,6 @@ impl StepExportDialog {
             "via_holes": self.via_holes,
             "include_not_fitted": self.include_not_fitted,
             "selection_only": self.selection_only && self.has_selection,
-            "stand_ins": self.stand_ins,
         });
         let skip = self.skip_holes_under.trim();
         if !skip.is_empty() {
@@ -175,10 +172,6 @@ impl ParamsDialog for StepExportDialog {
                 self.has_selection,
                 widgets::checkbox(&mut self.selection_only, tr!("step-export-selection")),
             );
-            ui.add(widgets::checkbox(
-                &mut self.stand_ins,
-                tr!("step-export-stand-ins"),
-            ));
             ui.horizontal(|ui| {
                 let label = tr!("step-export-prefix");
                 ui.add(widgets::form_name(&label));
@@ -222,8 +215,8 @@ impl ParamsDialog for StepExportDialog {
     }
 }
 
-/// After `pcb.export_step` ran: one Messages entry per Body it left out or swapped for a
-/// Stand-in Body, naming the Designator and the Model's file. A clean export clears the
+/// After `pcb.export_step` ran: one Messages entry per Body or Component it left out,
+/// naming the Designator and the Model's file. A clean export clears the
 /// last one's.
 pub fn after_run(shell: &mut Shell, id: &str, out: &Value) {
     if id != COMMAND {
@@ -244,11 +237,13 @@ pub fn after_run(shell: &mut Shell, id: &str, out: &Value) {
             source: SOURCE.to_owned(),
             document,
             severity: Severity::Warning,
-            text: tr!(
-                "message-step-problem",
-                designator = p["designator"].as_str().unwrap_or_default(),
-                text = p["message"].as_str().unwrap_or_default()
-            ),
+            text: {
+                let text = p["message"].as_str().unwrap_or_default();
+                match p["designator"].as_str() {
+                    Some(d) => tr!("message-step-problem", designator = d, text = text),
+                    None => tr!("message-step-problem-board", text = text),
+                }
+            },
         })
         .collect();
     shell.set_notes(SOURCE, notes);

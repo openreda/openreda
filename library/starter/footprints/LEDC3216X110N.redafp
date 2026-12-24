@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "footprint": {"uuid":"6265ffd0-3a84-4eb5-baff-7024f3c43c7a","name":"LEDC3216X110N","description":"Chip LED, 3216 metric, IPC-7351 Nominal","height":1100000},
   "generator": {"command":"library.footprint.generate.chip","params":{"class":"capacitor","description":"Chip LED, 3216 metric, IPC-7351 Nominal","dimensions":{"height":1100000,"length":{"max":3400000,"min":3000000},"terminal":{"max":600000,"min":400000},"width":{"max":1800000,"min":1400000}},"goals":{"density":"nominal","fillet":{"heel":0,"side":0,"toe":350000}},"library":"5a7e0000-0000-4000-8000-000000000001","name":"LEDC3216X110N","outputs":{"assembly":true,"assembly_width":100000,"courtyard":true,"courtyard_width":50000,"silkscreen":true,"silkscreen_width":150000},"pads":{"corner_ratio":25000,"length":1075000,"max_corner_radius":250000,"paste_coverage":50,"shape":"rounded_rect","spacing":3025000,"trim":true,"width":1800000},"polarity_mark":true,"standoff":0,"tolerances":{"component":{"inner":489898,"span":400000,"width":400000},"courtyard_excess":250000,"fabrication":100000,"placement":50000,"round_off":{"place":50000,"size":50000}}}},
   "pads": [
@@ -7,7 +7,9 @@
     {"uuid":"1fc2385c-af4e-4bc0-9642-ab15f4b87fcc","number":"2","kind":"smd","shape":"rounded_rect","at":{"x":1512500,"y":0},"rotation":0,"width":1075000,"height":1800000,"corner_ratio":25000}
   ],
   "graphics": [
+    {"uuid":"0a5c7b40-8a6d-4b81-a154-547cf641cb80","layer":"silkscreen_top","shape":{"kind":"line","start":{"x":-757593,"y":-975000},"end":{"x":757593,"y":-975000}},"width":150000},
     {"uuid":"59d44a1c-b042-46e4-9c50-3f7cf392f24a","layer":"silkscreen_top","shape":{"kind":"line","start":{"x":-2325000,"y":975000},"end":{"x":-2325000,"y":-975000}},"width":150000},
+    {"uuid":"9b13e808-1bc9-42de-b811-21bd3b114f72","layer":"silkscreen_top","shape":{"kind":"line","start":{"x":-757593,"y":975000},"end":{"x":757593,"y":975000}},"width":150000},
     {"uuid":"acbe1e68-5d92-4a59-84a6-d4ec3a923002","layer":"courtyard_top","shape":{"kind":"rect","start":{"x":-2300000,"y":-1150000},"end":{"x":2300000,"y":1150000}},"width":50000},
     {"uuid":"d0acbb24-93e9-4ed9-a3d6-97691f18cdc5","layer":"assembly_top","shape":{"kind":"rect","start":{"x":-1600000,"y":-800000},"end":{"x":1600000,"y":800000}},"width":100000}
   ],

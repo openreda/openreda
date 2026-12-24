@@ -14,7 +14,7 @@ use super::sections::{
     Applies, GoalsParams, OutputsParams, PadsParams, SmdResolved, TolerancesParams,
 };
 use super::{FootprintFamily, FootprintPlan, Target, TolParam, hundredths};
-use crate::generate::pattern::{Body, PadSpec, Resolved, polarity_mark};
+use crate::generate::pattern::{Body, PadSpec, Resolved, polarity_mark, side_lines};
 
 pub struct Chip;
 
@@ -360,11 +360,17 @@ impl FootprintFamily for Chip {
         };
         let pad_specs = vec![spec("1", -offset.0), spec("2", offset.0)];
         let finish = smd.finish();
-        let silkscreen = if p.polarity_mark {
-            polarity_mark(&pad_specs[0], Nm(width.max.0 / 2), finish.silkscreen_width)
-        } else {
-            vec![]
+        let silk = finish.silkscreen_width;
+        let mut silkscreen = match p.polarity_mark {
+            true => polarity_mark(&pad_specs[0], Nm(width.max.0 / 2), silk),
+            false => vec![],
         };
+        silkscreen.extend(side_lines(
+            &pad_specs[0],
+            Nm(width.max.0 / 2 + silk.0 / 2),
+            Nm(length.max.0 / 2),
+            &finish,
+        ));
         let standoff = p.standoff.nm();
         bodies::check_standoff(standoff, height)?;
         let (half, cap) = (length.nominal().0 / 2, terminal.nominal().0);

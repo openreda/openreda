@@ -24,11 +24,12 @@ use std::sync::Arc;
 
 use egui::epaint::text::{FontTweak, VariationCoords};
 use egui::{FontData, FontDefinitions, FontFamily};
+// The letters printed on parts are set in it too, so it lives further down.
+use reda_engine::render::INTER_MEDIUM;
 
 pub use check::{Invalid, tabular_digits, validate};
 
 const INTER_REGULAR: &[u8] = include_bytes!("../../fonts/inter/Inter-Regular.ttf");
-const INTER_MEDIUM: &[u8] = include_bytes!("../../fonts/inter/Inter-Medium.ttf");
 const INTER_SEMIBOLD: &[u8] = include_bytes!("../../fonts/inter/Inter-SemiBold.ttf");
 /// Inter Regular with its tabular digits as the default ones (see `fonts/tabular.rs`).
 const INTER_TABULAR: &[u8] = include_bytes!("../../fonts/inter/Inter-Tabular.ttf");

@@ -1,6 +1,6 @@
 //! The registry: every Command by id, and the one place Commands are run.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use reda_model::{ChangeSet, Project, Scope, Transaction};
 
@@ -11,12 +11,17 @@ use crate::batch::{self, BatchParams};
 use crate::command::{AvailabilityContext, NO_PROJECT, Preset, Unavailable};
 use crate::context::{Access, Context, Env, Session, Step};
 use crate::schema;
-use crate::{Clock, Command, CommandError, Fonts, IdSource, Kind, Meta, Signals, UserDirs};
+use crate::{
+    Authority, Clock, Command, CommandError, Fonts, IdSource, Kind, Meta, Need, Places, Signals,
+    UserDirs,
+};
 
 /// The object-safe face of a [`Command`].
 trait Erased: Send + Sync {
     fn available(&self, cx: &AvailabilityContext<'_>) -> Result<(), Unavailable>;
     fn presets(&self) -> Vec<Preset>;
+    fn paths(&self) -> &'static [&'static str];
+    fn needs(&self, params: &Value) -> Vec<Need>;
     /// Deserialises params that already passed the schema check, and runs.
     fn invoke(&self, cx: &mut Context<'_>, params: Value) -> Result<Value, CommandError>;
 }
@@ -28,6 +33,14 @@ impl<C: Command> Erased for C {
 
     fn presets(&self) -> Vec<Preset> {
         Command::presets(self)
+    }
+
+    fn paths(&self) -> &'static [&'static str] {
+        Command::paths(self)
+    }
+
+    fn needs(&self, params: &Value) -> Vec<Need> {
+        Command::needs(self, params)
     }
 
     fn invoke(&self, cx: &mut Context<'_>, params: Value) -> Result<Value, CommandError> {
@@ -51,6 +64,8 @@ struct Registered {
     runner: Runner,
     params_schema: Value,
     result_schema: Value,
+    /// What it needs besides what the Command says ([`Registry::also_needs`]).
+    also: Vec<Need>,
 }
 
 impl Registered {
@@ -61,6 +76,24 @@ impl Registered {
             Runner::Command(command) => command.presets(),
             Runner::Batch => Vec::new(),
         }
+    }
+
+    /// `params` with every path in them absolute.
+    fn placed(&self, places: &Places, mut params: Value) -> Result<Value, CommandError> {
+        if let Runner::Command(command) = &self.runner {
+            places.put(command.paths(), &mut params)?;
+        }
+        Ok(params)
+    }
+
+    /// What a run with `params` needs permission for; a `batch` needs what its steps do.
+    fn needs(&self, params: &Value) -> Vec<Need> {
+        let mut needs = match &self.runner {
+            Runner::Command(command) => command.needs(params),
+            Runner::Batch => Vec::new(),
+        };
+        needs.extend(self.also.iter().cloned());
+        needs
     }
 }
 
@@ -86,6 +119,7 @@ impl Default for Registry {
                 runner: Runner::Batch,
                 params_schema: schema::params_schema::<BatchParams>(),
                 result_schema: schema::result_schema::<Vec<Value>>(),
+                also: Vec::new(),
             },
         );
         Registry {
@@ -134,9 +168,20 @@ impl Registry {
             runner: Runner::Command(Box::new(command)),
             params_schema,
             result_schema: schema::result_schema::<C::Output>(),
+            also: Vec::new(),
         };
         if self.commands.insert(id, entry).is_some() {
             panic!("Command {id} is registered twice");
+        }
+    }
+
+    /// Makes each registered Command `which` picks need `need` too: for view Commands whose
+    /// caller edits the design after they ran.
+    pub fn also_needs(&mut self, which: impl Fn(&str) -> bool, need: &Need) {
+        for (id, entry) in &mut self.commands {
+            if which(id) {
+                entry.also.push(need.clone());
+            }
         }
     }
 
@@ -218,6 +263,28 @@ impl Registry {
         self.commands.get(command).map(|e| &e.params_schema)
     }
 
+    /// What a run of `id` with `params` needs permission for, each step's for a `batch`.
+    /// Nothing for an id or a step that does not exist: it will not run. `places` says what
+    /// a relative path in them means.
+    pub fn needs(&self, id: &str, params: &Value, places: &Places) -> Vec<Need> {
+        let Ok(Resolved { entry, params }) = self.resolve(id, params.clone()) else {
+            return Vec::new();
+        };
+        match &entry.runner {
+            Runner::Command(_) => match entry.placed(places, params) {
+                Ok(params) => (entry.needs(&params).into_iter())
+                    .map(|need| need.placed(places))
+                    .collect(),
+                Err(_) => Vec::new(),
+            },
+            Runner::Batch => (params["commands"].as_array().into_iter().flatten())
+                .filter_map(|step| Some((step["id"].as_str()?, &step["params"])))
+                .filter(|(id, _)| *id != batch::META.id)
+                .flat_map(|(id, params)| self.needs(id, params, places))
+                .collect(),
+        }
+    }
+
     /// Whether `id` could run now with `params`: everything [`Registry::run`] checks
     /// before the Command starts (known id, availability, params against the schema).
     pub fn check(
@@ -268,6 +335,8 @@ impl Registry {
             Runner::Batch => return self.run_batch(session, env, params, signals),
             Runner::Command(command) => command,
         };
+        let params = entry.placed(&Places::of(session), params)?;
+        (env.authority).authorize(entry.meta.id, &entry.needs(&params))?;
         match entry.meta.kind {
             Kind::Edit => {
                 let project = session
@@ -287,7 +356,7 @@ impl Registry {
                             session.user_dirs.as_ref(),
                         ),
                         &mut *env.ids,
-                        (env.clock, env.parts, env.fonts, env.version),
+                        (env.clock, env.parts, env.fonts, env.version, env.authority),
                         signals,
                         params,
                     );
@@ -320,6 +389,7 @@ impl Registry {
                     fonts: env.fonts,
                     version: env.version,
                     signals,
+                    authority: env.authority,
                     user_dirs: session.user_dirs.as_ref(),
                     step: None,
                 };
@@ -334,6 +404,7 @@ impl Registry {
                     fonts: env.fonts,
                     version: env.version,
                     signals,
+                    authority: env.authority,
                     user_dirs: None,
                     step: None,
                 };
@@ -373,7 +444,7 @@ impl Registry {
                 Kind::Edit,
                 (copy.transaction(), history, None),
                 &mut *env.ids,
-                (env.clock, env.parts, env.fonts, env.version),
+                (env.clock, env.parts, env.fonts, env.version, env.authority),
                 &signals,
                 params,
             );
@@ -397,6 +468,28 @@ impl Registry {
     ) -> Result<Value, CommandError> {
         let params: BatchParams = serde_json::from_value(params)
             .map_err(|e| CommandError::invalid_params("", e.to_string()))?;
+        let places = Places::of(session);
+        // Every step is allowed, or none runs. What the steps create can't be known yet, but
+        // what they need can: it follows from the Commands and their params.
+        let mut allowed = Vec::new();
+        for (i, step) in params.commands.iter().enumerate() {
+            let at = |err: CommandError| batch::step_error(i, &step.id, err);
+            // A step that can't run is told of when its turn comes.
+            let Ok(Resolved { entry, params }) = self.resolve(&step.id, step.params.clone()) else {
+                continue;
+            };
+            if !matches!(entry.meta.kind, Kind::Edit | Kind::Query) {
+                continue;
+            }
+            let params = entry.placed(&places, params).map_err(at)?;
+            match entry.needs(&params) {
+                needs if allowed.contains(&(entry.meta.id, needs.clone())) => {}
+                needs => {
+                    (env.authority.authorize(entry.meta.id, &needs)).map_err(at)?;
+                    allowed.push((entry.meta.id, needs));
+                }
+            }
+        }
         let on_workbench = session.project.is_none();
         let project = session
             .project
@@ -422,12 +515,13 @@ impl Registry {
             };
             check_available(entry, open, env.headless).map_err(at)?;
             check_params(entry, &params).map_err(at)?;
+            let params = entry.placed(&places, params).map_err(at)?;
             let run = invoke_in(
                 command.as_ref(),
                 entry.meta.kind,
                 (tx, history, user_dirs),
                 ids,
-                (env.clock, env.parts, env.fonts, env.version),
+                (env.clock, env.parts, env.fonts, env.version, env.authority),
                 signals,
                 params,
             );
@@ -493,6 +587,15 @@ struct InTx<'a> {
     result: Result<Value, CommandError>,
 }
 
+/// The injected inputs of an [`Env`] a transaction's steps share.
+type Inputs<'a> = (
+    &'a dyn Clock,
+    &'a dyn crate::PartSource,
+    &'a Fonts,
+    &'a str,
+    &'a dyn Authority,
+);
+
 /// Runs a Command inside an open transaction. A query step sees the transaction's Project
 /// but cannot change it.
 fn invoke_in<'a>(
@@ -500,7 +603,7 @@ fn invoke_in<'a>(
     kind: Kind,
     (tx, history, user_dirs): (Transaction<'a>, &'a History, Option<&'a UserDirs>),
     ids: &'a mut dyn IdSource,
-    (clock, parts, fonts, version): (&'a dyn Clock, &'a dyn crate::PartSource, &'a Fonts, &'a str),
+    (clock, parts, fonts, version, authority): Inputs<'a>,
     signals: &'a Signals,
     params: Value,
 ) -> InTx<'a> {
@@ -516,6 +619,7 @@ fn invoke_in<'a>(
         fonts,
         version,
         signals,
+        authority,
         user_dirs,
         step: None,
     };
@@ -598,10 +702,22 @@ fn describe(entry: &Registered) -> Value {
         "category": meta.category,
         "icon": meta.icon,
         "kind": meta.kind,
+        "permissions": permissions(entry),
         "params": entry.params_schema,
         "result": entry.result_schema,
         "presets": presets,
     })
+}
+
+/// Every permission a run of the Command can need: those it needs with each param given.
+fn permissions(entry: &Registered) -> Vec<&'static str> {
+    let names = entry.params_schema["properties"].as_object();
+    let given: Map<String, Value> = (names.into_iter().flat_map(|names| names.keys()))
+        .map(|name| (name.clone(), json!("x")))
+        .collect();
+    let needs = (entry.needs(&json!({})).into_iter()).chain(entry.needs(&Value::Object(given)));
+    let permissions: BTreeSet<_> = needs.map(|need| need.permission).collect();
+    permissions.into_iter().map(|p| p.id()).collect()
 }
 
 /// The key of a scope in the edit envelope: `"project"`, or the Document's or open Library

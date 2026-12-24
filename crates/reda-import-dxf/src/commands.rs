@@ -58,7 +58,7 @@ pub struct PointParam {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PreviewParams {
-    /// The DXF file, as an absolute path.
+    /// The DXF file. A relative path is taken from the Project folder.
     pub path: PathBuf,
     /// The drawing's unit; `$INSUNITS`'s when left out, or mm when the file has none.
     #[serde(default)]
@@ -78,7 +78,7 @@ pub struct PreviewParams {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ImportParams {
-    /// The DXF file, as an absolute path.
+    /// The DXF file. A relative path is taken from the Project folder.
     pub path: PathBuf,
     /// The drawing's unit; `$INSUNITS`'s when left out, or mm when the file has none.
     #[serde(default)]

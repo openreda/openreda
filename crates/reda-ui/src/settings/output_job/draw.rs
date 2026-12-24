@@ -1,16 +1,21 @@
 //! Drawing the Output Job window's pages.
 
 use egui::{Role, ScrollArea, Ui, WidgetInfo};
-use reda_engine::model::{DxfUnit, NotFittedPaste, PdfColour, RenderBackground, SlotCommand};
+use reda_engine::model::{
+    Antialiasing, DxfUnit, NotFittedPaste, PdfColour, RenderBackground, Shadows, SlotCommand,
+};
 use reda_engine::output::Table;
 use reda_engine::output_preview::{FileState, JobPreview, PlannedFile};
+use reda_engine::preferences::window_support;
+use reda_engine::render::Level;
 
 use super::last_run::{FileCheck, LastRun, Manifest};
 use super::{BOARD_IMAGE_VIEWS, JobDraft, Section};
 use crate::settings::fab_preset::placement::{CorrectionForm, FormAction, angle, match_name};
-use crate::settings::{PageCx, field, layout, mono, problem_label, strong};
+use crate::settings::{Draft, PageCx, field, layout, mono, problem_label, strong};
 use crate::theme::TokensExt as _;
 use crate::tr;
+use crate::view3d::gpu_notice;
 use crate::widgets::{self, Column, Tooltip as _};
 
 /// The fields and dropdowns of the General page.
@@ -63,6 +68,34 @@ fn from_preset(ui: &mut Ui, cx: &mut PageCx<'_>, draft: &JobDraft, section: Sect
         }
     });
     ui.add_space(t.space.stack);
+}
+
+/// A quality setting of the Board Images as a list of `levels`, called as in Preferences:
+/// those this GPU can't draw with the reason, as a run is refused with them, and what the
+/// chosen one is good for.
+fn quality<T: Copy + PartialEq>(
+    ui: &mut egui::Ui,
+    label: &str,
+    draft: &mut Draft<T>,
+    levels: &[(T, Level)],
+) {
+    let support = window_support();
+    let mut picked = *draft.value();
+    let chosen = (levels.iter()).find(|(value, _)| *value == picked);
+    let named = |level: Level| gpu_notice::offered(level, &support);
+    let title = crate::i18n::translate(label, &[]);
+    ui.horizontal(|ui| {
+        layout::text(ui, title.as_str());
+        let combo = widgets::dropdown(label, chosen.map_or_else(String::new, |c| named(c.1)))
+            .width(FIELD_WIDTH)
+            .show(ui, |ui| {
+                for (value, level) in levels {
+                    widgets::choice_value(ui, &mut picked, *value, named(*level));
+                }
+            });
+        labelled(&combo.response, title);
+    });
+    draft.set(picked);
 }
 
 /// Announces a combo box as `label`.
@@ -226,7 +259,6 @@ fn outputs(ui: &mut Ui, draft: &mut JobDraft) {
                 tr!("step-export-not-fitted"),
                 &mut draft.step_include_not_fitted,
             ),
-            (tr!("step-export-stand-ins"), &mut draft.step_stand_ins),
         ] {
             ui.add(widgets::checkbox(value.value_mut(), label));
         }
@@ -267,7 +299,24 @@ fn outputs(ui: &mut Ui, draft: &mut JobDraft) {
             RenderBackground::Theme,
             tr!("output-job-board-image-theme"),
         );
+        let logos = draft.board_image_logos.value_mut();
+        ui.add(widgets::checkbox(
+            logos,
+            tr!("output-job-board-image-logos"),
+        ));
     });
+    quality(
+        ui,
+        "output-job-board-image-antialiasing",
+        &mut draft.board_image_antialiasing,
+        &Antialiasing::ALL.map(|a| (a, Level::Antialiasing(a))),
+    );
+    quality(
+        ui,
+        "output-job-board-image-shadows",
+        &mut draft.board_image_shadows,
+        &Shadows::ALL.map(|s| (s, Level::Shadows(s))),
+    );
     ui.horizontal(|ui| {
         layout::text(ui, tr!("output-job-not-fitted-paste"));
         let paste = draft.not_fitted_paste.value_mut();

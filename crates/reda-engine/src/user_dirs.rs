@@ -39,6 +39,7 @@ fn platform() -> Option<UserDirs> {
         config: dirs.config_dir().to_path_buf(),
         data: dirs.data_dir().to_path_buf(),
         runtime: dirs.runtime_dir().unwrap_or(dirs.cache_dir()).to_path_buf(),
+        cache: dirs.cache_dir().to_path_buf(),
         files: Files::default(),
     })
 }

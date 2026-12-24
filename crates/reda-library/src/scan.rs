@@ -1,11 +1,15 @@
 //! Scanning Library folders: the folder layout and the [`LibraryFiles`] seam.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use reda_model::{BoardTemplate, Footprint, LibraryElement, LibraryInfo, Part, Symbol};
+use reda_model::{
+    BoardTemplate, Footprint, LibraryElement, LibraryInfo, ModelHash, Part, Symbol, Uuid,
+};
 use schemars::JsonSchema;
 
 use crate::index::{Element, LibraryIndex, Origin};
+use crate::packed::Packed;
 
 /// The extension of the file that marks a folder as a Library, without the dot.
 pub const LIBRARY_EXTENSION: &str = "redalib";
@@ -104,9 +108,38 @@ pub trait LibraryFiles {
         let _ = path;
         Err("this Library source cannot read Board Templates".into())
     }
+    /// The Parts the families of the Library in `root` make, as `library.resolve` last
+    /// accepted them. A Library that was never resolved has none.
+    fn read_family_parts(&mut self, root: &Path) -> Result<Vec<FamilyPart>, String> {
+        let _ = root;
+        Ok(Vec::new())
+    }
+    /// Opens the Library in the one file at `path`.
+    fn open_packed(&mut self, path: &Path) -> Result<(LibraryInfo, Packed), String> {
+        let _ = path;
+        Err("this Library source cannot read a Library collection".into())
+    }
 }
 
-/// One registered Library folder.
+/// A Part that a row of a family's table makes, or one in a [`Packed`] Library, with the
+/// Symbol and the Footprints it was accepted with: the Library's own files may have changed
+/// since, or be another Library's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FamilyPart {
+    /// The file it was read from.
+    pub path: PathBuf,
+    /// The family that makes it; `None` for a Part with a file of its own.
+    pub family: Option<Uuid>,
+    pub part: Part,
+    /// How the Part looks without its manufacturer's logos, which its `appearance` has too
+    /// when its Library was built with them. Two builds of one Part differ in that alone.
+    pub plain: Option<ModelHash>,
+    pub symbol: Option<Arc<Symbol>>,
+    /// In the Part's order.
+    pub footprints: Vec<Arc<Footprint>>,
+}
+
+/// One registered Library: its folder, or the one file of an [`Origin::Collection`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LibraryRoot {
     pub path: PathBuf,
@@ -123,7 +156,8 @@ impl LibraryRoot {
 }
 
 /// Scans every root in resolution order and indexes what it finds: Project Libraries,
-/// then user Libraries, then the Starter Library, each group in the order given. When two
+/// then user Libraries, then the Starter Library, each group in the order given, and the
+/// Library collection last. When two
 /// Libraries hold the same UUID, the first in that order wins, so a Project Library can
 /// deliberately hold its own copy of an element.
 ///
@@ -142,6 +176,13 @@ pub fn scan(roots: &[LibraryRoot], files: &mut dyn LibraryFiles) -> LibraryIndex
 }
 
 fn scan_root(root: &LibraryRoot, files: &mut dyn LibraryFiles, index: &mut LibraryIndex) {
+    if root.origin == Origin::Collection {
+        match files.open_packed(&root.path) {
+            Ok((info, packed)) => index.add_packed(info, root, packed),
+            Err(why) => index.problem(&root.path, why),
+        }
+        return;
+    }
     let names = match files.list(&root.path) {
         Ok(names) => names,
         Err(why) => return index.problem(&root.path, why),
@@ -192,10 +233,16 @@ fn scan_root(root: &LibraryRoot, files: &mut dyn LibraryFiles, index: &mut Libra
                 ElementKind::BoardTemplate => unreachable!("scanned by scan_board_templates"),
             };
             match element {
-                Ok(element) => index.add_element(library, element, path),
+                Ok(element) => {
+                    index.add_element(library, element, path);
+                }
                 Err(why) => index.problem(&path, why),
             }
         }
+    }
+    match files.read_family_parts(&root.path) {
+        Ok(parts) => (parts.into_iter()).for_each(|part| index.add_family_part(library, part)),
+        Err(why) => index.problem(&root.path, why),
     }
     scan_board_templates(root, library, files, index);
 }

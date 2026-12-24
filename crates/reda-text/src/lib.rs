@@ -12,5 +12,5 @@ mod stroke;
 
 pub use geometry::{Mesh, Region, Segment, TextGeometry};
 pub use layout::{Font, GlyphPlace, layout, outline_glyph, place_outline};
-pub use outline::{FontError, OutlineFont};
+pub use outline::{FontError, INTER_MEDIUM, OutlineFont};
 pub use stroke::{HersheyPoint, JhfError, StrokeFont, StrokeGlyph};

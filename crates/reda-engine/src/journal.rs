@@ -182,10 +182,16 @@ fn move_paths(value: &mut Value, from: &Path, to: &Path) {
     }
 }
 
-/// The entries as JSON lines, each ending in `\n`.
+/// Whether the Command `id` gives or takes a grant. A script holds neither: replaying what
+/// someone did is no way to be allowed to.
+fn grants(id: &str) -> bool {
+    matches!(id, "permission.grant" | "permission.revoke")
+}
+
+/// The entries as JSON lines, each ending in `\n`. Those about grants are left out.
 pub fn export(entries: &[JournalEntry]) -> String {
     let mut out = String::new();
-    for entry in entries {
+    for entry in entries.iter().filter(|entry| !grants(&entry.id)) {
         let (result, error) = match &entry.outcome {
             Ok(value) => (Some(value.clone()), None),
             Err(err) => (None, Some(err.clone())),

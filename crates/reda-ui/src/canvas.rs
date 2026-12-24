@@ -20,8 +20,9 @@ mod widget;
 
 pub use camera::{Camera, CanvasInput, grid_pitch, grid_pitch_xy, pixel_size};
 pub use gpu::{
-    BoardFrame, BoardGpu, CanvasFrame, CanvasGpu, CanvasResources, LiveHandle, PaletteHandle,
-    PatchFrom, SceneHandle, SelectionHandle, ShadeHandle, paint, paint_board,
+    BoardFrame, BoardGpu, BoardStatus, BoardView, CanvasFrame, CanvasGpu, CanvasResources,
+    LiveHandle, PaletteHandle, PatchFrom, SceneHandle, SelectionHandle, ShadeHandle, paint,
+    paint_board,
 };
 pub use guides::guides_of;
 pub(crate) use markers::MARKER_RADIUS;

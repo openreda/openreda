@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "footprint": {"uuid":"2cd4d46f-5827-4e37-a0e9-6b64a24b342d","name":"SW_Push_6x6mm_SMD","description":"Tactile switch, 6 × 6 mm, SMD. Lands per Omron B3FS datasheet, PCB Pad","height":3500000},
   "pads": [
     {"uuid":"c1685048-9bba-426c-97d7-d4d80f1c9fd1","number":"2","kind":"smd","shape":"rounded_rect","at":{"x":-4000000,"y":-2250000},"rotation":0,"width":1600000,"height":1400000,"corner_ratio":50000},

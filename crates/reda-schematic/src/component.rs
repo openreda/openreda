@@ -175,6 +175,7 @@ impl Command for ComponentPlace {
             in_bom,
             in_cpl,
             not_fitted: false,
+            appearance: Default::default(),
             visible_fields: UnitInstance::default_visible_fields(),
             field_text: Default::default(),
             locked_fields: Default::default(),

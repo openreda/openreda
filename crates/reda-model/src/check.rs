@@ -590,9 +590,11 @@ severities! {
     /// A Footprint whose Bodies top out at other than its stored `height`, or that has
     /// Bodies and no `height`.
     body_height_mismatch => BodyHeightMismatch = Warning,
-    /// A Model Body whose embedded Model draws nothing, so the Footprint shows its
-    /// Stand-in Body.
+    /// A Model Body whose embedded Model is missing or draws nothing, so that Body is not
+    /// shown in 3D.
     model_unreadable => ModelUnreadable = Warning,
+    /// An Extruded Body whose outline crosses or touches itself, which has no exact solid.
+    body_outline_crossing => BodyOutlineCrossing = Warning,
     /// A Pin with no name.
     missing_pin_name => MissingPinName = Off,
 }

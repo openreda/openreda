@@ -1,17 +1,18 @@
 //! What a build reads: the parts of the PCB Document the 3D Scene needs, its 2D Scene and
 //! the view's options, owned so a build can run on another thread.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use reda_model::geom::{Bounds, Millideg, Nm, Point, Vertex};
+use reda_model::geom::{Nm, Point, Vertex};
 use reda_model::{
-    Body, Keepout, KeepoutShape, LayerKind, ModelHash, PcbDocument, Project, Side, StackupEntry,
-    Uuid,
+    Keepout, KeepoutShape, LayerKind, ModelUse, PcbDocument, Project, Side, StackupEntry, Uuid,
 };
 
 use crate::colour::{Colours, known_colour};
 use crate::model::Models;
+use crate::native::NativeModel;
+use crate::placed::{Placed, PlacedBody};
 
 /// Everything one build of a board's 3D Scene reads. Making it is cheap (it copies the
 /// outline, the Stackup's few numbers and one entry per Footprint); the meshes are made
@@ -27,10 +28,33 @@ pub struct Input {
     pub board: Board,
     pub options: Options,
     /// The embedded Models the Footprints' Model Bodies place, meshed. [`Input::new`]
-    /// leaves it empty; the caller loads [`Input::wanted_models`] (by hash, from the
+    /// leaves it empty; the caller loads [`Input::wanted_models`] (from the
     /// Library or Project `models/`) once each and hands them in with
     /// [`Input::with_models`]. A Model Body whose Model is missing draws nothing.
     pub models: Models,
+    /// What Parts print on them. [`Input::new`] leaves it empty.
+    pub dressed: Dressed,
+}
+
+/// The native Models that a placed Part shows with print or finishes of its own.
+#[derive(Clone, Debug, Default)]
+pub struct Dressed {
+    /// By placed Footprint and Body: drawn instead of the Body's Model, and made from it, so
+    /// their meshes are the same ones.
+    pub bodies: BTreeMap<(Uuid, Uuid), Arc<NativeModel>>,
+    /// The placed Footprints whose print is lost, and why.
+    pub lost: BTreeMap<Uuid, String>,
+}
+
+/// Two are equal when they hold the same Models by identity, as two sets of
+/// [`Models`] are.
+impl PartialEq for Dressed {
+    fn eq(&self, other: &Dressed) -> bool {
+        self.lost == other.lost
+            && self.bodies.len() == other.bodies.len()
+            && (self.bodies.iter().zip(&other.bodies))
+                .all(|((a, m), (b, n))| a == b && Arc::ptr_eq(m, n))
+    }
 }
 
 /// How a 3D view draws, beyond the board.
@@ -48,6 +72,9 @@ pub struct Options {
     /// and all, as a Board Image and the 3D view leave them out unless asked
     /// (`include_not_fitted`, the `pcb.view3d.show_not_fitted` Preference).
     pub show_not_fitted: bool,
+    /// The manufacturers' logos that Parts brought with them aren't drawn. Off (the
+    /// default), they are (`logos`, the `pcb.view3d.logos` Preference).
+    pub hide_logos: bool,
 }
 
 /// The parts of a PCB Document the 3D Scene reads besides its 2D Scene.
@@ -124,21 +151,6 @@ pub struct InnerLayer {
     pub thickness: f64,
 }
 
-/// A placed Footprint, as its Body or stand-in needs it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Placed {
-    pub instance: Uuid,
-    pub at: Point,
-    pub rotation: Millideg,
-    pub side: Side,
-    /// The Footprint's [body box](reda_model::Footprint::body_box), in its own frame.
-    pub body_box: Option<Bounds>,
-    /// The Footprint's stored `height`.
-    pub height: Option<Nm>,
-    /// The Footprint's Bodies, in its own frame; with none it gets a stand-in.
-    pub bodies: Vec<Body>,
-}
-
 /// The style to build [`Input::flat`] in: the default `BoardStyle`, so no view's Net
 /// colours or labels, with the fabricated Solder Mask openings on the mask Layers (each
 /// Pad's grown by its mask expansion, none where it or the Via tenting rule tents), so
@@ -166,12 +178,25 @@ impl Input {
             board: Board::of(pcb, &options),
             options,
             models: Models::default(),
+            dressed: Dressed::default(),
         })
     }
 
-    /// The Models the placed Footprints' Model Bodies place, by hash.
-    pub fn wanted_models(&self) -> BTreeSet<ModelHash> {
-        crate::model::wanted(self.board.footprints.iter().flat_map(|f| &f.bodies))
+    /// The Models the placed Footprints' Model Bodies place, as they are used.
+    pub fn wanted_models(&self) -> BTreeSet<ModelUse> {
+        (self.board.footprints.iter())
+            .flat_map(|f| &f.bodies)
+            .filter_map(PlacedBody::model)
+            .cloned()
+            .collect()
+    }
+
+    /// How many of the [`wanted_models`](Self::wanted_models) are not there yet, whole or
+    /// failed.
+    pub fn pending_models(&self) -> usize {
+        (self.wanted_models().iter())
+            .filter(|m| self.models.get(m).is_none())
+            .count()
     }
 
     /// The input drawing `models`.
@@ -224,17 +249,10 @@ impl Board {
             footprints: pcb
                 .footprints()
                 .filter(|i| options.show_not_fitted || !i.not_fitted)
-                .map(|instance| {
-                    let footprint = pcb.footprint_copy(instance.footprint).map(|c| &c.footprint);
-                    Placed {
-                        instance: instance.uuid,
-                        at: instance.at,
-                        rotation: instance.rotation,
-                        side: instance.side,
-                        body_box: footprint.and_then(|f| f.body_box()),
-                        height: footprint.and_then(|f| f.height),
-                        bodies: footprint.map(|f| f.bodies.clone()).unwrap_or_default(),
-                    }
+                .map(|instance| Placed::of_instance(pcb, instance))
+                .map(|placed| match options.select_bodies {
+                    true => placed.selecting_bodies(),
+                    false => placed,
                 })
                 .collect(),
             height_areas: height_areas(pcb, options),

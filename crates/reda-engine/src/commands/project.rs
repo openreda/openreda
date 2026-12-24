@@ -1,11 +1,12 @@
 //! `project.new`, `project.open`, `project.save` and `project.close`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use reda_command::permission::{Permission, Place};
 use reda_command::{
-    AvailabilityContext, Command, CommandError, Context, Kind, Meta, NO_PROJECT, Registry, Session,
-    Unavailable,
+    AvailabilityContext, Command, CommandError, Context, Kind, Meta, NO_PROJECT, Need, Registry,
+    Session, Unavailable,
 };
 use reda_library::Origin as LibraryOrigin;
 use reda_library::board_template::{BoardTemplateChoice, Frame};
@@ -20,13 +21,14 @@ use super::DocumentRef;
 use super::board_template::{SeededTemplate, create, find_board_template};
 use crate::builders::add_document;
 use crate::library::scan_registered;
-use crate::{fab_presets, state, store};
+use crate::{fab_presets, state, store, upgrade};
 
 pub(crate) fn register_all(registry: &mut Registry) {
     registry.add(ProjectNew);
     registry.add(ProjectOpen);
     registry.add(ProjectSave);
     registry.add(ProjectClose);
+    registry.add(super::project_recover::ProjectRecover);
 }
 
 /// The title of the first sheet of a new Project.
@@ -56,6 +58,10 @@ pub struct ProjectSummary {
     /// new figures reach the file when the PCB is next saved. Left out when none moved.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub impedance_moved: Vec<reda_pcb::impedance::profiles::Moved>,
+    /// A save of this Project that was interrupted and has now been undone or finished, so
+    /// its files belong together again; left out when there was none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovered_save: Option<store::transaction::Recovered>,
     /// Initial board identities, included when the Project was just created.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub seeded: Option<SeededBoard>,
@@ -124,6 +130,7 @@ fn summary(session: &Session, missing: Vec<DocumentEntry>) -> ProjectSummary {
         missing,
         output_jobs,
         impedance_moved: Vec::new(),
+        recovered_save: None,
         seeded: None,
     }
 }
@@ -173,6 +180,17 @@ impl Command for ProjectNew {
     };
     type Params = ProjectNewParams;
     type Output = ProjectSummary;
+
+    /// It writes to the folder of its name in `path`, and nowhere else.
+    fn needs(&self, params: &serde_json::Value) -> Vec<Need> {
+        let text = |name: &str| params.get(name).and_then(serde_json::Value::as_str);
+        let folder = PathBuf::from(text("path").unwrap_or_default());
+        let folder = match text("name") {
+            Some(name) => folder.join(name),
+            None => folder,
+        };
+        vec![Need::new(Permission::FileWrite, Place::Path(folder))]
+    }
 
     fn run(
         &self,
@@ -339,7 +357,10 @@ impl Command for ProjectOpen {
                       Project already open is closed without saving. Documents whose files \
                       are missing are reported in `missing` and stay out of the open \
                       Project; the Project file keeps listing them until `document.relink` \
-                      or `document.delete`.",
+                      or `document.delete`. A save that was interrupted is undone or \
+                      finished first, and reported in `recovered_save`; when files changed \
+                      outside REDA since, the Project is refused and `project.recover` \
+                      settles it.",
         category: "project",
         icon: "project_open",
         kind: Kind::File,
@@ -347,12 +368,18 @@ impl Command for ProjectOpen {
     type Params = ProjectOpenParams;
     type Output = ProjectSummary;
 
+    fn needs(&self, params: &serde_json::Value) -> Vec<reda_command::Need> {
+        reda_command::Need::reads(params, &["path"])
+    }
+
     fn run(
         &self,
         cx: &mut Context<'_>,
         p: ProjectOpenParams,
     ) -> Result<ProjectSummary, CommandError> {
-        let mut opened = store::open(&store::resolve_project_file(&p.path))?;
+        let trash = cx.session()?.trash.clone();
+        let file = store::resolve_project_file(&p.path);
+        let (mut opened, recovered) = store::open_settled(&file, trash.as_deref())?;
         let impedance_moved = resolve_impedance(&mut opened.project);
         let session = cx.session()?;
         super::zone_fill::load_caches(&mut opened.project, &opened.folder, &session.files);
@@ -363,6 +390,7 @@ impl Command for ProjectOpen {
         session.history.clear();
         let mut summary = summary(session, opened.missing);
         summary.impedance_moved = impedance_moved;
+        summary.recovered_save = recovered;
         Ok(summary)
     }
 }
@@ -414,43 +442,39 @@ pub struct ProjectSaveParams {
 pub struct ProjectSaveResult {
     /// The Project file.
     pub path: PathBuf,
-    /// Every file written, relative to the Project folder.
-    pub written: Vec<String>,
-    /// Files of renamed Documents moved to their new names; left out when none.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub renamed: Vec<RenamedFile>,
-    /// Files of deleted Documents sent to the trash; left out when none.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub trashed: Vec<String>,
-    /// Models in `models/` that no Document places any more, deleted; left out when none.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub deleted: Vec<String>,
-}
-
-/// A file renamed on save, relative to the Project folder.
-#[derive(Debug, Serialize, JsonSchema)]
-pub struct RenamedFile {
-    pub from: String,
-    pub to: String,
+    /// Paths are relative to the Project folder.
+    #[serde(flatten)]
+    pub saved: store::Saved,
 }
 
 impl Command for ProjectSave {
     const META: Meta = Meta {
         id: "project.save",
         title: "Save All",
-        description: "Writes the Project file and every Document to the Project folder, \
-                      each through a temp file and a rename. With `document`, writes only \
-                      that Document's file, or only the Project file for `\"project\"`. \
-                      Saving the Project file also renames the files of renamed Documents \
-                      and sends those of deleted Documents to the OS trash. The Models the \
-                      saved Documents' Footprints place are written to `models/` first, \
-                      and a whole-Project save deletes those no Document places.",
+        description: "Writes the Project file and every Document to the Project folder. \
+                      With `document`, writes only that Document's file, or only the \
+                      Project file for `\"project\"`. Saving the Project file also renames \
+                      the files of renamed Documents and sends those of deleted Documents \
+                      to the OS trash. The Models the saved Documents' Footprints place \
+                      are written to `models/`, and a whole-Project save deletes those no \
+                      Document places. The save changes every file it is to change or none: \
+                      one that is interrupted is undone when the Project is next opened, or \
+                      finished if every file was in place. A Project whose files are of an \
+                      older format isn't saved: that is `rejected` with reason \
+                      `migration.approval_required` and the plan, which `migration.apply` \
+                      carries out.",
         category: "project",
         icon: "save_all",
         kind: Kind::File,
     };
     type Params = ProjectSaveParams;
     type Output = ProjectSaveResult;
+
+    fn needs(&self, _params: &serde_json::Value) -> Vec<reda_command::Need> {
+        vec![reda_command::Need::project(
+            reda_command::Permission::FileWrite,
+        )]
+    }
 
     fn available(&self, cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {
         match cx.project {
@@ -476,8 +500,6 @@ impl Command for ProjectSave {
             .location
             .clone()
             .ok_or_else(|| CommandError::unavailable("the Project has no folder yet"))?;
-        std::fs::create_dir_all(&folder)
-            .map_err(|e| CommandError::internal(format!("creating {}: {e}", folder.display())))?;
         if let Some(Scope::Document(uuid)) = only
             && project.document(uuid).is_none()
         {
@@ -485,24 +507,38 @@ impl Command for ProjectSave {
                 "no Document has UUID {uuid}"
             )));
         }
+        if upgrade::is_needed(session, only)? {
+            let ask = upgrade::Ask {
+                only: only.map(|scope| BTreeSet::from([scope])),
+                ..upgrade::Ask::default()
+            };
+            if let Some(plan) = upgrade::plan(session, &ask)? {
+                return Err(upgrade::approval_required(&plan));
+            }
+        }
+        std::fs::create_dir_all(&folder)
+            .map_err(|e| CommandError::internal(format!("creating {}: {e}", folder.display())))?;
+        let project =
+            (session.project.as_ref()).ok_or_else(|| CommandError::unavailable(NO_PROJECT))?;
         let trash = session.trash.clone();
-        // Models first, so no Document file on disk places a Model the folder lacks.
         let parts = crate::library::DiskParts::new(session);
-        let models = store::save_models(
-            &folder,
-            project,
-            only,
-            &|hash| reda_command::PartSource::model_text(&parts, hash),
-            &session.models,
-        )?;
-        let mut saved = store::save_tracked(
+        let mut unsaved = session.history.dirty_scopes();
+        unsaved.retain(|scope| only.is_some_and(|only| only != *scope));
+        let saved = store::save_tracked(
             &folder,
             project,
             only,
             &mut session.files_on_disk,
-            trash.as_deref(),
+            store::SaveWith {
+                trash: trash.as_deref(),
+                models: Some(store::ModelTexts {
+                    text: &|hash| reda_command::PartSource::model_text(&parts, hash),
+                    kept: &session.models,
+                }),
+                unsaved,
+                ..store::SaveWith::default()
+            },
         )?;
-        saved.written.splice(0..0, models.written);
         let path = store::project_file_path(&folder, &project.props().name);
         match only {
             Some(scope) => session.history.mark_saved(scope),
@@ -514,15 +550,7 @@ impl Command for ProjectSave {
                 }
             }
         }
-        Ok(ProjectSaveResult {
-            path,
-            written: saved.written,
-            renamed: (saved.renamed.into_iter())
-                .map(|(from, to)| RenamedFile { from, to })
-                .collect(),
-            trashed: saved.trashed,
-            deleted: models.deleted,
-        })
+        Ok(ProjectSaveResult { path, saved })
     }
 }
 
@@ -552,6 +580,10 @@ impl Command for ProjectClose {
     };
     type Params = ProjectCloseParams;
     type Output = ProjectCloseResult;
+
+    fn needs(&self, _params: &serde_json::Value) -> Vec<reda_command::Need> {
+        vec![reda_command::Need::own(reda_command::Permission::DraftEdit)]
+    }
 
     fn available(&self, cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {
         match cx.project {
@@ -617,7 +649,7 @@ pub(crate) fn check_file_stem(name: &str) -> Result<(), String> {
 }
 
 /// A new Project's folder must not exist, or be empty.
-fn check_free_folder(folder: &Path) -> Result<(), CommandError> {
+pub(crate) fn check_free_folder(folder: &Path) -> Result<(), CommandError> {
     match std::fs::read_dir(folder) {
         Ok(mut entries) => match entries.next() {
             None => Ok(()),

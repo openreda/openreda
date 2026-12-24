@@ -67,16 +67,7 @@ impl Command for RulesExport {
         p: RulesExportParams,
     ) -> Result<RulesExportResult, CommandError> {
         let set = export(pcb(cx)?);
-        let session = cx.session()?;
-        let path = match &session.location {
-            Some(folder) if p.path.is_relative() => folder.join(&p.path),
-            None if p.path.is_relative() => {
-                return Err(CommandError::rejected(
-                    "the Project has no folder yet: give an absolute path",
-                ));
-            }
-            _ => p.path.clone(),
-        };
+        let path = p.path.clone();
         let bytes = write_rules_file(&set).map_err(|e| CommandError::internal(e.to_string()))?;
         write_atomic(&path, &bytes).map_err(|e| {
             CommandError::internal(format!("could not write {}: {e}", path.display()))
@@ -93,7 +84,7 @@ pub struct RulesImport;
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RulesImportParams {
-    /// The `.redarules` file, as an absolute path.
+    /// The `.redarules` file. A relative path is taken from the Project folder.
     pub path: PathBuf,
     /// The rule kinds to import; left out, every kind in the file.
     #[serde(default)]
@@ -147,12 +138,6 @@ impl Command for RulesImport {
         cx: &mut Context<'_>,
         p: RulesImportParams,
     ) -> Result<RulesImportResult, CommandError> {
-        if p.path.is_relative() {
-            return Err(CommandError::invalid_params(
-                "/path",
-                "give the `.redarules` file as an absolute path",
-            ));
-        }
         let bytes = read_bytes(&p.path)?;
         let set = read_rules_file(&p.path, &bytes)?;
         let pcb = pcb(cx)?.clone();

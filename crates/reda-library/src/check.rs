@@ -8,10 +8,11 @@ use reda_model::footprint_copper;
 use reda_model::geom::Nm;
 use reda_model::{
     Body, ComponentType, Footprint, FootprintLayer, LibraryCheck, LibraryElement,
-    LibrarySeverities, ModelInfo, PadKind, PadRole, Part, Severity, Side, Symbol, Uuid, Violation,
+    LibrarySeverities, ModelInfo, PadKind, PadRole, Part, Pin, PinMap, Severity, Side, Symbol,
+    Uuid, Violation,
 };
 
-use crate::LibraryIndex;
+use crate::{LibraryIndex, same_code};
 
 /// The grid Symbol Pins must sit on: 50 mil.
 pub const PIN_GRID: Nm = Nm::from_mil(50);
@@ -24,11 +25,20 @@ pub const CENTROID_TOLERANCE: Nm = Nm::from_um(100);
 pub trait Elements {
     fn symbol(&self, uuid: Uuid) -> Option<&Symbol>;
     fn footprint(&self, uuid: Uuid) -> Option<&Footprint>;
+    /// The Symbol of `part`, which for a Part that a family makes is the one it was
+    /// accepted with.
+    fn symbol_of(&self, part: &Part) -> Option<&Symbol> {
+        self.symbol(part.symbol?)
+    }
+    /// The Footprint `uuid` of `part`, likewise.
+    fn footprint_of(&self, _part: &Part, uuid: Uuid) -> Option<&Footprint> {
+        self.footprint(uuid)
+    }
     /// Every Part of the registered Libraries.
     fn parts(&self) -> Vec<&Part>;
     /// What meshing the embedded Model `hash` found; `None` when it is not at hand, which
     /// draws nothing too.
-    fn model(&self, _hash: &str) -> Option<ModelInfo> {
+    fn model(&self, _model: &reda_model::ModelUse) -> Option<ModelInfo> {
         None
     }
 }
@@ -40,6 +50,14 @@ impl Elements for LibraryIndex {
 
     fn footprint(&self, uuid: Uuid) -> Option<&Footprint> {
         LibraryIndex::footprint(self, uuid)
+    }
+
+    fn symbol_of(&self, part: &Part) -> Option<&Symbol> {
+        LibraryIndex::symbol_of(self, part)
+    }
+
+    fn footprint_of(&self, part: &Part, uuid: Uuid) -> Option<&Footprint> {
+        LibraryIndex::footprint_of(self, part, uuid)
     }
 
     fn parts(&self) -> Vec<&Part> {
@@ -316,7 +334,7 @@ fn check_footprint(elements: &dyn Elements, footprint: &Footprint, r: &mut Repor
     for body in &footprint.bodies {
         if let Body::Model(b) = body
             && elements
-                .model(&b.model)
+                .model(&b.uses())
                 .is_none_or(|info| info.bounds.is_none())
         {
             r.add(LibraryCheck::ModelUnreadable, |v| {
@@ -326,7 +344,18 @@ fn check_footprint(elements: &dyn Elements, footprint: &Footprint, r: &mut Repor
             });
         }
     }
-    if let Some(top) = footprint.bodies_top(&|hash| elements.model(hash))
+    for body in &footprint.bodies {
+        if let Body::Extruded(b) = body
+            && let Some(at) = b.outline.crossing()
+        {
+            r.add(LibraryCheck::BodyOutlineCrossing, |v| {
+                v.arg("x", at.x)
+                    .arg("y", at.y)
+                    .objects([footprint.uuid, b.uuid])
+            });
+        }
+    }
+    if let Some(top) = footprint.bodies_top(&|model| elements.model(model))
         && footprint.height != Some(top)
     {
         r.add(LibraryCheck::BodyHeightMismatch, |v| {
@@ -409,7 +438,7 @@ fn check_part(elements: &dyn Elements, part: &Part, r: &mut Report<'_>) {
     }
     let mpn = part.fields.mpn.trim();
     if !mpn.is_empty() {
-        let sharing = alike(&|p| p.fields.mpn.trim() == mpn);
+        let sharing = alike(&|p| same_code(&p.fields.mpn, mpn));
         if !sharing.is_empty() {
             r.add(LibraryCheck::DuplicateMpn, |v| {
                 v.arg("mpn", mpn).object(part.uuid).objects(sharing)
@@ -426,7 +455,7 @@ fn check_part(elements: &dyn Elements, part: &Part, r: &mut Report<'_>) {
     };
     let symbol = match part.symbol {
         Some(uuid) => {
-            let symbol = elements.symbol(uuid);
+            let symbol = elements.symbol_of(part);
             if symbol.is_none() {
                 broken(r, "symbol", uuid.to_string(), None);
             }
@@ -436,7 +465,7 @@ fn check_part(elements: &dyn Elements, part: &Part, r: &mut Report<'_>) {
     };
     let mut footprints = vec![];
     for &uuid in &part.footprints {
-        match elements.footprint(uuid) {
+        match elements.footprint_of(part, uuid) {
             Some(footprint) => footprints.push(footprint),
             None => broken(r, "footprint", uuid.to_string(), None),
         }
@@ -501,36 +530,58 @@ fn tie_copper(part: &Part, footprint: &Footprint, r: &mut Report<'_>) {
     }
 }
 
-/// Pins that reach no Pad of `footprint`, and Pads no Pin reaches that are not marked
-/// unconnected. Non-plated Pads carry no signal, so they need no Pin; a Pad with no
-/// number is left to `missing_pad_number`.
-fn check_pin_map(part: &Part, symbol: &Symbol, footprint: &Footprint, r: &mut Report<'_>) {
+/// Which Pins and Pads of a Symbol and a Footprint don't find each other.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct UnmatchedPins<'a> {
+    /// The Pins that reach no Pad, in the Symbol's order.
+    pub pins: Vec<&'a Pin>,
+    /// The Pads no Pin reaches and that aren't marked unconnected, by number.
+    pub pads: BTreeMap<&'a str, Vec<Uuid>>,
+}
+
+/// Matches the Pins of `symbol` with the Pads of `footprint` by `map`: the one rule for a
+/// Part with a file and for one a family makes. Non-plated Pads carry no signal, so they
+/// need no Pin; a Pad with no number is left to `missing_pad_number`.
+pub fn unmatched_pins<'a>(
+    map: &'a PinMap,
+    symbol: &'a Symbol,
+    footprint: &'a Footprint,
+) -> UnmatchedPins<'a> {
+    let mut out = UnmatchedPins::default();
     let mut mapped: BTreeSet<&str> = BTreeSet::new();
     for pin in &symbol.pins {
-        let pads = part.pin_map.pads_of(&pin.number);
+        let pads = map.pads_of(&pin.number);
         if !footprint
             .pads
             .iter()
             .any(|pad| pads.contains(&pad.number.as_str()))
         {
-            r.add(LibraryCheck::PinWithoutPad, |v| {
-                v.arg("pin", pin.number.as_str())
-                    .arg("footprint", footprint.name.as_str())
-                    .objects([part.uuid, pin.uuid, footprint.uuid])
-            });
+            out.pins.push(pin);
         }
         mapped.extend(pads);
     }
-    let mut unmapped: BTreeMap<&str, Vec<Uuid>> = BTreeMap::new();
     for pad in &footprint.pads {
         let number = pad.number.as_str();
-        let unconnected = part.pin_map.unconnected.iter().any(|n| n == number);
+        let unconnected = map.unconnected.iter().any(|n| n == number);
         let signal = pad.kind != PadKind::NonPlated && !blank(number);
         if signal && !mapped.contains(number) && !unconnected {
-            unmapped.entry(number).or_default().push(pad.uuid);
+            out.pads.entry(number).or_default().push(pad.uuid);
         }
     }
-    for (number, pads) in unmapped {
+    out
+}
+
+/// Reports what [`unmatched_pins`] finds.
+fn check_pin_map(part: &Part, symbol: &Symbol, footprint: &Footprint, r: &mut Report<'_>) {
+    let unmatched = unmatched_pins(&part.pin_map, symbol, footprint);
+    for pin in unmatched.pins {
+        r.add(LibraryCheck::PinWithoutPad, |v| {
+            v.arg("pin", pin.number.as_str())
+                .arg("footprint", footprint.name.as_str())
+                .objects([part.uuid, pin.uuid, footprint.uuid])
+        });
+    }
+    for (number, pads) in unmatched.pads {
         r.add(LibraryCheck::UnmappedPad, |v| {
             v.arg("pad", number)
                 .arg("footprint", footprint.name.as_str())

@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "footprint": {"uuid":"e80f4a40-24ca-407b-844c-e5cab9631e1c","name":"RESC3216X65N","description":"Chip resistor, 1206 (3216 metric), IPC-7351 Nominal","height":650000},
   "generator": {"command":"library.footprint.generate.chip","params":{"class":"resistor","description":"Chip resistor, 1206 (3216 metric), IPC-7351 Nominal","dimensions":{"height":650000,"length":{"max":3400000,"min":3000000},"terminal":{"max":750000,"min":250000},"width":{"max":1800000,"min":1400000}},"goals":{"density":"nominal","fillet":{"heel":0,"side":0,"toe":350000}},"library":"5a7e0000-0000-4000-8000-000000000001","name":"RESC3216X65N","outputs":{"assembly":true,"assembly_width":100000,"courtyard":true,"courtyard_width":50000,"silkscreen":true,"silkscreen_width":150000},"pads":{"corner_ratio":25000,"length":1150000,"max_corner_radius":250000,"paste_coverage":50,"shape":"rounded_rect","spacing":2950000,"trim":true,"width":1800000},"polarity_mark":false,"standoff":0,"tolerances":{"component":{"inner":812404,"span":400000,"width":400000},"courtyard_excess":250000,"fabrication":100000,"placement":50000,"round_off":{"place":50000,"size":50000}}}},
   "pads": [
@@ -7,8 +7,10 @@
     {"uuid":"83e5f15a-a925-46ec-97fc-1fd26f0cc9a8","number":"2","kind":"smd","shape":"rounded_rect","at":{"x":1475000,"y":0},"rotation":0,"width":1150000,"height":1800000,"corner_ratio":25000}
   ],
   "graphics": [
+    {"uuid":"0591a159-6118-480d-9ae7-9c4c132a491e","layer":"silkscreen_top","shape":{"kind":"line","start":{"x":-686678,"y":-975000},"end":{"x":686678,"y":-975000}},"width":150000},
     {"uuid":"44297572-5b1e-47bb-9e7a-f3198c88aa8b","layer":"assembly_top","shape":{"kind":"rect","start":{"x":-1600000,"y":-800000},"end":{"x":1600000,"y":800000}},"width":100000},
-    {"uuid":"6702b208-3d83-4920-a07a-7ff576d7b69d","layer":"courtyard_top","shape":{"kind":"rect","start":{"x":-2300000,"y":-1150000},"end":{"x":2300000,"y":1150000}},"width":50000}
+    {"uuid":"6702b208-3d83-4920-a07a-7ff576d7b69d","layer":"courtyard_top","shape":{"kind":"rect","start":{"x":-2300000,"y":-1150000},"end":{"x":2300000,"y":1150000}},"width":50000},
+    {"uuid":"9b19748f-33bd-410d-9cd2-3a568d6d9e7d","layer":"silkscreen_top","shape":{"kind":"line","start":{"x":-686678,"y":975000},"end":{"x":686678,"y":975000}},"width":150000}
   ],
   "texts": [
     {"uuid":"3d453632-f0a4-49a3-91b7-d08f2158c709","field":"Designator","at":{"x":0,"y":0},"rotation":0,"style":{"font":"Hershey Roman Simplex","height":800000,"thickness":120000,"justify":{"h":"center","v":"center"}},"layer":"assembly_top"},

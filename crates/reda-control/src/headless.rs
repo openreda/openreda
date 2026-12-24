@@ -7,9 +7,9 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 use std::thread::JoinHandle;
 
-use reda_engine::Engine;
 use reda_engine::command::UserDirs;
 use reda_engine::journal::JournalEntry;
+use reda_engine::{Actor, Engine};
 
 use crate::{Call, ControlServer, project_file};
 
@@ -43,9 +43,9 @@ impl HeadlessHost {
             let _ = ready_tx.send((engine.registry().catalogue(), project_file(&engine)));
             if let Ok(Some((server, calls))) = start_rx.recv() {
                 for call in calls {
-                    let source = call.source;
-                    let _ = call
-                        .run(|id, params, signals| engine.run_from(source, id, params, signals));
+                    let actor = Actor::new(call.agent.name.clone(), call.agent.source);
+                    let _ =
+                        call.run(|id, params, signals| engine.run_as(&actor, id, params, signals));
                     let _ = server.set_project(project_file(&engine));
                 }
             }

@@ -12,6 +12,7 @@ mod reannotate;
 mod replace;
 mod text;
 pub mod update;
+pub mod upgrade_appearance;
 
 use std::path::Path;
 
@@ -41,6 +42,7 @@ pub use update::{
     ComponentRow, GridCell, Page, PartRow, Replacement, Section, SheetRow, UpdateDialog,
     UpdateScope,
 };
+pub use upgrade_appearance::UpgradeAppearanceDialog;
 
 /// A schematic dialog the menus open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -173,6 +175,7 @@ pub enum SchematicDialog {
     ConvertCross(ConvertCrossDialog),
     Replace(Box<ReplaceDialog>),
     Board(Box<crate::pcb::update_dialog::BoardUpdateDialog>),
+    UpgradeAppearance(Box<UpgradeAppearanceDialog>),
 }
 
 impl SchematicDialog {
@@ -221,6 +224,7 @@ impl SchematicDialog {
             SchematicDialog::ConvertCross(d) => d.show(ctx, shell),
             SchematicDialog::Replace(d) => d.show(ctx, shell) == Outcome::Open,
             SchematicDialog::Board(d) => d.show(ctx, shell),
+            SchematicDialog::UpgradeAppearance(d) => d.show(ctx, shell),
         }
     }
 }

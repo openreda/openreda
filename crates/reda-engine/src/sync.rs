@@ -33,14 +33,15 @@ mod write_through;
 use std::collections::BTreeSet;
 
 use reda_model::{
-    ComponentRef, ComponentType, DrcCheck, Fields, Package, Project, Severity, Uuid, Violation,
-    ViolationArg,
+    Appearance, ComponentRef, ComponentType, DrcCheck, Fields, Package, Project, Severity, Uuid,
+    Violation, ViolationArg,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::library::ContentHash;
 use reda_model::local_edit::LocalEdit;
+use reda_model::look::{Exactly, Likeness};
 
 pub use apply::{Applied, apply};
 pub use write_through::write_through;
@@ -184,6 +185,8 @@ pub enum GroupKind {
     InCpl,
     /// `not_fitted`.
     NotFitted,
+    /// `appearance`.
+    Appearances,
     /// `add_net`.
     AddNets,
     /// `rename_net`.
@@ -204,7 +207,7 @@ pub enum GroupKind {
 
 impl GroupKind {
     /// Every group, in list order.
-    pub const ALL: [GroupKind; 17] = [
+    pub const ALL: [GroupKind; 18] = [
         GroupKind::AddComponents,
         GroupKind::RemoveComponents,
         GroupKind::ChangeFootprints,
@@ -214,6 +217,7 @@ impl GroupKind {
         GroupKind::InBom,
         GroupKind::InCpl,
         GroupKind::NotFitted,
+        GroupKind::Appearances,
         GroupKind::AddNets,
         GroupKind::RenameNets,
         GroupKind::RemoveNets,
@@ -329,6 +333,10 @@ pub enum ChangeKind {
         designator: String,
         from: FootprintRef,
         to: FootprintRef,
+        /// Whether the two have one layout, and only Models look otherwise: the swap then
+        /// keeps the Pads and every local edit. Left out when false.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        appearance_only: bool,
         /// The local Pad and graphics edits the swap removes, when the instance is a
         /// Locally Edited Footprint; left out when there are none.
         #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -380,6 +388,14 @@ pub enum ChangeKind {
         designator: String,
         from: bool,
         to: bool,
+    },
+    /// Changes how the Component looks in 3D: what its Part prints and in which finishes.
+    Appearance {
+        component: ComponentRef,
+        instance: Uuid,
+        designator: String,
+        from: Appearance,
+        to: Appearance,
     },
     /// Adds a PCB Net, in the Default Net Class.
     AddNet { name: String },
@@ -483,6 +499,7 @@ impl ChangeKind {
             ChangeKind::InBom { .. } => GroupKind::InBom,
             ChangeKind::InCpl { .. } => GroupKind::InCpl,
             ChangeKind::NotFitted { .. } => GroupKind::NotFitted,
+            ChangeKind::Appearance { .. } => GroupKind::Appearances,
             ChangeKind::AddNet { .. } => GroupKind::AddNets,
             ChangeKind::RenameNet { .. } => GroupKind::RenameNets,
             ChangeKind::RemoveNet { .. } => GroupKind::RemoveNets,
@@ -515,15 +532,17 @@ pub struct NetRef {
 /// Why there is nothing to compare: the Project has no PCB Document.
 pub const NO_PCB: &str = "the Project has no PCB Document; add one with `document.add {kind: pcb}`";
 
-/// The pending Change List, or `None` when the Project has no PCB Document.
-pub fn plan(project: &Project) -> Option<ChangeList> {
-    Some(Plan::new(project)?.list)
+/// The pending Change List, or `None` when the Project has no PCB Document. `alike` tells a
+/// Footprint that only looks otherwise, whose swap keeps the local edits.
+pub fn plan(project: &Project, alike: &dyn Likeness) -> Option<ChangeList> {
+    Some(Plan::new(project, alike)?.list)
 }
 
 /// How many changes are pending: the "out of sync: N changes" count. Zero without a PCB
 /// Document.
 pub fn pending_count(project: &Project) -> usize {
-    plan(project).map_or(0, |l| l.count)
+    // Which edits a swap keeps doesn't change how many there are.
+    plan(project, &Exactly).map_or(0, |l| l.count)
 }
 
 /// DRC's `out_of_sync` Violation: present while changes are pending and the board's
@@ -535,7 +554,7 @@ pub fn out_of_sync_violation(project: &Project) -> Option<Violation> {
 /// What `drc.run` learns from Sync: the `out_of_sync` Violation and the pending Change
 /// List's hash. Handed to [`reda_pcb::register_all`].
 pub fn drc_state(project: &Project) -> reda_pcb::SyncState {
-    let Some(list) = plan(project) else {
+    let Some(list) = plan(project, &Exactly) else {
         return reda_pcb::SyncState::default();
     };
     let severity = project.pcb().map_or(Severity::Off, |pcb| {
@@ -586,9 +605,10 @@ pub(crate) struct Plan {
 }
 
 impl Plan {
-    pub(crate) fn new(project: &Project) -> Option<Plan> {
+    pub(crate) fn new(project: &Project, alike: &dyn Likeness) -> Option<Plan> {
         let pcb = project.pcb()?;
-        let components = components::Components::gather(project);
+        let mut components = components::Components::gather(project);
+        components.find_relooked(pcb, alike);
         let nets = nets::NetPlan::new(project, pcb, &components);
         let pairs = pairs::PairPlan::new(pcb, &nets);
         let mut changes = components.changes(pcb);
@@ -676,37 +696,7 @@ pub(crate) fn component_key(component: &ComponentRef) -> String {
     key
 }
 
-/// The local edits on the board that an Update from Library removes from `component`,
-/// whose Footprint becomes `after` (Footprint UUID and copy hash; `None` for none): those of
-/// its Locally Edited Footprint, when `after` is not the copy it was edited from.
+pub(crate) use components::base_of;
 /// The local edits of PCB copy `copy` against the copy it was edited from: none when it
 /// isn't Locally Edited.
 pub(crate) use components::lost_local_edits as lost_local_edits_of;
-
-pub(crate) fn lost_local_edits(
-    project: &Project,
-    component: Uuid,
-    after: Option<(Uuid, &str)>,
-) -> Vec<reda_model::local_edit::LocalEdit> {
-    let Some(pcb) = project.pcb() else {
-        return Vec::new();
-    };
-    let Some(copy) = pcb
-        .footprints()
-        .find(|i| {
-            i.component
-                .as_ref()
-                .is_some_and(|c| c.path.is_empty() && c.uuid == component)
-        })
-        .and_then(|i| pcb.footprint_copy(i.footprint))
-    else {
-        return Vec::new();
-    };
-    let kept = after.is_some_and(|(footprint, hash)| {
-        copy.footprint.uuid == footprint && copy.sync_hash() == hash
-    });
-    if kept {
-        return Vec::new();
-    }
-    components::lost_local_edits(pcb, copy)
-}

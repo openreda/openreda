@@ -112,6 +112,8 @@ pub enum Answer {
 pub struct Closing {
     ask: Option<Ask>,
     error: Option<String>,
+    /// Its Save raised the question about a newer file format, which is open now.
+    waits_for_upgrade: bool,
     quit_approved: bool,
 }
 
@@ -130,6 +132,24 @@ impl Closing {
     /// Why the last Save failed, while its prompt stays open.
     pub fn error(&self) -> Option<&str> {
         self.error.as_deref()
+    }
+
+    /// Whether its Save waits for the answer to the question about a newer file format.
+    pub(crate) fn waits_for_upgrade(&self) -> bool {
+        self.waits_for_upgrade
+    }
+
+    /// That question was answered, with a save when `saved`: then the prompt's Save goes on
+    /// where it stopped. Otherwise the prompt is back as it was.
+    pub(crate) fn upgrade_answered(&mut self, saved: Option<bool>) -> Option<Answer> {
+        self.waits_for_upgrade = false;
+        (saved == Some(true)).then_some(Answer::Save)
+    }
+
+    /// Takes the failure of a Save: the prompt shows it, unless it is a question.
+    fn save_failed(&mut self, shell: &Shell, why: String) {
+        self.waits_for_upgrade = shell.format_upgrade().is_some();
+        self.error = (!self.waits_for_upgrade).then_some(why);
     }
 
     /// Whether the user let the window close: quitting got past the prompt.
@@ -274,7 +294,7 @@ impl Closing {
             (Ask::Tab { item, title, then }, Answer::Save) => {
                 if let Err(e) = save(shell, item) {
                     self.ask = Some(Ask::Tab { item, title, then });
-                    self.error = Some(e);
+                    self.save_failed(shell, e);
                     return None;
                 }
                 then
@@ -333,6 +353,10 @@ impl Closing {
                     if let Err(e) = save(shell, item) {
                         failed.push(e);
                     }
+                    if shell.format_upgrade().is_some() {
+                        // It is asked once, for all of them.
+                        break;
+                    }
                 }
                 if !failed.is_empty() {
                     // What saved or applied leaves the list; what failed stays, with the
@@ -341,7 +365,7 @@ impl Closing {
                     unsaved.extend(settings.unapplied().into_iter().map(Item::Settings));
                     rows.retain(|r| !r.ticked || unsaved.contains(&r.item));
                     self.ask = Some(Ask::List { rows, then });
-                    self.error = Some(failed.join("\n"));
+                    self.save_failed(shell, failed.join("\n"));
                     return None;
                 }
                 then

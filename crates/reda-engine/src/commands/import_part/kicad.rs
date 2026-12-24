@@ -484,6 +484,7 @@ pub fn attach(
             offset: model.offset,
             rotation: model.rotation,
             material: None,
+            native: None,
         }));
         out.models
             .push((attached.hash, attached.text, attached.info));
@@ -526,6 +527,7 @@ pub fn attach(
             offset: Default::default(),
             rotation: Default::default(),
             material: None,
+            native: None,
         }));
         out.models
             .push((attached.hash, attached.text, attached.info));

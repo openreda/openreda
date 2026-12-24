@@ -15,8 +15,8 @@ use toml_edit::DocumentMut;
 
 use super::defaults::{DefaultsKind, KINDS, kind_of_key};
 use super::file::{
-    apply, canonical, collect_leaves, defaults, drop_retired, leaf, read_doc, remove_leaf, retired,
-    segments, set_leaf, to_json, to_toml,
+    apply, canonical, collect_leaves, defaults, drop_old_spellings, leaf, read_doc, remove_leaf,
+    retired, segments, set_leaf, to_change, to_json, to_toml,
 };
 use super::{ALIASES, KEPT_AT_DEFAULT};
 
@@ -94,27 +94,6 @@ pub fn save(
     Ok(saved)
 }
 
-/// The user's `preferences.toml` as a document to edit; a missing file is empty.
-fn preferences_doc(dirs: &UserDirs) -> Result<DocumentMut, CommandError> {
-    let path = dirs.preferences_file();
-    let text = match crate::fs::read_to_string(&dirs.files, &path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == ErrorKind::NotFound => String::new(),
-        Err(e) => {
-            return Err(CommandError::internal(format!(
-                "reading {}: {e}",
-                path.display()
-            )));
-        }
-    };
-    text.parse::<DocumentMut>().map_err(|e| {
-        CommandError::rejected(format!(
-            "{} does not parse, so REDA will not overwrite it; fix it first: {e}",
-            path.display()
-        ))
-    })
-}
-
 /// Replaces the records of the kinds the file at `path` holds with its values.
 pub fn load(dirs: &UserDirs, path: &Path) -> Result<LoadedDefaults, CommandError> {
     let text = std::fs::read_to_string(path).map_err(|e| match e.kind() {
@@ -129,7 +108,7 @@ pub fn load(dirs: &UserDirs, path: &Path) -> Result<LoadedDefaults, CommandError
             format!("{} is not a TOML file: {e}", path.display()),
         )
     })?;
-    let mut doc = preferences_doc(dirs)?;
+    let mut doc = to_change(dirs)?;
     let (mut values, _) = read_doc(&doc, ALIASES);
     let shipped = defaults();
 
@@ -175,9 +154,7 @@ pub fn load(dirs: &UserDirs, path: &Path) -> Result<LoadedDefaults, CommandError
     // One write: each record held is taken out and its changed values put back.
     for (kind, _) in &held {
         for key in kind.keys() {
-            for (old, _) in ALIASES.iter().filter(|(_, new)| *new == key) {
-                remove_leaf(doc.as_table_mut(), &segments(old));
-            }
+            drop_old_spellings(&mut doc, &key, ALIASES);
             remove_leaf(doc.as_table_mut(), &segments(&key));
             let value = leaf(&values, &key).expect("a key of the record");
             if value != leaf(&shipped, &key).expect("a key") || KEPT_AT_DEFAULT.contains(&&*key) {
@@ -186,7 +163,6 @@ pub fn load(dirs: &UserDirs, path: &Path) -> Result<LoadedDefaults, CommandError
         }
     }
     if !held.is_empty() {
-        drop_retired(&mut doc);
         let path = dirs.preferences_file();
         crate::fs::write(&dirs.files, &path, doc.to_string().into_bytes())
             .map_err(|e| CommandError::internal(format!("writing {}: {e}", path.display())))?;

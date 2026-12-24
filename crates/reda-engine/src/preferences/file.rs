@@ -3,6 +3,8 @@
 use std::io::ErrorKind;
 
 use reda_command::{CommandError, UserDirs};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use toml_edit::{DocumentMut, Item, Table, TableLike};
 
@@ -53,6 +55,97 @@ pub(super) fn parse_with(text: &str, aliases: &[(&str, &str)]) -> Loaded {
     }
 }
 
+/// The user's file, to change and write back. The settings of an earlier REDA are brought
+/// forward first ([`settings`](crate::settings)): without a copy of them nothing is written.
+pub(super) fn to_change(dirs: &UserDirs) -> Result<DocumentMut, CommandError> {
+    crate::settings::before_write(dirs)?;
+    let path = dirs.preferences_file();
+    let text = match crate::fs::read_to_string(&dirs.files, &path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == ErrorKind::NotFound => String::new(),
+        Err(e) => {
+            return Err(CommandError::internal(format!(
+                "reading {}: {e}",
+                path.display()
+            )));
+        }
+    };
+    text.parse::<DocumentMut>().map_err(|e| {
+        CommandError::rejected(format!(
+            "{} does not parse, so REDA will not overwrite it; fix it first: {e}",
+            path.display()
+        ))
+    })
+}
+
+/// What bringing the file of an earlier REDA forward does to one key.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct KeyChange {
+    pub key: String,
+    /// What the file said.
+    pub value: Value,
+    pub now: KeyFate,
+    /// The new name (each, with a comma between, where it was split), where the value is set
+    /// now, or why it can't be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+/// What became of a key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyFate {
+    /// It has another name now and keeps its value.
+    Renamed,
+    /// It is gone, and its value with it.
+    Dropped,
+    /// Its value can't be read any more: the default is used.
+    Reset,
+    /// This REDA doesn't know it. It stays in the file, unused.
+    Unknown,
+}
+
+/// The `text` of an earlier REDA's file as this one writes it, with every key that isn't as
+/// it was. Compatible values, comments and unknown keys stay. An error says why it doesn't
+/// parse.
+pub fn brought_forward(text: &str) -> Result<(String, Vec<KeyChange>), String> {
+    let mut doc = text.parse::<DocumentMut>().map_err(|e| e.to_string())?;
+    let (_, ignored) = read_leaves(&doc, ALIASES);
+    let mut leaves = Vec::new();
+    collect_leaves(doc.as_table(), "", &mut leaves);
+    let mut changes = Vec::new();
+    for (key, item) in &leaves {
+        let new = currents(key, ALIASES);
+        let why = ignored.iter().find(|i| i.written == *key);
+        let (now, detail) = match why {
+            Some(i) => (i.fate, i.detail.clone()),
+            None if new != [key.as_str()] => (KeyFate::Renamed, Some(new.join(", "))),
+            None => continue,
+        };
+        if now != KeyFate::Unknown {
+            remove_leaf(doc.as_table_mut(), &segments(key));
+        }
+        // The current spelling wins where both are in the file.
+        if now == KeyFate::Renamed
+            && let Some(value) = item.as_value()
+        {
+            for new in new
+                .iter()
+                .filter(|new| !leaves.iter().any(|(k, _)| k == *new))
+            {
+                set_leaf(doc.as_table_mut(), &segments(new), value.clone());
+            }
+        }
+        changes.push(KeyChange {
+            key: key.clone(),
+            value: to_json(item).unwrap_or_else(|| Value::String(item.to_string())),
+            now,
+            detail,
+        });
+    }
+    Ok((doc.to_string(), changes))
+}
+
 /// Sets one Preference in the user's file and returns its new value. The file is re-read
 /// first and only the touched key changes; `null` removes the key, and so does setting the
 /// default value, except for a key of [`KEPT_AT_DEFAULT`]. The write goes through a temp
@@ -77,22 +170,7 @@ pub(super) fn set_with(
     };
 
     let path = dirs.preferences_file();
-    let text = match crate::fs::read_to_string(&dirs.files, &path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == ErrorKind::NotFound => String::new(),
-        Err(e) => {
-            return Err(CommandError::internal(format!(
-                "reading {}: {e}",
-                path.display()
-            )));
-        }
-    };
-    let mut doc = text.parse::<DocumentMut>().map_err(|e| {
-        CommandError::rejected(format!(
-            "{} does not parse, so REDA will not overwrite it; fix it first: {e}",
-            path.display()
-        ))
-    })?;
+    let mut doc = to_change(dirs)?;
 
     let reset = value.is_null();
     let (mut current, _) = read_doc(&doc, aliases);
@@ -107,10 +185,7 @@ pub(super) fn set_with(
     };
     refuse_wheel_clash(&current, key)?;
 
-    for (old, _) in aliases.iter().filter(|(_, new)| *new == key) {
-        remove_leaf(doc.as_table_mut(), &segments(old));
-    }
-    drop_retired(&mut doc);
+    drop_old_spellings(&mut doc, key, aliases);
     if reset || (new == default && !KEPT_AT_DEFAULT.contains(&key)) {
         remove_leaf(doc.as_table_mut(), &segments(key));
     } else {
@@ -127,22 +202,8 @@ pub(super) fn set_with(
 /// caller); an old spelling is removed too.
 pub fn reset(dirs: &UserDirs, keys: &[String]) -> Result<Vec<String>, CommandError> {
     let path = dirs.preferences_file();
-    let text = match crate::fs::read_to_string(&dirs.files, &path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => {
-            return Err(CommandError::internal(format!(
-                "reading {}: {e}",
-                path.display()
-            )));
-        }
-    };
-    let mut doc = text.parse::<DocumentMut>().map_err(|e| {
-        CommandError::rejected(format!(
-            "{} does not parse, so REDA will not overwrite it; fix it first: {e}",
-            path.display()
-        ))
-    })?;
+    let mut doc = to_change(dirs)?;
+    let text = doc.to_string();
     let (current, _) = read_doc(&doc, ALIASES);
     let defaults = defaults();
     let mut changed: Vec<String> = Vec::new();
@@ -151,16 +212,13 @@ pub fn reset(dirs: &UserDirs, keys: &[String]) -> Result<Vec<String>, CommandErr
         if leaf(&current, key) != leaf(&defaults, key) && !changed.iter().any(|k| k == key) {
             changed.push(key.to_owned());
         }
-        for (old, _) in ALIASES.iter().filter(|(_, new)| *new == key) {
-            remove_leaf(doc.as_table_mut(), &segments(old));
-        }
+        drop_old_spellings(&mut doc, key, ALIASES);
         remove_leaf(doc.as_table_mut(), &segments(key));
     }
     let (values, _) = read_doc(&doc, ALIASES);
     for key in keys {
         refuse_wheel_clash(&values, canonical(key, ALIASES))?;
     }
-    drop_retired(&mut doc);
     let after = doc.to_string();
     if after != text {
         crate::fs::write(&dirs.files, &path, after.into_bytes())
@@ -242,6 +300,34 @@ pub(super) fn canonical<'a>(key: &'a str, aliases: &[(&'a str, &'a str)]) -> &'a
         .map_or(key, |(_, new)| new)
 }
 
+/// The keys `key` is read as: those that took its place, or itself.
+fn currents<'a>(key: &'a str, aliases: &[(&'a str, &'a str)]) -> Vec<&'a str> {
+    let new: Vec<&str> = (aliases.iter())
+        .filter(|(old, _)| *old == key)
+        .map(|(_, new)| *new)
+        .collect();
+    if new.is_empty() { vec![key] } else { new }
+}
+
+/// Takes the old spellings of `key` out of `doc`. The other keys one of them was split into
+/// keep its value, each under its own name unless it is there already.
+pub(super) fn drop_old_spellings(doc: &mut DocumentMut, key: &str, aliases: &[(&str, &str)]) {
+    let table = doc.as_table_mut();
+    for (old, _) in aliases.iter().filter(|(_, new)| *new == key) {
+        let mut leaves = Vec::new();
+        collect_leaves(table, "", &mut leaves);
+        let held = |key: &str| leaves.iter().find(|(k, _)| k == key).map(|(_, item)| item);
+        if let Some(value) = held(old).and_then(Item::as_value) {
+            for other in currents(old, aliases) {
+                if other != key && held(other).is_none() {
+                    set_leaf(table, &segments(other), value.clone());
+                }
+            }
+        }
+        remove_leaf(table, &segments(old));
+    }
+}
+
 pub(super) fn segments(key: &str) -> Vec<&str> {
     key.split('.').collect()
 }
@@ -276,37 +362,72 @@ pub(super) fn apply(json: &mut Value, key: &str, value: Value) -> Result<(), Str
 /// Every key in the file applied over the defaults, old (aliased) spellings first so the
 /// current spelling wins. Returns the values and a warning per ignored key.
 pub(super) fn read_doc(doc: &DocumentMut, aliases: &[(&str, &str)]) -> (Value, Vec<String>) {
+    let (values, ignored) = read_leaves(doc, aliases);
+    let warnings = (ignored.into_iter())
+        .map(
+            |Ignored {
+                 key, detail, fate, ..
+             }| {
+                let detail = detail.unwrap_or_default();
+                match fate {
+                    KeyFate::Dropped => format!("preferences.toml: {key} is dropped: {detail}"),
+                    KeyFate::Reset => {
+                        format!("preferences.toml: {key} is invalid ({detail}); using the default")
+                    }
+                    _ => format!("preferences.toml: {key} is not a Preference; ignored"),
+                }
+            },
+        )
+        .collect();
+    (values, warnings)
+}
+
+/// A key of the file that has no effect.
+struct Ignored {
+    /// As it is in the file.
+    written: String,
+    /// Its current spelling.
+    key: String,
+    fate: KeyFate,
+    detail: Option<String>,
+}
+
+/// [`read_doc`], with the keys that were ignored.
+fn read_leaves(doc: &DocumentMut, aliases: &[(&str, &str)]) -> (Value, Vec<Ignored>) {
     let mut leaves = Vec::new();
     collect_leaves(doc.as_table(), "", &mut leaves);
     leaves.sort_by_key(|(key, _)| canonical(key, aliases) == key.as_str());
+    let leaves = (leaves.iter()).flat_map(|(written, value)| {
+        let keys = currents(written, aliases).into_iter();
+        keys.map(move |key| (written, key, value))
+    });
 
     let defaults = defaults();
     let mut values = defaults.clone();
-    let mut warnings = Vec::new();
-    for (key, value) in leaves {
-        let key = canonical(&key, aliases).to_owned();
-        if let Some(now) = retired(&key) {
-            warnings.push(format!(
-                "preferences.toml: {key} is dropped: Object Defaults are under {now} now"
-            ));
-            continue;
-        }
-        if leaf(&defaults, &key).is_none() {
-            warnings.push(format!(
-                "preferences.toml: {key} is not a Preference; ignored"
-            ));
-            continue;
-        }
-        let result = to_json(&value)
-            .ok_or_else(|| "this kind of value is not supported".to_owned())
-            .and_then(|v| apply(&mut values, &key, v));
-        if let Err(why) = result {
-            warnings.push(format!(
-                "preferences.toml: {key} is invalid ({why}); using the default"
-            ));
-        }
+    let mut ignored = Vec::new();
+    for (written, key, value) in leaves {
+        let (fate, detail) = if let Some(now) = retired(key) {
+            let now = format!("Object Defaults are under {now} now");
+            (KeyFate::Dropped, Some(now))
+        } else if leaf(&defaults, key).is_none() {
+            (KeyFate::Unknown, None)
+        } else {
+            let result = to_json(value)
+                .ok_or_else(|| "this kind of value is not supported".to_owned())
+                .and_then(|v| apply(&mut values, key, v));
+            match result {
+                Ok(()) => continue,
+                Err(why) => (KeyFate::Reset, Some(why)),
+            }
+        };
+        ignored.push(Ignored {
+            written: written.clone(),
+            key: key.to_owned(),
+            fate,
+            detail,
+        });
     }
-    (values, warnings)
+    (values, ignored)
 }
 
 /// Where the kind of value a retired `key` held lives now, if it is retired.
@@ -315,17 +436,6 @@ pub(super) fn retired(key: &str) -> Option<&'static str> {
         .iter()
         .find(|(prefix, _)| key.starts_with(prefix))
         .map(|(_, now)| *now)
-}
-
-/// Takes every retired key out of `doc`, keeping their sections and comments.
-pub(super) fn drop_retired(doc: &mut DocumentMut) {
-    let mut leaves = Vec::new();
-    collect_leaves(doc.as_table(), "", &mut leaves);
-    for (key, _) in leaves {
-        if retired(&key).is_some() {
-            remove_leaf(doc.as_table_mut(), &segments(&key));
-        }
-    }
 }
 
 pub(super) fn collect_leaves(table: &dyn TableLike, prefix: &str, out: &mut Vec<(String, Item)>) {

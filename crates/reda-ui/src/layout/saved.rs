@@ -276,6 +276,7 @@ pub fn names(dirs: &UserDirs) -> Vec<String> {
 /// Saves `layout` as the Saved Layout `name`, replacing any of that name.
 pub fn save(dirs: &UserDirs, name: &str, layout: &Layout) -> Result<(), CommandError> {
     check_name(name)?;
+    reda_engine::settings::before_write(dirs)?;
     let mut bytes = serde_json::to_vec_pretty(&SavedLayout::of(layout)).expect("layouts serialise");
     bytes.push(b'\n');
     let folder = dir(dirs);
@@ -290,14 +291,23 @@ pub fn load(dirs: &UserDirs, name: &str) -> Result<SavedLayout, CommandError> {
     let path = dir(dirs).join(format!("{name}.json"));
     let bytes = std::fs::read(&path)
         .map_err(|_| CommandError::not_found(format!("there is no Saved Layout {name}")))?;
-    let saved: SavedLayout = serde_json::from_slice(&bytes).map_err(|e| {
+    let unread = |e: serde_json::Error| {
         CommandError::rejected(format!("the Saved Layout {name} cannot be read: {e}"))
-    })?;
-    if saved.format != FORMAT {
+    };
+    let saved: serde_json::Value = serde_json::from_slice(&bytes).map_err(unread)?;
+    // First: one of another format may have other fields.
+    if let Some(format) = saved["format"].as_u64().filter(|f| *f != u64::from(FORMAT)) {
         return Err(CommandError::rejected(format!(
-            "the Saved Layout {name} has format {}, and this REDA reads format {FORMAT}",
-            saved.format
+            "the Saved Layout {name} has format {format}, and this REDA reads format {FORMAT}"
         )));
     }
-    Ok(saved)
+    serde_json::from_value(saved).map_err(unread)
+}
+
+/// The Saved Layouts that can't be read, each with why. Their files stay.
+pub fn unreadable(dirs: &UserDirs) -> Vec<String> {
+    (names(dirs).iter())
+        .filter_map(|name| load(dirs, name).err())
+        .map(|e| e.message)
+        .collect()
 }

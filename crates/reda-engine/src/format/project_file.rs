@@ -2,7 +2,8 @@
 //!
 //! ```text
 //! {
-//!   "format": 4,
+//!   "format": 5,
+//!   "compatibility": {"minimum_reda":"0.4.5","required":["body.step",…]},
 //!   "project": {"uuid":"…"},
 //!   "documents": [
 //!     {"uuid":"…","path":"Demo.redasch","title":"Sheet 1"}
@@ -40,6 +41,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::FORMAT;
+use super::compatibility::{self, Compatibility};
 use crate::canonical::{CanonicalError, CanonicalWriter};
 
 /// A REDA Project file (`.reda`). The Project's name is the file stem.
@@ -51,6 +53,10 @@ pub(crate) struct ProjectFile {
     #[allow(dead_code, reason = "checked by the migration chain")]
     #[schemars(schema_with = "super::schema::format_version")]
     format: u32,
+    /// What a reader needs to open the Project. REDA works it out each time it writes the
+    /// file; a reader that lacks one of `required` refuses the Project.
+    #[serde(default)]
+    pub compatibility: Option<Compatibility>,
     /// Project-wide properties.
     pub project: ProjectRow,
     /// The Project's Documents, in Project order (sheet numbering, PDF output).
@@ -138,7 +144,17 @@ impl DocumentRow {
 }
 
 pub(crate) fn write_project_file(project: &Project) -> Result<Vec<u8>, CanonicalError> {
+    write_project_file_with(project, &compatibility::of_project(project))
+}
+
+/// [`write_project_file`] with the record worked out by the caller, for a save that leaves
+/// some Documents on disk as they are.
+pub(crate) fn write_project_file_with(
+    project: &Project,
+    compatibility: &Compatibility,
+) -> Result<Vec<u8>, CanonicalError> {
     let mut w = CanonicalWriter::new(FORMAT);
+    w.field("compatibility", compatibility)?;
     w.field(
         "project",
         &ProjectRow {

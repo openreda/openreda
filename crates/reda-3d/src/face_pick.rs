@@ -2,7 +2,7 @@
 //! a planar face of a Model Body's Model, or a circular edge, read from the Model's exact
 //! geometry; on a Model the reader could only mesh, the plane of the flat triangles under
 //! the pointer. Only the one Body being placed is picked: nothing else takes the ray or
-//! stops it. Extruded and Stand-in Bodies have no picks, so their meshes never match.
+//! stops it. Extruded Bodies have no picks, so their meshes never match.
 
 use reda_step::Circle;
 

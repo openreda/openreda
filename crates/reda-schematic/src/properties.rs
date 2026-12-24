@@ -3,8 +3,8 @@
 
 use std::collections::BTreeMap;
 
-use reda_command::{Command, CommandError, Context, Kind, Meta};
-use reda_model::{InDocument, Object, Project, UnitInstance, Uuid};
+use reda_command::{BodyChoiceEdit, Command, CommandError, Context, Kind, Meta, nullable};
+use reda_model::{FinishChoice, Footprint, InDocument, Object, Project, UnitInstance, Uuid};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -37,6 +37,20 @@ pub struct ComponentSetParams {
     /// Whether this build leaves the Components off the board and out of the BOM and
     /// CPL. A Net Tie refuses it.
     pub not_fitted: Option<bool>,
+    /// The Body whose configuration or finish to change: one of REDA's own Models on the chosen Footprint. Left
+    /// out, the only one that can be meant.
+    #[serde(default)]
+    pub body: Option<Uuid>,
+    /// The state to show it in, by the UUID `appearance.choices` gives; `null` goes back to
+    /// the Footprint's. Left out, kept.
+    #[serde(default, deserialize_with = "nullable")]
+    #[schemars(with = "Option<Uuid>")]
+    pub configuration: Option<Option<Uuid>>,
+    /// The finish to show it in, by UUID, or `base` for the one it was made in; `null` goes
+    /// back to what the Part and the Footprint say. Left out, kept.
+    #[serde(default, deserialize_with = "nullable")]
+    #[schemars(with = "Option<FinishChoice>")]
+    pub finish: Option<Option<FinishChoice>>,
     /// Which fields to show (`true`) or hide (`false`) on the sheet, by name:
     /// `designator`, `value`, another built-in field or a free-form field's name.
     #[serde(default)]
@@ -86,6 +100,11 @@ impl Command for ComponentSet {
             CommandError::check_text("/value", value)?;
         }
         CommandError::check_field_texts("/fields", &p.fields)?;
+        let choice = BodyChoiceEdit {
+            body: p.body,
+            configuration: p.configuration,
+            finish: p.finish,
+        };
         let mut edited = Vec::new();
         for component in &p.components {
             let units = placed_component(cx.project()?, *component)?;
@@ -122,6 +141,8 @@ impl Command for ComponentSet {
                     }
                     unit.not_fitted = not_fitted;
                 }
+                let footprint = chosen_footprint(cx.project()?, sheet, &unit);
+                choice.apply(cx, &unit.designator, footprint, &mut unit.appearance)?;
                 for (name, &shown) in &p.visible {
                     if shown {
                         unit.visible_fields.insert(name.clone());
@@ -176,6 +197,19 @@ pub(crate) fn check_designator(
         )));
     }
     Ok(())
+}
+
+/// The Footprint `unit` chose, as its sheet copied it.
+pub fn chosen_footprint<'p>(
+    project: &'p Project,
+    sheet: Uuid,
+    unit: &UnitInstance,
+) -> Option<&'p Footprint> {
+    let sheet = project.schematic_sheet(sheet)?;
+    let entry = sheet.part(unit.part)?;
+    let at = (entry.part.footprints.iter()).position(|f| Some(*f) == unit.footprint)?;
+    let copy = sheet.footprint(*entry.footprints.get(at)?)?;
+    Some(&copy.footprint)
 }
 
 /// Refuses a Footprint that is not one of the alternates of the Unit's Part.

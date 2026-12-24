@@ -1,7 +1,8 @@
 //! A face's polygons in parameter space to triangles: constrained Delaunay (`spade`) between
-//! the bounds in roughly metric parameters, a grid of points inside on curved surfaces kept
-//! clear of the bounds, and the triangles kept by parity (those reached across an odd number
-//! of bounds from outside), mapped back onto the surface.
+//! the bounds in roughly metric parameters (counted in steps where the surface curves both
+//! ways), a grid of points inside on curved surfaces kept clear of the bounds, and the
+//! triangles kept by parity (those reached across an odd number of bounds from outside),
+//! mapped back onto the surface.
 
 use std::collections::HashMap;
 
@@ -42,7 +43,14 @@ pub(super) fn triangulate(
         u: (umin, umax),
         v: (vmin, vmax),
     };
-    let (su, sv) = surface.scale(options, uv_box);
+    let steps = surface.steps(options, uv_box);
+    // On a surface curved both ways, one step either way counts as equally far: a narrow lip
+    // round a wide can takes steps many times longer round it than across it, and triangles
+    // even in millimetres would then reach over several of the short ones and flatten the lip.
+    let (su, sv) = match steps {
+        (Some(du), Some(dv)) => (du.recip(), dv.recip()),
+        _ => surface.scale(options, uv_box),
+    };
     let to2 = |u: f64, v: f64| spade::mitigate_underflow(Point2::new(u * su, v * sv));
 
     let mut cdt: ConstrainedDelaunayTriangulation<Point2<f64>> =
@@ -106,7 +114,7 @@ pub(super) fn triangulate(
     }
 
     // Grid points inside, for curved surfaces.
-    let (du, dv) = surface.steps(options, uv_box);
+    let (du, dv) = steps;
     if du.is_some() || dv.is_some() {
         let (w, h) = ((umax - umin) * su, (vmax - vmin) * sv);
         let mut cu = du.map_or(f64::INFINITY, |d| d * su);

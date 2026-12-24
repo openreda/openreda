@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! {
-//!   "format": 4,
+//!   "format": 5,
 //!   "pcb": {"uuid":"…"},
 //!   "layers": {"uuid":"…","layers":[
 //!     {"uuid":"…","kind":"courtyard","side":"top"},
@@ -534,6 +534,12 @@ pub(crate) fn read_pcb_file(
             .into_copy()
             .map_err(|why| LoadError::Invalid(path.to_owned(), why))?;
         objects.push(Object::FootprintCopy(InDocument::new(doc, copy)));
+    }
+    for f in &file.footprints {
+        if let Some(why) = f.appearance.problem() {
+            let why = format!("Footprint {}: {why}", f.uuid);
+            return Err(LoadError::Invalid(path.to_owned(), why));
+        }
     }
     objects.extend(
         file.footprints

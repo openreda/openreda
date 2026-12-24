@@ -5,6 +5,9 @@
 //! form with the edits disabled.
 
 use egui::{Id, Role, ScrollArea, Ui, WidgetInfo};
+use std::sync::Arc;
+
+use reda_engine::library::ElementKind;
 use reda_engine::model::{ComponentType, LibraryElement, Part, Uuid};
 use serde_json::json;
 
@@ -19,6 +22,8 @@ use crate::widgets::{self, Column};
 
 /// The form's widest.
 const MAX_WIDTH: f32 = 720.0;
+/// The most Symbols or Footprints a picker lists; typing narrows them.
+const LISTED: usize = 200;
 const FIELD_WIDTH: f32 = 260.0;
 /// A custom field's name.
 const NAME_WIDTH: f32 = 120.0;
@@ -99,7 +104,15 @@ fn header(ui: &mut Ui, shell: &mut Shell, part: &Part, locked: bool, out: &mut V
     let t = ui.tokens();
     ui.label(t.ty.title.rich(&part.name).color(t.color.text.primary));
     if locked {
-        layout::warning(ui, tr!("part-read-only"));
+        let index = shell.library_index();
+        let own = index.library_of(part.uuid);
+        let own = own.is_some_and(|l| l.origin.read_only().is_none());
+        let family = own && index.accepted_part(part.uuid).is_some();
+        let why = match family {
+            true => tr!("part-read-only-family"),
+            false => tr!("part-read-only"),
+        };
+        layout::warning(ui, why);
     }
     if let Some(provenance) = &part.provenance {
         layout::muted(
@@ -193,7 +206,8 @@ fn builtin_row(ui: &mut Ui, id: Id, part: &Part, key: &str, out: &mut Vec<Invoca
     ui.end_row();
 }
 
-/// A drop-down of `choices` with a filter box at its top; `none` adds a "None" entry.
+/// A drop-down of `choices` with a filter box at its top, without the ones `had` already;
+/// where nothing is had, it starts with a "None" entry.
 /// Returns the pick: `Some(None)` for None.
 fn picker(
     ui: &mut Ui,
@@ -201,7 +215,7 @@ fn picker(
     label: &str,
     shown: String,
     choices: &[Choice],
-    none: bool,
+    had: Option<&[Uuid]>,
 ) -> Option<Option<Uuid>> {
     let mut picked = None;
     let filter_id = id.with("filter");
@@ -222,16 +236,20 @@ fn picker(
             .widget_info(|| WidgetInfo::labeled(Role::TextInput, true, hint.clone()));
             ui.data_mut(|d| d.insert_temp(filter_id, filter.clone()));
             let needle = filter.to_lowercase();
-            if none && ui.add(widgets::choice(false, tr!("part-none"))).clicked() {
+            if had.is_none() && ui.add(widgets::choice(false, tr!("part-none"))).clicked() {
                 picked = Some(None);
             }
-            for choice in choices
-                .iter()
-                .filter(|c| c.label.to_lowercase().contains(&needle))
-            {
+            let mut found = (choices.iter())
+                .filter(|c| had.is_none_or(|had| !had.contains(&c.uuid)))
+                .filter(|c| c.label.to_lowercase().contains(&needle));
+            for choice in found.by_ref().take(LISTED) {
                 if ui.add(widgets::choice(false, &choice.label)).clicked() {
                     picked = Some(Some(choice.uuid));
                 }
+            }
+            let more = found.count();
+            if more > 0 {
+                ui.weak(tr!("part-filter-more", count = more));
             }
             if picked.is_some() {
                 ui.data_mut(|d| d.remove::<String>(filter_id));
@@ -252,22 +270,22 @@ fn symbol(
     locked: bool,
     out: &mut Vec<Invocation>,
 ) {
-    let found = part.symbol.and_then(|s| super::symbol(shell, s));
+    let found = super::symbol_of(shell, part);
     let shown = match (&found, part.symbol) {
         (Some(s), _) => s.name.clone(),
         (None, Some(_)) => tr!("part-missing"),
         (None, None) => tr!("part-none"),
     };
     let choices = if locked {
-        Vec::new()
+        Arc::default()
     } else {
-        super::symbol_choices(shell)
+        super::kept_choices(ui, shell, ElementKind::Symbol)
     };
     ui.horizontal_wrapped(|ui| {
         let label = tr!("part-symbol");
         let picked = ui
             .add_enabled_ui(!locked, |ui| {
-                picker(ui, id.with("symbol"), &label, shown, &choices, true)
+                picker(ui, id.with("symbol"), &label, shown, &choices, None)
             })
             .inner;
         if let Some(picked) = picked {
@@ -330,11 +348,11 @@ fn footprints(
     out: &mut Vec<Invocation>,
 ) {
     let count = part.footprints.len();
-    let symbol = part.symbol.and_then(|s| super::symbol(shell, s));
+    let symbol = super::symbol_of(shell, part);
     let probed = super::probed_pads(shell, part, symbol.as_ref());
     let mut hovered_pad: Option<Option<String>> = None;
     for (i, uuid) in part.footprints.iter().enumerate() {
-        let found = super::footprint(shell, *uuid);
+        let found = super::footprint_of(shell, part, *uuid);
         let name = found
             .as_ref()
             .map_or_else(|| tr!("part-missing"), |f| f.name.clone());
@@ -427,10 +445,7 @@ fn footprints(
     }
     ui.horizontal_wrapped(|ui| {
         layout::text(ui, tr!("part-add"));
-        let choices: Vec<Choice> = super::footprint_choices(shell)
-            .into_iter()
-            .filter(|c| !part.footprints.contains(&c.uuid))
-            .collect();
+        let choices = super::kept_choices(ui, shell, ElementKind::Footprint);
         let label = tr!("part-add-footprint");
         let picked = picker(
             ui,
@@ -438,7 +453,7 @@ fn footprints(
             &label,
             label.clone(),
             &choices,
-            false,
+            Some(&part.footprints),
         );
         if let Some(Some(uuid)) = picked {
             out.extend(super::add_footprint(part, uuid));
@@ -494,11 +509,11 @@ fn pin_map(
     out: &mut Vec<Invocation>,
 ) {
     heading(ui, tr!("part-pin-map"));
-    let symbol = part.symbol.and_then(|s| super::symbol(shell, s));
+    let symbol = super::symbol_of(shell, part);
     let footprints: Vec<_> = part
         .footprints
         .iter()
-        .filter_map(|f| super::footprint(shell, *f))
+        .filter_map(|f| super::footprint_of(shell, part, *f))
         .collect();
     let rows = super::map_rows(part, symbol.as_ref(), &footprints);
     if rows.is_empty() {

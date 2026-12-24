@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "part": {"uuid":"57014649-ee2c-45b8-8c27-cf510c802d22","name":"Socket_1x04","component_type":"standard","in_bom":true,"in_cpl":true,"symbol":"e0980f62-b37a-4e55-89a2-27e68b3106cb"},
   "footprints": [
     "cc5713dd-2957-4e74-96c5-3078849cf54b",

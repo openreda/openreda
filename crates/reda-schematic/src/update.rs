@@ -6,14 +6,17 @@
 //! `preview_hash`, and `schematic.component.update_from_library` applies it, failing with
 //! `conflict` when the result no longer matches. Nothing updates on its own.
 //!
-//! Each Component takes Full Replace or any of the aspects Symbol, Fields and Footprints.
+//! Each Component takes Full Replace or any of the aspects Symbol, Fields, Footprints and
+//! Appearance.
 //! Taking only some writes a mixed part-table entry: the aspects not taken stay as they
 //! were, and its status stays Library Differs for them. Wires never move.
 
 mod cells;
 mod diff;
+mod look;
 mod plan;
 mod replace;
+mod review;
 mod status;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -24,6 +27,7 @@ use reda_model::library_update::{
     LocallyEdited,
 };
 use reda_model::local_edit::LocalEdit;
+use reda_model::look::Likeness;
 use reda_model::{InDocument, Object, PartEntry, Project, SchematicSheet, UnitInstance, Uuid};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -32,10 +36,18 @@ use crate::component::ensure_entry;
 use crate::natural_cmp;
 
 pub use cells::{Cell, CellAction, CellCase};
-pub use diff::{FootprintChange, FromTo, PartChange};
+pub use diff::{BodyChange, BodyPart, FootprintChange, FromTo, PartChange, footprint_change};
+pub use look::{
+    Held, Mixed, Unprinted, UpdateHost, gone_choices, look_changes, mix, needs_footprints,
+    print_problems,
+};
+pub use plan::{Side, Sides, updated};
 pub use replace::{
     KeepFields, ReplaceParams, ReplacePart, ReplacePartParams, ReplacePreview,
-    ReplacePreviewResult, ReplaceRow, Replaced,
+    ReplacePreviewResult, ReplaceRow, Replaced, replaced,
+};
+pub use review::{
+    Mechanical, Reviewed, check_reviewed, has_native, has_step, to_review, unreviewed,
 };
 pub use status::{Aspect, ComponentStatus, LibraryStatus};
 
@@ -80,13 +92,6 @@ pub(crate) fn placed_components(project: &Project) -> Vec<Placed<'_>> {
     placed
 }
 
-/// How Footprint `new` differs from `old`, as an update preview lists it: a `footprint`
-/// change (`modified`) with the Pad numbers added or removed and the Pads moved or
-/// resized.
-pub fn footprint_change(old: &reda_model::Footprint, new: &reda_model::Footprint) -> PartChange {
-    diff::modified(old, new)
-}
-
 /// Reads the registered Libraries for these Parts, in the same order.
 pub type PartsOf<'a> = &'a dyn Fn(&[Uuid]) -> Vec<Result<PartCopy, CommandError>>;
 
@@ -100,7 +105,7 @@ fn compared<'a>(
 }
 
 /// The aspects in which `placed` differs from `copy`.
-fn differs(placed: &Placed<'_>, copy: &PartCopy) -> Vec<Aspect> {
+fn differs(placed: &Placed<'_>, copy: &PartCopy, alike: &dyn Likeness) -> Vec<Aspect> {
     let old_fps = status::entry_footprints(placed.home, placed.entry);
     let new_fps = status::copy_footprints(copy);
     let old = status::Content {
@@ -113,14 +118,18 @@ fn differs(placed: &Placed<'_>, copy: &PartCopy) -> Vec<Aspect> {
         symbol: copy.symbol.as_ref(),
         footprints: &new_fps,
     };
-    old.differs(&new)
+    old.differs(&new, alike)
 }
 
-fn component_status(placed: &Placed<'_>, copy: &Result<PartCopy, CommandError>) -> ComponentStatus {
+fn component_status(
+    placed: &Placed<'_>,
+    copy: &Result<PartCopy, CommandError>,
+    alike: &dyn Likeness,
+) -> ComponentStatus {
     let (status, aspects, reason) = match copy {
         Err(e) => (LibraryStatus::SourceMissing, None, Some(e.message.clone())),
         Ok(copy) => {
-            let aspects = differs(placed, copy);
+            let aspects = differs(placed, copy, alike);
             if aspects.is_empty() {
                 (LibraryStatus::UpToDate, None, None)
             } else {
@@ -149,11 +158,15 @@ pub(crate) struct Differing {
 
 /// Every placed Component whose status is Library Differs: what ERC's
 /// `library_out_of_date` reports.
-pub(crate) fn library_differs(project: &Project, parts: PartsOf<'_>) -> Vec<Differing> {
+pub(crate) fn library_differs(
+    project: &Project,
+    parts: PartsOf<'_>,
+    alike: &dyn Likeness,
+) -> Vec<Differing> {
     compared(parts, placed_components(project))
         .into_iter()
         .filter_map(|(placed, copy)| {
-            let aspects = differs(&placed, copy.as_ref().ok()?);
+            let aspects = differs(&placed, copy.as_ref().ok()?, alike);
             (!aspects.is_empty()).then(|| Differing {
                 designator: placed.designator().to_owned(),
                 units: placed.units.iter().map(|(_, u)| u.uuid).collect(),
@@ -163,17 +176,25 @@ pub(crate) fn library_differs(project: &Project, parts: PartsOf<'_>) -> Vec<Diff
         .collect()
 }
 
-fn statuses(parts: PartsOf<'_>, placed: Vec<Placed<'_>>) -> Vec<ComponentStatus> {
+fn statuses(
+    parts: PartsOf<'_>,
+    placed: Vec<Placed<'_>>,
+    alike: &dyn Likeness,
+) -> Vec<ComponentStatus> {
     compared(parts, placed)
         .iter()
-        .map(|(placed, copy)| component_status(placed, copy))
+        .map(|(placed, copy)| component_status(placed, copy, alike))
         .collect()
 }
 
 /// Every placed Component's Library Status, as `schematic.component.library_status`
 /// gives it, for front ends that show it without running a Command.
-pub fn library_statuses(project: &Project, parts: PartsOf<'_>) -> Vec<ComponentStatus> {
-    statuses(parts, placed_components(project))
+pub fn library_statuses(
+    project: &Project,
+    parts: PartsOf<'_>,
+    alike: &dyn Likeness,
+) -> Vec<ComponentStatus> {
+    statuses(parts, placed_components(project), alike)
 }
 
 /// The placed Components `wanted` names, or every one; `invalid_params` at
@@ -219,7 +240,8 @@ impl Command for LibraryStatusQuery {
         title: "Library Status",
         description: "Compares each placed Component's copy in the part table with its Part \
                       in the registered Libraries: `up_to_date`, `library_differs` naming \
-                      the aspects that differ (`symbol`, `fields`, `footprints`), or \
+                      the aspects that differ (`symbol`, `fields`, `footprints`, \
+                      `appearance`), or \
                       `source_missing` when no registered Library holds the Part or an \
                       element it references. Preview an update with \
                       `schematic.component.update_preview`.",
@@ -238,7 +260,7 @@ impl Command for LibraryStatusQuery {
         let project = cx.project()?;
         let placed = chosen(project, p.components.as_deref(), "/components")?;
         let parts = |uuids: &[Uuid]| cx.library_parts(uuids);
-        let components = statuses(&parts, placed);
+        let components = statuses(&parts, placed, cx);
         Ok(LibraryStatusResult { components })
     }
 }
@@ -306,13 +328,17 @@ pub struct UpdateParams {
     pub sheets: Option<Vec<Uuid>>,
     /// Only the Components placed from these Library Parts, by UUID.
     pub parts: Option<Vec<Uuid>>,
-    /// The aspects every Component takes; all three (Full Replace) by default.
+    /// The aspects every Component takes; all four (Full Replace) by default.
     pub aspects: Option<Vec<Aspect>>,
     /// The aspects of single Components, over `aspects`.
     #[serde(default)]
     pub component_aspects: Vec<ComponentAspects>,
     /// Settings over the ones saved in the Project.
     pub settings: Option<SettingsParams>,
+    /// What was looked at of each Component whose STEP Model gives way to a native one: the
+    /// kinds in its `review`. Until all are named it is blocked.
+    #[serde(default)]
+    pub reviewed: Vec<Reviewed>,
 }
 
 /// One cell of one Component, for overriding how it starts.
@@ -343,6 +369,9 @@ pub struct UpdateFromLibraryParams {
     pub component_aspects: Vec<ComponentAspects>,
     /// As for the preview. The settings used are saved in the Project.
     pub settings: Option<SettingsParams>,
+    /// As for the preview, whose `preview_hash` is the same with and without it.
+    #[serde(default)]
+    pub reviewed: Vec<Reviewed>,
     /// Components of the preview left as they are.
     #[serde(default)]
     pub excluded_components: Vec<Uuid>,
@@ -363,6 +392,7 @@ impl UpdateFromLibraryParams {
             aspects: self.aspects.clone(),
             component_aspects: self.component_aspects.clone(),
             settings: self.settings.clone(),
+            reviewed: self.reviewed.clone(),
         }
     }
 }
@@ -377,11 +407,47 @@ pub enum Problem {
     NoSymbol,
     /// The mix leaves a Pin with no Pad on the chosen Footprint.
     PinWithoutPad { unit: String, number: String },
+    /// The mix leaves out print that both the old and the new Part have, because the Model it
+    /// is printed on and the rules it follows come from two revisions. Taking `aspect` too
+    /// gives them both. Blocks.
+    PrintDoesNotFit {
+        role: String,
+        why: String,
+        aspect: Aspect,
+    },
+    /// The Library's Model has another geometry, so how it looks comes with it: Appearance
+    /// alone leaves the Body as it is.
+    LookNeedsFootprints { body: Uuid, name: String },
+    /// The Component chose a configuration or finish that the updated Model hasn't got. It stays
+    /// chosen, and the Model isn't drawn, until somebody chooses again.
+    ChoiceGone {
+        body: Uuid,
+        name: String,
+        choice: Choice,
+    },
+    /// Something the update needs is missing or damaged in the Library. Blocks.
+    DependencyLost { what: String },
+}
+
+/// What a Component chooses for a Model.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Choice {
+    Configuration,
+    Finish,
 }
 
 impl Problem {
     pub fn blocks(&self) -> bool {
-        !matches!(self, Problem::PinWithoutPad { .. })
+        match self {
+            Problem::PlacedUnitRemoved { .. }
+            | Problem::NoSymbol
+            | Problem::PrintDoesNotFit { .. }
+            | Problem::DependencyLost { .. } => true,
+            Problem::PinWithoutPad { .. }
+            | Problem::LookNeedsFootprints { .. }
+            | Problem::ChoiceGone { .. } => false,
+        }
     }
 }
 
@@ -409,7 +475,15 @@ pub struct ComponentUpdate {
     pub cells: Vec<Cell>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub problems: Vec<Problem>,
-    /// Whether a Problem stops this Component's update. Omitted when false.
+    /// The mechanical differences to look at, when a native Model comes in the place of a
+    /// STEP one. Omitted when none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub review: Vec<Mechanical>,
+    /// Those of `review` that `reviewed` doesn't name. Omitted when none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unreviewed: Vec<Mechanical>,
+    /// Whether a Problem or something `unreviewed` stops this Component's update. Omitted
+    /// when false.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub blocked: bool,
     /// The local Pad and graphics edits of its Locally Edited Footprint on the board that
@@ -418,20 +492,66 @@ pub struct ComponentUpdate {
     pub lost_local_edits: Vec<LocalEdit>,
 }
 
-/// Which local edits on the board an update removes: given the Component and the
-/// Footprint it will have (`None` for none) with that copy's hash, the edits of its Locally
-/// Edited Footprint when that Footprint or hash differs from the one it was edited from.
-pub type LostLocalEdits = fn(&Project, Uuid, Option<(Uuid, &str)>) -> Vec<LocalEdit>;
+impl ComponentUpdate {
+    fn why_blocked(&self) -> String {
+        why_blocked(&self.designator, &self.problems, &self.unreviewed)
+    }
+}
 
-/// A [`LostLocalEdits`] for a registry without the engine: it finds none.
-pub fn no_lost_local_edits(_: &Project, _: Uuid, _: Option<(Uuid, &str)>) -> Vec<LocalEdit> {
-    Vec::new()
+/// `designator`, and which of its `problems` block it or what nobody has looked at, for a
+/// refusal.
+pub fn why_blocked(designator: &str, problems: &[Problem], unreviewed: &[Mechanical]) -> String {
+    let why = problems.iter().filter(|p| p.blocks()).map(|p| match p {
+        Problem::PlacedUnitRemoved { unit } => {
+            format!("its placed Unit {unit} has no Unit in the new Symbol; delete it first")
+        }
+        Problem::NoSymbol => "the Library Part has no Symbol".into(),
+        Problem::PrintDoesNotFit { role, why, aspect } => format!(
+            "its {role} can't be printed without the Library's {} too: {why}",
+            aspect.name()
+        ),
+        Problem::DependencyLost { what } => what.clone(),
+        Problem::PinWithoutPad { .. }
+        | Problem::LookNeedsFootprints { .. }
+        | Problem::ChoiceGone { .. } => String::new(),
+    });
+    let why: Vec<String> = why.chain(review::why(unreviewed)).collect();
+    format!("{designator} ({})", why.join("; "))
+}
+
+/// One change that several Components share.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct SharedChange {
+    pub change: PartChange,
+    /// The Components that get it, by Designator in natural order.
+    pub components: Vec<Uuid>,
+}
+
+/// The Footprints and Appearance changes of `rows`, each once, with who gets it.
+pub(crate) fn shared_changes(rows: &[ComponentUpdate]) -> Vec<SharedChange> {
+    let mut out: Vec<SharedChange> = Vec::new();
+    for row in rows {
+        let changes = row.changes.iter();
+        for change in changes.filter(|c| c.aspect() >= Aspect::Footprints) {
+            match out.iter_mut().find(|s| s.change == *change) {
+                Some(shared) => shared.components.push(row.component),
+                None => out.push(SharedChange {
+                    change: change.clone(),
+                    components: vec![row.component],
+                }),
+            }
+        }
+    }
+    out
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct UpdateResult {
     /// The Components in scope that are not Up to Date, by Designator in natural order.
     pub components: Vec<ComponentUpdate>,
+    /// The changes to Footprints and looks, each once with the Components that get it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shared: Vec<SharedChange>,
     /// The settings used: the saved ones with the parameters over them.
     pub settings: LibraryUpdateSettings,
     /// Pass it to `schematic.component.update_from_library` with the same parameters.
@@ -439,7 +559,7 @@ pub struct UpdateResult {
 }
 
 pub struct UpdatePreview {
-    pub lost_local_edits: LostLocalEdits,
+    pub host: UpdateHost,
 }
 
 impl Command for UpdatePreview {
@@ -448,11 +568,15 @@ impl Command for UpdatePreview {
         title: "Preview Update from Library",
         description: "Shows what Update from Library would change, without changing \
                       anything: per Component its Library Status, the aspects taken (all \
-                      three, Full Replace, by default), the Symbol's Units and Pins with \
+                      four, Full Replace, by default), the Symbol's Units and Pins with \
                       the Nets each Pin leaves or joins, the Footprints with their Pads and \
                       pin map, the field grid (old default, new default, the Component's \
-                      value and how each cell starts), problems and the local Pad edits \
-                      removed. Apply it with `schematic.component.update_from_library` \
+                      value and how each cell starts), what its Models and print look \
+                      like, problems, the local Pad edits removed and, where a native \
+                      Model comes in the place of a STEP one, the differences to `review`. \
+                      `shared` counts who \
+                      gets each Footprint and look. See it with `inspection.render` and the \
+                      target `update`. Apply it with `schematic.component.update_from_library` \
                       and the returned `preview_hash`.",
         category: "schematic",
         icon: "library_update",
@@ -462,11 +586,15 @@ impl Command for UpdatePreview {
     type Output = UpdateResult;
 
     fn run(&self, cx: &mut Context<'_>, p: UpdateParams) -> Result<UpdateResult, CommandError> {
-        let planned = plan::plan(cx, &p, self.lost_local_edits)?;
+        let mut planned = plan::plan(cx, &p, &self.host)?;
+        let preview_hash = planned.hash();
+        planned.ask(&p.reviewed)?;
+        let components: Vec<_> = planned.plans.into_iter().map(|p| p.report).collect();
         Ok(UpdateResult {
-            preview_hash: planned.hash(),
+            preview_hash,
+            shared: shared_changes(&components),
             settings: planned.settings,
-            components: planned.plans.into_iter().map(|p| p.report).collect(),
+            components,
         })
     }
 }
@@ -481,7 +609,7 @@ pub struct UpdateApplied {
 }
 
 pub struct UpdateFromLibrary {
-    pub lost_local_edits: LostLocalEdits,
+    pub host: UpdateHost,
 }
 
 impl Command for UpdateFromLibrary {
@@ -511,13 +639,14 @@ impl Command for UpdateFromLibrary {
         cx: &mut Context<'_>,
         p: UpdateFromLibraryParams,
     ) -> Result<UpdateApplied, CommandError> {
-        let planned = plan::plan(cx, &p.scope(), self.lost_local_edits)?;
+        let mut planned = plan::plan(cx, &p.scope(), &self.host)?;
         if planned.hash() != p.preview_hash {
             return Err(CommandError::conflict(
                 "the update no longer matches the preview; run \
                  schematic.component.update_preview again",
             ));
         }
+        planned.ask(&p.reviewed)?;
         let plan::Planned {
             mut plans,
             settings,
@@ -552,16 +681,15 @@ impl Command for UpdateFromLibrary {
             .filter(|plan| plan.applies())
             .filter(|plan| !p.excluded_components.contains(&plan.report.component))
             .collect();
-        let blocked: Vec<&str> = (applied.iter())
+        let blocked: Vec<String> = (applied.iter())
             .filter(|p| p.report.blocked)
-            .map(|p| p.report.designator.as_str())
+            .map(|p| p.report.why_blocked())
             .collect();
         if !blocked.is_empty() {
             return Err(CommandError::rejected(format!(
-                "{} cannot be updated: a placed Unit is no longer in the Library Symbol, or \
-                 the Library Part has no Symbol; delete that Unit, leave out the Symbol, or \
-                 exclude the Component",
-                blocked.join(", ")
+                "nothing was updated, because of {}; exclude it, or change what it takes, \
+                 and preview again",
+                blocked.join(", and ")
             )));
         }
         let updated = apply_plans(cx, &applied, &settings)?;

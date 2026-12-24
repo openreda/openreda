@@ -4,10 +4,12 @@
 
 use std::collections::BTreeSet;
 
-use reda_model::{Footprint, Pad, PinMap, PinType, Symbol, Unit, Uuid};
+use reda_model::look::Likeness;
+use reda_model::{Body, Footprint, Pad, PinMap, PinType, Symbol, Unit, Uuid};
 use schemars::JsonSchema;
 use serde::Serialize;
 
+use super::look::relaid;
 use super::status::{Aspect, Content};
 
 /// A value before and after.
@@ -75,16 +77,74 @@ pub enum PartChange {
         pads_moved: Vec<String>,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         pads_resized: Vec<String>,
+        /// Whether its Silkscreen, Courtyard, Assembly drawing or texts changed.
+        #[serde(default, skip_serializing_if = "is_false")]
+        graphics: bool,
+        /// Its Bodies that changed other than in their looks.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        bodies: Vec<BodyChange>,
     },
     /// Footprints: the alternates kept are in a new order; the first is the default.
     FootprintOrder,
     /// Footprints: the pin-pad map overrides, old and new.
     PinMap { from: PinMap, to: PinMap },
+    /// Appearance: a Body that keeps its layout looks otherwise. `revision` is the digest of
+    /// its Model before and after, `finishes` says whether the finishes at hand changed,
+    /// `finish` which one it shows (`null` = its base one), and `material` whether the colour
+    /// put over it did.
+    Look {
+        footprint: Uuid,
+        footprint_name: String,
+        body: Uuid,
+        name: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        revision: Option<FromTo<String>>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        finishes: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        finish: Option<FromTo<Option<Uuid>>>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        material: bool,
+    },
+    /// Appearance: what the Part prints and the finishes it asks for, by the digests of the
+    /// records that say so.
+    Print {
+        from: Option<String>,
+        to: Option<String>,
+    },
     /// Footprints: the Component's Footprint choice changes (`null` = none).
     FootprintChoice {
         from: Option<Uuid>,
         to: Option<Uuid>,
     },
+}
+
+/// A Body of a Footprint that changed other than in its looks.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct BodyChange {
+    pub body: Uuid,
+    /// The name of its Model, or `Extruded Body`.
+    pub name: String,
+    pub change: FootprintChange,
+    /// For a modified one: what of it changed.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<BodyPart>,
+}
+
+/// A part of a Body, each compared by itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BodyPart {
+    /// Its exact shape.
+    Geometry,
+    /// Its Named configurations, the largest size each may have, or which one is shown by default.
+    Configurations,
+    /// Where its contacts are, their numbers or the surfaces they are.
+    Contacts,
+    /// Where it stands.
+    Placement,
+    /// Which Pads its contacts are soldered to.
+    Pads,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -108,6 +168,7 @@ impl PartChange {
             | PartChange::UnitAdded { .. }
             | PartChange::UnitRemoved { .. }
             | PartChange::Pin { .. } => Aspect::Symbol,
+            PartChange::Look { .. } | PartChange::Print { .. } => Aspect::Appearance,
             _ => Aspect::Footprints,
         }
     }
@@ -249,6 +310,7 @@ pub(crate) fn footprint_changes(
     old: &Content<'_>,
     new: &Content<'_>,
     (from, to): (Option<Uuid>, Option<Uuid>),
+    alike: &dyn Likeness,
     out: &mut Vec<PartChange>,
 ) {
     let footprint = |fp: &Footprint, change: FootprintChange| PartChange::Footprint {
@@ -259,11 +321,13 @@ pub(crate) fn footprint_changes(
         pads_removed: vec![],
         pads_moved: vec![],
         pads_resized: vec![],
+        graphics: false,
+        bodies: vec![],
     };
     for fp in new.footprints {
         match old.footprints.iter().find(|o| o.uuid == fp.uuid) {
             None => out.push(footprint(fp, FootprintChange::Added)),
-            Some(o) if o != fp => out.push(modified(o, fp)),
+            Some(o) if relaid(o, fp, alike) => out.push(footprint_change(o, fp, alike)),
             Some(_) => {}
         }
     }
@@ -292,14 +356,120 @@ pub(crate) fn footprint_changes(
     }
 }
 
-/// A changed Footprint with its Pad detail.
-pub(crate) fn modified(old: &Footprint, new: &Footprint) -> PartChange {
+/// The name of a Body, as a change list shows it.
+pub(crate) fn body_name(body: &Body) -> String {
+    match body {
+        Body::Model(body) => body.file_name.clone(),
+        Body::Extruded(_) => "Extruded Body".into(),
+    }
+}
+
+/// How the Bodies of `new` differ from those of `old`, but for their looks.
+fn body_changes(old: &Footprint, new: &Footprint, alike: &dyn Likeness) -> Vec<BodyChange> {
+    let row = |body: &Body, change, parts| BodyChange {
+        body: body.uuid(),
+        name: body_name(body),
+        change,
+        parts,
+    };
+    let mut out = Vec::new();
+    for body in &new.bodies {
+        match old.bodies.iter().find(|b| b.uuid() == body.uuid()) {
+            None => out.push(row(body, FootprintChange::Added, vec![])),
+            Some(before) => {
+                let parts = body_parts(before, body, alike);
+                if !parts.is_empty() {
+                    out.push(row(body, FootprintChange::Modified, parts));
+                }
+            }
+        }
+    }
+    let kept = |body: &&Body| new.bodies.iter().any(|b| b.uuid() == body.uuid());
+    let removed = old.bodies.iter().filter(|b| !kept(b));
+    out.extend(removed.map(|b| row(b, FootprintChange::Removed, vec![])));
+    out
+}
+
+/// Which parts of a Body differ.
+fn body_parts(old: &Body, new: &Body, alike: &dyn Likeness) -> Vec<BodyPart> {
+    let mut out = Vec::new();
+    match (old, new) {
+        (Body::Extruded(a), Body::Extruded(b)) => {
+            if (&a.outline, a.bottom, a.top) != (&b.outline, b.bottom, b.top) {
+                out.push(BodyPart::Geometry);
+            }
+        }
+        (Body::Model(a), Body::Model(b)) => {
+            if a.model != b.model {
+                match (alike.model_parts(&a.model)).zip(alike.model_parts(&b.model)) {
+                    Some((a, b)) => {
+                        let parts = [
+                            (a.geometry != b.geometry, BodyPart::Geometry),
+                            (
+                                a.configurations != b.configurations,
+                                BodyPart::Configurations,
+                            ),
+                            (a.contacts != b.contacts, BodyPart::Contacts),
+                        ];
+                        out.extend(parts.into_iter().filter(|(d, _)| *d).map(|(_, p)| p));
+                    }
+                    // STEP, or one that can't be read: it may be anything.
+                    None => out.push(BodyPart::Geometry),
+                }
+            }
+            if (a.offset, a.rotation) != (b.offset, b.rotation) {
+                out.push(BodyPart::Placement);
+            }
+            if let (Some(a), Some(b)) = (&a.native, &b.native) {
+                if a.configuration != b.configuration && !out.contains(&BodyPart::Configurations) {
+                    out.push(BodyPart::Configurations);
+                }
+                if a.contacts != b.contacts {
+                    out.push(BodyPart::Pads);
+                }
+            }
+        }
+        _ => out.push(BodyPart::Geometry),
+    }
+    out
+}
+
+/// How the layout of Footprint `new` differs from `old`'s, as an update preview lists it: a
+/// `footprint` change (`modified`) with the Pad numbers added or removed, the Pads moved or
+/// resized, and its Bodies.
+pub fn footprint_change(old: &Footprint, new: &Footprint, alike: &dyn Likeness) -> PartChange {
     let numbers =
         |fp: &Footprint| -> BTreeSet<String> { fp.pads.iter().map(|p| p.number.clone()).collect() };
     let (o, n) = (numbers(old), numbers(new));
     let mut moved = BTreeSet::new();
     let mut resized = BTreeSet::new();
-    for pad in &new.pads {
+    let another = old.uuid != new.uuid;
+    if another {
+        // Another Footprint has Pads of its own, which only their numbers tell; several may
+        // share one.
+        for number in o.intersection(&n) {
+            let of = |fp: &Footprint| -> Vec<Pad> {
+                let own = fp.pads.iter().filter(|p| p.number == *number);
+                own.cloned().collect()
+            };
+            let places = |pads: &[Pad]| {
+                let mut out: Vec<_> = (pads.iter())
+                    .map(|p| (p.at.x, p.at.y, p.rotation))
+                    .collect();
+                out.sort();
+                out
+            };
+            let (before, after) = (of(old), of(new));
+            if places(&before) != places(&after) {
+                moved.insert(number.clone());
+            }
+            let fits = |a: &Pad, others: &[Pad]| others.iter().any(|b| same_size(a, b));
+            if !(before.iter().all(|p| fits(p, &after)) && after.iter().all(|p| fits(p, &before))) {
+                resized.insert(number.clone());
+            }
+        }
+    }
+    for pad in new.pads.iter().filter(|_| !another) {
         if let Some(before) = old.pads.iter().find(|p| p.uuid == pad.uuid) {
             if (before.at, before.rotation) != (pad.at, pad.rotation) {
                 moved.insert(pad.number.clone());
@@ -317,6 +487,8 @@ pub(crate) fn modified(old: &Footprint, new: &Footprint) -> PartChange {
         pads_removed: o.difference(&n).cloned().collect(),
         pads_moved: moved.into_iter().collect(),
         pads_resized: resized.into_iter().collect(),
+        graphics: old.graphics != new.graphics || old.texts != new.texts,
+        bodies: body_changes(old, new, alike),
     }
 }
 

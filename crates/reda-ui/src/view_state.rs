@@ -4,9 +4,10 @@
 //! mode, projection, 2D camera and grid) and its 3D Show set. The selection and the 3D
 //! camera are not kept.
 //!
-//! The file is disposable. One that cannot be read, or that another version of REDA
-//! wrote, is thrown away without a word in favour of the default layout. Writing it never
-//! touches a Document, so viewing never makes one dirty.
+//! The file is disposable. What of it cannot be read is left out without a word, and
+//! without a layout the default one is used. Another version's is read the same way, so the
+//! layout of a Project outlives an update of REDA. Writing it never touches a Document, so
+//! viewing never makes one dirty.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -27,7 +28,7 @@ use crate::working_state::SnapMode;
 /// How long the view must stay unchanged before it is saved.
 pub const VIEW_SAVE_DELAY: Duration = Duration::from_secs(1);
 
-/// The REDA version written into the file; a file from any other version is discarded.
+/// The REDA version written into the file.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// A choice for the same pair of copper positions in either routing direction.
@@ -287,11 +288,21 @@ pub fn path(folder: &Path) -> PathBuf {
 }
 
 /// The view state saved in `folder`, what `files` has yet to write included, or `None`
-/// when there is none this version can use.
+/// when there is none with a layout this version can use. A Document whose view it can't
+/// read starts anew.
 pub fn read(files: &Files, folder: &Path) -> Option<ViewFile> {
     let bytes = reda_engine::fs::read(files, &path(folder)).ok()?;
-    let file: ViewFile = serde_json::from_slice(&bytes).ok()?;
-    (file.reda == VERSION).then_some(file)
+    let mut file: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    let layout = serde_json::from_value(file.get_mut("layout")?.take()).ok()?;
+    let documents = (file.get("documents").and_then(|d| d.as_object()))
+        .into_iter()
+        .flatten()
+        .filter_map(|(uuid, view)| {
+            let view = DocumentView::deserialize(view).ok()?;
+            Some((uuid.parse().ok()?, view))
+        })
+        .collect();
+    Some(ViewFile::new(layout, documents))
 }
 
 /// When to save: after the view has stayed unchanged for [`VIEW_SAVE_DELAY`].

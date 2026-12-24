@@ -44,6 +44,12 @@ pub fn replay_with(
             pointer,
             message,
         };
+        if super::grants(&step.id) {
+            return Err(fail(
+                None,
+                "a script can't give or take permissions".to_owned(),
+            ));
+        }
         let params = substitute(&step.params, &map);
         let outcome = run(&step.id, params);
         match (&step.outcome, outcome) {

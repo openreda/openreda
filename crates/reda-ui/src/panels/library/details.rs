@@ -27,9 +27,13 @@ pub(super) fn show(
     let index = index.clone();
     ui.strong(&entry.name);
     ui.weak(tr!("library-in", library = entry.library_name.clone()));
-    match (&entry.part, entry.kind) {
-        (Some(part), _) => out.extend(part_previews(ui, panel, &index, target, part)),
-        (None, ElementKind::BoardTemplate) => {
+    match entry.kind {
+        ElementKind::Part => {
+            if let Some(part) = index.part(entry.uuid) {
+                out.extend(part_previews(ui, panel, &index, target, part));
+            }
+        }
+        ElementKind::BoardTemplate => {
             if let Some(template) = index.board_template(entry.uuid) {
                 if !template.description.is_empty() {
                     ui.label(&template.description);
@@ -46,14 +50,14 @@ pub(super) fn show(
             }
             return out;
         }
-        (None, ElementKind::Symbol) => {
+        ElementKind::Symbol => {
             if let Some(symbol) = index.symbol(entry.uuid) {
                 unit_tabs(ui, panel, symbol);
                 let unit = symbol.units.get(panel.unit).map(|u| u.uuid);
                 preview::symbol(ui, symbol, unit);
             }
         }
-        (None, _) => {
+        ElementKind::Footprint => {
             if let Some(footprint) = index.footprint(entry.uuid) {
                 preview::footprint(ui, footprint);
             }
@@ -146,11 +150,11 @@ fn part_previews(
     if !part.fields.description.is_empty() {
         ui.weak(&part.fields.description);
     }
-    let symbol = part.symbol.and_then(|s| index.symbol(s)).cloned();
+    let symbol = index.symbol_of(part).cloned();
     let footprints: Vec<_> = part
         .footprints
         .iter()
-        .filter_map(|f| index.footprint(*f))
+        .filter_map(|f| index.footprint_of(part, *f))
         .cloned()
         .collect();
     let mut changed = false;
@@ -190,7 +194,7 @@ fn part_previews(
             .and_then(|s| s.units.get(panel.unit))
             .map(|u| u.name.clone());
         let footprint = part.footprints.get(panel.footprint).copied();
-        out.extend(place(target, part, unit, footprint).map(Do::Out));
+        out.extend(place(target, part.uuid, unit, footprint).map(Do::Out));
     }
     out
 }

@@ -32,7 +32,7 @@ pub(crate) fn changes(pcb: &PcbDocument, components: &Components) -> Vec<Change>
         let instance = linked.get(&c.key).copied();
         let swapped = instance.is_some_and(|i| {
             pcb.footprint_copy(i.footprint)
-                .is_some_and(|copy| c.footprint_differs(copy))
+                .is_some_and(|copy| components.swaps_pads(c, copy))
         });
         let wanted = by_pad(&c.pin_map);
         let mut pads: Vec<_> = c.copy.footprint.pads.iter().collect();

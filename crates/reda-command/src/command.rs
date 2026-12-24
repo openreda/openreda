@@ -5,7 +5,7 @@ use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use crate::{CommandError, Context};
+use crate::{CommandError, Context, Need};
 
 /// What a Command may touch. Undoability follows from the kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -100,6 +100,22 @@ pub trait Command: Send + Sync + 'static {
     /// change while REDA runs; those present at registration are checked then.
     fn presets(&self) -> Vec<Preset> {
         Vec::new()
+    }
+
+    /// The params that name files and folders, each by its keys with `/` between them. One
+    /// holds a path, or a list or a map of them. A relative path in them is made absolute
+    /// before [`Command::needs`] and [`Command::run`] get it ([`crate::Places`]), so both
+    /// mean the same file. A Command whose `path` is something else, or that has other
+    /// ones, must say so here.
+    fn paths(&self) -> &'static [&'static str] {
+        &["path"]
+    }
+
+    /// What a run with `params`, already checked against the schema, needs permission for.
+    /// The default goes by the kind ([`Need::of_kind`]). A Command that reads or writes
+    /// other files than its `path`, or does more than its kind says, must say so here.
+    fn needs(&self, params: &serde_json::Value) -> Vec<Need> {
+        Need::of_kind(Self::META.kind, params)
     }
 
     /// Does the work. An edit that returns an error is rolled back by the registry.

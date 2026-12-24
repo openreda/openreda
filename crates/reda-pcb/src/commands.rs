@@ -64,6 +64,7 @@ pub use placement::{
 };
 pub use text::{DEFAULT_TEXT_HEIGHT, DEFAULT_TEXT_THICKNESS};
 
+use reda_command::nullable;
 use reda_command::{
     AvailabilityContext, CommandError, Context, Length, NO_PROJECT, Registry, Unavailable,
 };
@@ -178,13 +179,6 @@ fn board_copper(cx: &Context<'_>) -> Result<std::sync::Arc<crate::Copper>, Comma
 pub struct Created {
     /// The new object's UUID.
     pub uuid: Uuid,
-}
-
-/// Reads a field that may be given as `null`: missing is `None`, `null` is `Some(None)`.
-fn nullable<'de, D: serde::Deserializer<'de>, T: serde::Deserialize<'de>>(
-    d: D,
-) -> Result<Option<Option<T>>, D::Error> {
-    <Option<T> as serde::Deserialize>::deserialize(d).map(Some)
 }
 
 /// A length param that must not be negative; `pointer` names it in the error.

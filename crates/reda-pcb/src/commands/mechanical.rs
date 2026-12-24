@@ -7,12 +7,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use reda_command::{
-    Angle, AvailabilityContext, Command, CommandError, Context, Kind, Meta, Registry, Unavailable,
+    Angle, AvailabilityContext, BodyChoiceEdit, Command, CommandError, Context, Kind, Meta,
+    Registry, Unavailable, nullable,
 };
 use reda_model::geom::Millideg;
 use reda_model::{
-    ComponentType, FootprintCopy, FootprintInstance, InDocument, Object, PadNet, Part, Project,
-    Side, Symbol, Uuid,
+    Appearance, ComponentType, FinishChoice, Footprint, FootprintCopy, FootprintInstance,
+    InDocument, Object, PadNet, Part, Project, Side, Symbol, Uuid,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -182,6 +183,7 @@ impl Command for MechanicalPlace {
             in_bom: copy.part.in_bom,
             in_cpl: copy.part.in_cpl,
             not_fitted: false,
+            appearance: Appearance::of(&copy.part),
             text_overrides: Vec::new(),
             pads,
         };
@@ -219,6 +221,20 @@ pub struct MechanicalSetParams {
     pub in_cpl: Option<bool>,
     #[serde(default)]
     pub not_fitted: Option<bool>,
+    /// The Body whose configuration or finish to change: one of REDA's own Models on the Footprint. Left
+    /// out, the only one that can be meant.
+    #[serde(default)]
+    pub body: Option<Uuid>,
+    /// The state to show it in, by the UUID `appearance.choices` gives; `null` goes back to
+    /// the Footprint's. Left out, kept.
+    #[serde(default, deserialize_with = "nullable")]
+    #[schemars(with = "Option<Uuid>")]
+    pub configuration: Option<Option<Uuid>>,
+    /// The finish to show it in, by UUID, or `base` for the one it was made in; `null` goes
+    /// back to what the Part and the Footprint say. Left out, kept.
+    #[serde(default, deserialize_with = "nullable")]
+    #[schemars(with = "Option<FinishChoice>")]
+    pub finish: Option<Option<FinishChoice>>,
 }
 
 pub struct MechanicalSet;
@@ -227,8 +243,8 @@ impl Command for MechanicalSet {
     const META: Meta = Meta {
         id: "pcb.mechanical.set",
         title: "Edit Mechanical Part",
-        description: "Edits the Designator, value, fields, In BOM, In CPL or Not Fitted of \
-                      Mechanical Parts placed on the PCB. Footprints synced from the schematic are edited \
+        description: "Edits the Designator, value, fields, In BOM, In CPL, Not Fitted, \
+                      configuration or finish of Mechanical Parts placed on the PCB. Footprints synced from the schematic are edited \
                       with `pcb.footprint.set`, which writes through to the schematic.",
         category: "pcb",
         icon: "properties",
@@ -275,7 +291,16 @@ impl Command for MechanicalSet {
                 Some(d)
             }
         };
+        let choice = BodyChoiceEdit {
+            body: p.body,
+            configuration: p.configuration,
+            finish: p.finish,
+        };
+        let copies = pcb.footprint_copies();
+        let copies: BTreeMap<Uuid, &Footprint> = copies.map(|c| (c.uuid, &c.footprint)).collect();
         for f in &mut instances {
+            let footprint = copies.get(&f.footprint).copied();
+            choice.apply(cx, &f.designator, footprint, &mut f.appearance)?;
             if let Some(d) = &designator {
                 f.designator.clone_from(d);
             }

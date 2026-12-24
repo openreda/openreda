@@ -11,7 +11,7 @@ mod model;
 use std::borrow::Cow;
 use std::fmt;
 
-use reda_geom::{Bounds, Nm, Point};
+use reda_geom::{Bounds, Nm, Point, Vertex};
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::{self, Deserializer, Visitor};
 use serde::{Deserialize, Serialize, Serializer};
@@ -19,7 +19,8 @@ use serde::{Deserialize, Serialize, Serializer};
 use crate::Uuid;
 
 pub use model::{
-    ModelBody, ModelBox, ModelHash, ModelInfo, Offset3, Rotation3, file_name_problem, is_model_hash,
+    ContactPads, ModelBody, ModelBox, ModelHash, ModelInfo, ModelUse, Native, NativeUse, Offset3,
+    PinnedVariant, Rotation3, file_name_problem, is_digest,
 };
 
 /// One Body of a Footprint, tagged by `kind`.
@@ -33,6 +34,28 @@ pub enum Body {
 }
 
 impl Body {
+    /// An Extruded Body as every Command, generator and import makes one, so that each has a
+    /// native construction. `Err` says why it
+    /// would have none. One in an older file that has none is still read as it is.
+    pub fn extruded(
+        uuid: Uuid,
+        outline: BodyOutline,
+        [bottom, top]: [Nm; 2],
+        material: Material,
+    ) -> Result<Body, String> {
+        let body = ExtrudedBody {
+            uuid,
+            outline,
+            bottom,
+            top,
+            material,
+        };
+        match body.no_solid() {
+            Some(why) => Err(why),
+            None => Ok(Body::Extruded(body)),
+        }
+    }
+
     pub fn uuid(&self) -> Uuid {
         match self {
             Body::Model(b) => b.uuid,
@@ -41,11 +64,11 @@ impl Body {
     }
 
     /// Its highest point above the board surface on the Footprint's side. A Model Body's
-    /// comes from its Model's box, which `model` gives by hash; one whose Model is not at
+    /// comes from its Model's largest box, which `model` gives by hash; one whose Model is not at
     /// hand or draws nothing has none.
-    pub fn top(&self, model: &dyn Fn(&str) -> Option<ModelInfo>) -> Option<Nm> {
+    pub fn top(&self, model: &dyn Fn(&ModelUse) -> Option<ModelInfo>) -> Option<Nm> {
         match self {
-            Body::Model(b) => model(&b.model)?.bounds.map(|bounds| b.top(&bounds)),
+            Body::Model(b) => model(&b.uses())?.largest.map(|bounds| b.top(&bounds)),
             Body::Extruded(b) => Some(b.top),
         }
     }
@@ -54,6 +77,14 @@ impl Body {
     pub fn model(&self) -> Option<&ModelHash> {
         match self {
             Body::Model(b) => Some(&b.model),
+            Body::Extruded(_) => None,
+        }
+    }
+
+    /// Its Model as it is drawn, for a Model Body.
+    pub fn uses(&self) -> Option<ModelUse> {
+        match self {
+            Body::Model(b) => Some(b.uses()),
             Body::Extruded(_) => None,
         }
     }
@@ -80,7 +111,7 @@ impl Body {
 
 /// A closed outline raised from a bottom Z to a top Z, in a Material. Field order is the
 /// on-disk key order.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ExtrudedBody {
     pub uuid: Uuid,
@@ -107,11 +138,20 @@ impl ExtrudedBody {
         }
         None
     }
+
+    /// Why it has no native construction, if it has none: what [`problem`](Self::problem)
+    /// says, or an outline that crosses itself, which older files may hold.
+    pub fn no_solid(&self) -> Option<String> {
+        let flat = || (self.top <= self.bottom).then(|| "its top must lie above its bottom".into());
+        (self.outline.problem())
+            .or_else(flat)
+            .or_else(|| self.outline.crossing_problem())
+    }
 }
 
 /// An Extruded Body's outline: a polygon, or a circle for a cylinder, written as a
 /// graphic's shape is.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum BodyOutline {
     /// A closed polygon through its corners.
@@ -139,6 +179,28 @@ impl BodyOutline {
             }
             _ => None,
         }
+    }
+
+    /// Where it first crosses or touches itself. Such an outline has no exact solid, so
+    /// neither the 3D view nor a STEP file has the Body.
+    pub fn crossing(&self) -> Option<Point> {
+        match self {
+            BodyOutline::Polygon { points } => {
+                let corners: Vec<Vertex> = points.iter().map(|p| Vertex::at(*p)).collect();
+                reda_geom::crossing(&corners)
+            }
+            BodyOutline::Circle { .. } => None,
+        }
+    }
+
+    /// Why it makes no solid when it crosses itself.
+    pub fn crossing_problem(&self) -> Option<String> {
+        let at = self.crossing()?;
+        let mm = |v: Nm| v.0 as f64 / 1e6;
+        let (x, y) = (mm(at.x), mm(at.y));
+        Some(format!(
+            "the outline crosses or touches itself at ({x} mm, {y} mm)"
+        ))
     }
 
     /// A box around it.

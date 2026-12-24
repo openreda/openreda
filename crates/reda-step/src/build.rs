@@ -17,9 +17,20 @@
 //!
 //! Lengths are millimetres. Every coordinate is written rounded to 1e-9 mm and every
 //! direction ratio to 1e-12, so a model built from the same numbers writes the same bytes
-//! whatever platform's sine and cosine went into them.
+//! whatever platform's sine and cosine went into them. [`AssemblyBuilder::precise`] turns
+//! the rounding off: each number is then written with the digits that read back as the
+//! same binary64.
+//!
+//! - [`AssemblyBuilder::exact`] adds a solid whose surfaces, edges and topology are already
+//!   known, as one `MANIFOLD_SOLID_BREP` or `BREP_WITH_VOIDS`.
 
 mod embed;
+mod exact;
+
+pub use exact::{
+    Axes, ExactCurve, ExactEdge, ExactFace, ExactPatch, ExactSolid, ExactSpline, ExactSurface,
+    Weighted,
+};
 
 use crate::Transform;
 use crate::model::{AP214_APPLICATION, Header, StepModel};
@@ -43,11 +54,13 @@ impl ProfileEdge {
     }
 }
 
-/// An arc about `centre`, through both ends of its edge, under a full turn. Its radius is
-/// the distance from `centre` to the edge's start.
+/// An arc about `centre`, through both ends of its edge, under a full turn.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Arc2 {
     pub centre: [f64; 2],
+    /// `None` for the distance from `centre` to the edge's start. Given where rounding has
+    /// the two ends at slightly different distances.
+    pub radius: Option<f64>,
     /// Counter-clockwise seen from +z.
     pub ccw: bool,
 }
@@ -108,6 +121,7 @@ pub struct AssemblyBuilder {
     occurrences: usize,
     styles: Vec<(Rgba, RecordId)>,
     styled: Vec<RecordId>,
+    precise: bool,
 }
 
 impl AssemblyBuilder {
@@ -164,6 +178,21 @@ impl AssemblyBuilder {
             occurrences: 0,
             styles: Vec::new(),
             styled: Vec::new(),
+            precise: false,
+        }
+    }
+
+    /// Writes every number from here on unrounded.
+    pub fn precise(mut self) -> AssemblyBuilder {
+        self.precise = true;
+        self
+    }
+
+    /// A length as it is written.
+    fn long(&self, x: f64) -> f64 {
+        match self.precise {
+            true => x + 0.0,
+            false => round(x, 1e9),
         }
     }
 
@@ -447,7 +476,8 @@ impl AssemblyBuilder {
                     (bottom, top, plane, true)
                 }
                 Some(arc) => {
-                    let r = (a[0] - arc.centre[0]).hypot(a[1] - arc.centre[1]);
+                    let to_start = || (a[0] - arc.centre[0]).hypot(a[1] - arc.centre[1]);
+                    let r = arc.radius.unwrap_or_else(to_start);
                     let bottom = self.circle(at(arc.centre, z0), r);
                     let top = self.circle(at(arc.centre, z1), r);
                     let axis = self.axis(
@@ -458,7 +488,7 @@ impl AssemblyBuilder {
                     let cylinder = self.m.add(CylindricalSurface {
                         name: String::new(),
                         position: axis,
-                        radius: round(r, 1e9),
+                        radius: self.long(r),
                     });
                     (bottom, top, cylinder, arc.ccw)
                 }
@@ -499,7 +529,7 @@ impl AssemblyBuilder {
     fn point(&mut self, p: [f64; 3]) -> RecordId {
         self.m.add(CartesianPoint {
             name: String::new(),
-            coordinates: p.iter().map(|&x| round(x, 1e9)).collect(),
+            coordinates: p.iter().map(|&x| self.long(x)).collect(),
         })
     }
 
@@ -508,6 +538,11 @@ impl AssemblyBuilder {
             self.z
         } else if d == [1.0, 0.0, 0.0] {
             self.x
+        } else if self.precise {
+            self.m.add(Direction {
+                name: String::new(),
+                ratios: d.iter().map(|&x| x + 0.0).collect(),
+            })
         } else {
             self.m.add(direction(d))
         }
@@ -553,7 +588,7 @@ impl AssemblyBuilder {
         self.m.add(Circle {
             name: String::new(),
             position,
-            radius: round(r, 1e9),
+            radius: self.long(r),
         })
     }
 

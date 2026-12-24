@@ -12,9 +12,8 @@ use reda_command::{
 };
 use reda_model::geom::{Nm, Point};
 use reda_model::{
-    Body, BodyOutline, ExtrudedBody, Footprint, FootprintLayer, LibraryElement, Material,
-    ModelBody, ModelHash, ModelInfo, Offset3, Rotation3, Shape, Uuid, file_name_problem,
-    is_model_hash,
+    Body, BodyOutline, Footprint, FootprintLayer, LibraryElement, Material, ModelBody, ModelInfo,
+    ModelUse, Offset3, Rotation3, Shape, Uuid, file_name_problem, is_digest,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -31,8 +30,7 @@ pub(super) fn register_all(registry: &mut Registry) {
     registry.add(SetHeightFromBodies);
 }
 
-/// The top a From Courtyard Body gets when the Footprint has no `height`: 1 mm, the
-/// height its Stand-in Body is drawn at.
+/// The top a From Courtyard Body gets when the Footprint has no `height`: 1 mm.
 pub const FROM_COURTYARD_DEFAULT_TOP: Nm = Nm::from_mm(1);
 
 /// A Body param, tagged by `kind`.
@@ -146,7 +144,7 @@ impl OutlineParam {
                 radius: radius.nm(),
             },
         };
-        match outline.problem() {
+        match outline.problem().or_else(|| outline.crossing_problem()) {
             Some(why) => Err(CommandError::invalid_params(pointer, why)),
             None => Ok(outline),
         }
@@ -194,14 +192,13 @@ impl Command for BodyAdd {
         "library.footprint.body.add",
         "Add Body",
         "Adds a Body to the end of an open Footprint's Bodies. An `extruded` Body is a \
-         closed `polygon` or `circle` outline in Footprint coordinates, raised from \
-         `bottom` (the standoff, 0 when left out) to `top`, both from the board surface \
-         on the Footprint's side, in a `material` (black plastic when left out). A \
+         closed `polygon` or `circle` outline in Footprint coordinates that doesn't cross \
+         itself, raised from `bottom` (the standoff, 0 when left out) to `top`, both from \
+         the board surface on the Footprint's side, in a `material` (black plastic when left out). A \
          `model` Body places a Model already embedded (in a registered Library, the \
          Project or this session), by its hash, at an `offset` and `rotation`, with an \
          optional `material` overriding its colours; attach a new file with \
-         library.footprint.body.add_model. A Footprint with Bodies draws them in 3D \
-         instead of its Stand-in Body.",
+         library.footprint.body.add_model.",
     );
     type Params = BodyAddParams;
     type Output = BodyResult;
@@ -221,13 +218,9 @@ impl Command for BodyAdd {
                 let outline = outline.outline("/body/outline")?;
                 let bottom = bottom.map_or(Nm::ZERO, Length::nm);
                 check_span(bottom, top.nm(), "/body/top")?;
-                Body::Extruded(ExtrudedBody {
-                    uuid: cx.new_id(),
-                    outline,
-                    bottom,
-                    top: top.nm(),
-                    material: material.unwrap_or(Material::BLACK_PLASTIC),
-                })
+                let material = material.unwrap_or(Material::BLACK_PLASTIC);
+                Body::extruded(cx.new_id(), outline, [bottom, top.nm()], material)
+                    .map_err(CommandError::rejected)?
             }
             BodyParam::Model {
                 model,
@@ -236,7 +229,7 @@ impl Command for BodyAdd {
                 rotation,
                 material,
             } => {
-                if !is_model_hash(&model) {
+                if !is_digest(&model) {
                     return Err(CommandError::invalid_params(
                         "/body/model",
                         format!("`{model}` is not a Model hash (64 lowercase hex digits)"),
@@ -245,7 +238,7 @@ impl Command for BodyAdd {
                 if let Some(why) = file_name_problem(&file_name) {
                     return Err(CommandError::invalid_params("/body/file_name", why));
                 }
-                if cx.model_info(&model).is_none() {
+                if cx.model_info(&ModelUse::step(model.as_str())).is_none() {
                     return Err(CommandError::not_found(format!(
                         "no registered Library, the Project or this session has Model \
                          {model}; attach a file with library.footprint.body.add_model"
@@ -258,6 +251,7 @@ impl Command for BodyAdd {
                     offset: offset.over(Offset3::default()),
                     rotation: rotation.over(Rotation3::default()),
                     material,
+                    native: None,
                 })
             }
         };
@@ -302,9 +296,9 @@ impl Command for BodyEdit {
         "library.footprint.body.edit",
         "Edit Body",
         "Changes the given fields of one of an open Footprint's Bodies and keeps the rest. \
-         An Extruded Body takes `outline`, `bottom`, `top` and `material`, and must still \
-         have its top above its bottom. A Model Body takes `offset` and `rotation` (each \
-         axis given replaces its own) and `material`, which `null` takes off.",
+         An Extruded Body takes `outline`, which must not cross itself, `bottom`, `top` \
+         and `material`, and must still have its top above its bottom. A Model Body \
+         takes `offset` and `rotation` (each axis given replaces its own) and `material`, which `null` takes off.",
     );
     type Params = BodyEditParams;
     type Output = ();
@@ -407,8 +401,8 @@ impl Command for BodyRemove {
         ..meta(
             "library.footprint.body.remove",
             "Remove Body",
-            "Removes one Body from an open Footprint. With none left it draws its Stand-in \
-             Body.",
+            "Removes one Body from an open Footprint. With none left nothing is shown for \
+             it in 3D.",
         )
     };
     type Params = BodyRemoveParams;
@@ -484,6 +478,10 @@ pub struct BodyFromCourtyard;
 pub struct BodyFromCourtyardParams {
     /// The open Footprint.
     pub footprint: Uuid,
+    /// The new Bodies' standoff above the board surface; 0 when left out. Negative reaches
+    /// into the board.
+    #[serde(default)]
+    pub bottom: Option<Length>,
     /// The new Bodies' top; the Footprint's `height` when left out, or 1 mm with none.
     #[serde(default)]
     pub top: Option<Length>,
@@ -504,9 +502,10 @@ impl Command for BodyFromCourtyard {
         "Body from Courtyard",
         "Copies an open Footprint's Courtyard outline into new Extruded Bodies at the end \
          of its Bodies, one per closed Courtyard shape (the top Courtyard's, or the \
-         bottom's when it has no top one), standing on the board up to the Footprint's \
-         `height` (1 mm with none, or `top` when given). The Bodies are copies: they do \
-         not follow later Courtyard edits.",
+         bottom's when it has no top one), from the board surface, or `bottom`, up to the \
+         Footprint's `height` (1 mm with none, or `top` when given). A Courtyard that \
+         crosses itself is refused. The Bodies are copies: they do not follow later \
+         Courtyard edits.",
     );
     type Params = BodyFromCourtyardParams;
     type Output = BodiesResult;
@@ -520,9 +519,7 @@ impl Command for BodyFromCourtyard {
         cx: &mut Context<'_>,
         p: BodyFromCourtyardParams,
     ) -> Result<BodiesResult, CommandError> {
-        if let Some(top) = p.top {
-            check_span(Nm::ZERO, top.nm(), "/top")?;
-        }
+        let bottom = p.bottom.map_or(Nm::ZERO, Length::nm);
         let material = p.material.unwrap_or(Material::BLACK_PLASTIC);
         // The Courtyard as the steps so far left it; a Footprint that is not open is
         // refused by the edit below.
@@ -538,19 +535,23 @@ impl Command for BodyFromCourtyard {
                     "the Footprint has no Courtyard to make a Body from",
                 ));
             }
+            if let Some(why) = outlines.iter().find_map(BodyOutline::crossing_problem) {
+                return Err(CommandError::rejected(format!("in the Courtyard, {why}")));
+            }
             let top = p
                 .top
                 .map(Length::nm)
                 .or(f.height)
                 .unwrap_or(FROM_COURTYARD_DEFAULT_TOP);
+            let pointer = if p.bottom.is_some() {
+                "/bottom"
+            } else {
+                "/top"
+            };
+            check_span(bottom, top, pointer)?;
             for (uuid, outline) in uuids.iter().zip(outlines) {
-                f.bodies.push(Body::Extruded(ExtrudedBody {
-                    uuid: *uuid,
-                    outline,
-                    bottom: Nm::ZERO,
-                    top,
-                    material,
-                }));
+                let body = Body::extruded(*uuid, outline, [bottom, top], material);
+                f.bodies.push(body.map_err(CommandError::rejected)?);
             }
             Ok(BodiesResult { bodies: uuids })
         })
@@ -618,7 +619,8 @@ impl Command for SetHeightFromBodies {
         "Set Height from Bodies",
         "Sets an open Footprint's stored `height` to the top of its Bodies: the highest any \
          reaches above the board surface, a Model Body's from its Model's box as placed \
-         (a Model that draws nothing has no top). `height` stays what height checks read; \
+         (refused when a Model is missing or draws nothing, since it may be the tallest). \
+         `height` stays what height checks read; \
          this is the fix the `body_height_mismatch` Library check offers.",
     );
     type Params = SetHeightFromBodiesParams;
@@ -635,11 +637,15 @@ impl Command for SetHeightFromBodies {
     ) -> Result<HeightResult, CommandError> {
         let models = models_of(cx, p.footprint)?;
         edit_footprint(cx, p.footprint, |f| {
-            let Some(top) = f.bodies_top(&|hash| models.get(hash).copied()) else {
-                return Err(CommandError::rejected(
-                    "the Footprint has no Bodies to take a height from (a Model that draws \
-                     nothing has no top)",
-                ));
+            let Some(top) = f.bodies_top(&|model| models.get(model).copied()) else {
+                let why = match f.bodies.is_empty() {
+                    true => "the Footprint has no Bodies to take a height from",
+                    false => {
+                        "the height of the Bodies is not known: the Model of one is missing or \
+                         draws nothing"
+                    }
+                };
+                return Err(CommandError::rejected(why));
             };
             if top <= Nm::ZERO {
                 return Err(CommandError::rejected(format!(
@@ -654,16 +660,16 @@ impl Command for SetHeightFromBodies {
     }
 }
 
-/// What is known of each Model the open Footprint `footprint`'s Bodies place, by hash.
+/// What is known of each Model the open Footprint `footprint`'s Bodies place.
 pub fn models_of(
     cx: &Context<'_>,
     footprint: Uuid,
-) -> Result<BTreeMap<ModelHash, ModelInfo>, CommandError> {
+) -> Result<BTreeMap<ModelUse, ModelInfo>, CommandError> {
     let Some(LibraryElement::Footprint(f)) = cx.project()?.element(footprint) else {
         return Ok(BTreeMap::new());
     };
-    Ok(f.models()
-        .into_iter()
-        .filter_map(|hash| Some((hash.clone(), cx.model_info(hash)?)))
+    Ok((f.bodies.iter())
+        .filter_map(Body::uses)
+        .filter_map(|model| Some((model.clone(), cx.model_info(&model)?)))
         .collect())
 }

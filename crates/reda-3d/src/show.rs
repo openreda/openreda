@@ -3,9 +3,10 @@
 //! selection colour, as in 2D. A Board Image takes the same Show set.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use reda_model::Uuid;
-use reda_render::Rgba;
+use reda_render::{Rgba, SurfaceMaterial};
 
 use crate::scene::{Scene, SceneMesh, ShowKind, Source};
 
@@ -31,8 +32,8 @@ impl Default for Row {
 }
 
 /// The Show set: a [`Row`] for each of Bodies, Silkscreen, Copper and Board, and a switch
-/// each for the solder mask and Height Areas. Everything is on at full opacity by
-/// default, but Height Areas, which are off.
+/// each for the solder mask, Height Areas and Missing Models. Everything is on at full
+/// opacity by default, but Height Areas and Missing Models, which are off.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Show {
     pub bodies: Row,
@@ -41,6 +42,9 @@ pub struct Show {
     pub board: Row,
     pub solder_mask: bool,
     pub height_areas: bool,
+    /// Whether an editor marks the Components whose Models are missing
+    /// ([`Scene::missing`]). The mark is the editor's own: no mesh is made for it.
+    pub missing_models: bool,
 }
 
 impl Default for Show {
@@ -52,12 +56,13 @@ impl Default for Show {
             board: Row::default(),
             solder_mask: true,
             height_areas: false,
+            missing_models: false,
         }
     }
 }
 
 impl Show {
-    /// The row of `kind`; the solder mask's and Height Areas' opacity is always 1.
+    /// The row of `kind`; the opacity of a kind with a switch only is always 1.
     pub fn row(&self, kind: ShowKind) -> Row {
         match kind {
             ShowKind::Bodies => self.bodies,
@@ -70,6 +75,10 @@ impl Show {
             },
             ShowKind::HeightAreas => Row {
                 on: self.height_areas,
+                opacity: 1.0,
+            },
+            ShowKind::MissingModels => Row {
+                on: self.missing_models,
                 opacity: 1.0,
             },
         }
@@ -96,10 +105,11 @@ impl Show {
             ShowKind::Silkscreen => &mut self.silkscreen,
             ShowKind::Copper => &mut self.copper,
             ShowKind::Board => &mut self.board,
-            ShowKind::SolderMask | ShowKind::HeightAreas => {
+            ShowKind::SolderMask | ShowKind::HeightAreas | ShowKind::MissingModels => {
                 let switch = match kind {
                     ShowKind::SolderMask => &mut self.solder_mask,
-                    _ => &mut self.height_areas,
+                    ShowKind::HeightAreas => &mut self.height_areas,
+                    _ => &mut self.missing_models,
                 };
                 if let Some(on) = on {
                     *switch = on;
@@ -116,10 +126,10 @@ impl Show {
         Ok(())
     }
 
-    /// The colour `mesh` is drawn in, its object `selected` or not; `None` when it is not
-    /// drawn: its kind is off, or it is inner copper inside a board shown opaque, which
-    /// hides it.
-    pub fn colour(&self, mesh: &SceneMesh, selected: bool) -> Option<Rgba> {
+    /// The materials `mesh` is drawn in, its object `selected` or not: its own finishes,
+    /// faded and in the selection colour. `None` when it is not drawn: its kind is off, or
+    /// it is inner copper inside a board shown opaque, which hides it.
+    pub fn materials(&self, mesh: &SceneMesh, selected: bool) -> Option<Arc<[SurfaceMaterial]>> {
         let row = self.row(mesh.source.kind());
         let hidden_inside = matches!(mesh.source, Source::InnerCopper(_))
             && self.board.on
@@ -127,13 +137,18 @@ impl Show {
         if !row.on || hidden_inside {
             return None;
         }
-        let mut colour = mesh.colour;
-        colour.0[3] = (f32::from(colour.0[3]) * row.opacity).round() as u8;
-        Some(if selected {
-            selected_colour(colour)
-        } else {
-            colour
-        })
+        if row.opacity == 1.0 && !selected {
+            return Some(mesh.materials.clone());
+        }
+        let shown = |material: &SurfaceMaterial| {
+            let mut colour = material.base;
+            colour.0[3] = (f32::from(colour.0[3]) * row.opacity).round() as u8;
+            material.recoloured(match selected {
+                true => selected_colour(colour),
+                false => colour,
+            })
+        };
+        Some(mesh.materials.iter().map(shown).collect())
     }
 }
 
@@ -151,15 +166,18 @@ impl Scene {
     pub fn styled(&self, show: &Show, selected: &BTreeSet<Uuid>) -> Scene {
         let meshes = self.meshes.iter().filter_map(|m| {
             let selected = m.object.is_some_and(|o| selected.contains(&o));
-            let colour = show.colour(m, selected)?;
+            let materials = show.materials(m, selected)?;
             Some(SceneMesh {
-                colour,
+                materials,
                 ..m.clone()
             })
         });
         Scene {
             document: self.document,
             meshes: meshes.collect(),
+            missing: self.missing.clone(),
+            shapes: self.shapes.clone(),
+            pending: self.pending,
         }
     }
 }

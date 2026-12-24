@@ -2,17 +2,24 @@
 //! content it gets, its cells, changes, problems and lost local edits. The preview reports
 //! it, and the update applies it.
 
+use std::collections::BTreeMap;
+
 use reda_command::{CommandError, Context, Fingerprint, PartCopy};
 use reda_model::library_update::{FootprintChoice, LibraryUpdateSettings};
+use reda_model::local_edit::LocalEdit;
+use reda_model::look::Likeness;
 use reda_model::{
-    Footprint, InDocument, Object, PartEntry, PinMap, Project, Symbol, UnitInstance, Uuid,
+    Appearance, Fields, Footprint, InDocument, ModelHash, Object, PartEntry, PinMap, Project,
+    Symbol, UnitInstance, Uuid,
 };
 
 use super::cells::{self, CellAction, CellCase};
 use super::diff::{self, PartChange, PinNets, UnitMatch};
+use super::look::Held;
+use super::review::{Mechanical, Reviewed, check_reviewed, to_review, unreviewed};
 use super::status::{self, Aspect, Content, LibraryStatus};
 use super::{
-    ComponentUpdate, LostLocalEdits, Placed, Problem, UpdateParams, chosen, compared, differs,
+    ComponentUpdate, Placed, Problem, UpdateHost, UpdateParams, chosen, compared, differs, look,
 };
 use crate::component::EntryContent;
 use crate::connectivity::{SheetConnectivity, project_connectivity};
@@ -27,15 +34,33 @@ pub(crate) struct Planned {
 }
 
 impl Planned {
-    /// The preview hash: of the settings and every Component's report.
+    /// The preview hash: of the settings, every Component's report and the revisions it is
+    /// about.
     pub fn hash(&self) -> String {
         let mut f = Fingerprint::new();
         f.add(&self.settings);
         for plan in &self.plans {
-            f.add(&plan.report);
+            f.add(&plan.report).add(&plan.bound);
         }
         f.finish()
     }
+
+    /// Blocks the Components with a difference that `reviewed` doesn't name. Not part of the
+    /// hash, so what is looked at in a preview can be applied with its hash.
+    pub fn ask(&mut self, reviewed: &[Reviewed]) -> Result<(), CommandError> {
+        let there: Vec<Uuid> = self.plans.iter().map(|p| p.report.component).collect();
+        check_reviewed(reviewed, &there)?;
+        for plan in &mut self.plans {
+            ask(&mut plan.report, reviewed);
+        }
+        Ok(())
+    }
+}
+
+/// Takes note in `report` of what `reviewed` leaves to look at, which blocks it.
+pub(crate) fn ask(report: &mut ComponentUpdate, reviewed: &[Reviewed]) {
+    report.unreviewed = unreviewed(report.component, &report.review, reviewed);
+    report.blocked |= !report.unreviewed.is_empty();
 }
 
 /// The update of one Component.
@@ -51,6 +76,9 @@ pub(crate) struct Plan {
     pub unit_match: UnitMatch,
     /// Each placed Unit's Symbol Unit before and after, where they differ.
     pub unit_map: Vec<(Uuid, Uuid)>,
+    /// A digest of what it was worked out from: the copies before, the Library's and the
+    /// mix, and what the Component chose.
+    pub bound: String,
 }
 
 impl Plan {
@@ -116,6 +144,11 @@ impl Plan {
         if let Some(footprint) = self.footprint {
             unit.footprint = footprint;
         }
+        if let Some(content) = &self.content {
+            // A choice for a Body the Part has no more has nothing to say. One for a state or
+            // finish that is gone stays, until somebody chooses again.
+            (unit.appearance).keep_on(content.footprints.iter().map(|(_, f)| f));
+        }
         if !settings.preserve_field_locations {
             unit.field_text.clear();
         }
@@ -130,7 +163,19 @@ impl Plan {
 pub(crate) fn plan(
     cx: &Context<'_>,
     p: &UpdateParams,
-    lost_local_edits: LostLocalEdits,
+    host: &UpdateHost,
+) -> Result<Planned, CommandError> {
+    let mut planned = without_changes(cx, p, host)?;
+    add_changes(cx.project()?, &mut planned.plans, cx)?;
+    Ok(planned)
+}
+
+/// The updates `p` asks for, but for their lists of changes, which take the Nets of the
+/// whole Project.
+fn without_changes(
+    cx: &Context<'_>,
+    p: &UpdateParams,
+    host: &UpdateHost,
 ) -> Result<Planned, CommandError> {
     let project = cx.project()?;
     let saved = project.props().library_update.clone();
@@ -160,7 +205,7 @@ pub(crate) fn plan(
         placed.retain(|c| parts.contains(&c.entry.part.uuid));
     }
     let parts = |uuids: &[Uuid]| cx.library_parts(uuids);
-    let mut plans = vec![];
+    let (mut plans, mut checked) = (vec![], Checked::default());
     for (placed, copy) in compared(&parts, placed) {
         let asked = (p.component_aspects.iter())
             .rev()
@@ -168,12 +213,10 @@ pub(crate) fn plan(
             .map(|a| a.aspects.as_slice())
             .or(p.aspects.as_deref())
             .unwrap_or(&Aspect::ALL);
-        if let Some(plan) = first_pass(project, &placed, copy, asked, &settings, lost_local_edits)?
-        {
+        if let Some(plan) = first_pass(cx, &mut checked, &placed, copy, asked, &settings, host)? {
             plans.push(plan);
         }
     }
-    add_changes(project, &mut plans)?;
     Ok(Planned {
         plans,
         settings,
@@ -185,12 +228,13 @@ pub(crate) fn plan(
 /// plan: `None` for an Up to Date Component. A part entry naming a Footprint copy its sheet
 /// lacks is an error, not a panic (the model's checks keep such a Project from opening).
 fn first_pass(
-    project: &Project,
+    cx: &Context<'_>,
+    checked: &mut Checked,
     placed: &Placed<'_>,
     copy: Result<PartCopy, CommandError>,
     asked: &[Aspect],
     settings: &LibraryUpdateSettings,
-    lost_local_edits: LostLocalEdits,
+    host: &UpdateHost,
 ) -> Result<Option<Plan>, CommandError> {
     let units: Vec<(Uuid, UnitInstance)> = (placed.units.iter())
         .map(|(s, u)| (*s, (*u).clone()))
@@ -207,6 +251,8 @@ fn first_pass(
         changes: vec![],
         cells: vec![],
         problems: vec![],
+        review: vec![],
+        unreviewed: vec![],
         blocked: false,
         lost_local_edits: vec![],
     };
@@ -222,10 +268,11 @@ fn first_pass(
                 footprint: None,
                 unit_match: UnitMatch::Uuid,
                 unit_map: vec![],
+                bound: String::new(),
             }));
         }
     };
-    report.differs = differs(placed, &copy);
+    report.differs = differs(placed, &copy, cx);
     if report.differs.is_empty() {
         return Ok(None);
     }
@@ -315,6 +362,22 @@ fn first_pass(
         footprint = Some(choice);
     }
 
+    // Each Footprint both have takes its layout from the one and its looks from the other.
+    for mixed in &mut footprints {
+        let of = |f: &(String, Footprint)| f.1.uuid == mixed.1.uuid;
+        let new = copy
+            .footprints
+            .iter()
+            .find(|c| c.footprint.uuid == mixed.1.uuid);
+        if let (Some(old), Some(new)) = (old_copies.iter().find(|f| of(f)), new) {
+            let new = (new.hash.clone(), new.footprint.clone());
+            *mixed = look::mix(old, &new, &report.aspects, cx, host)?;
+        }
+    }
+    if taken(Aspect::Appearance) {
+        part.appearance.clone_from(&copy.part.appearance);
+    }
+
     // The entry hash: the Library's or the old one when the content is one of them,
     // otherwise a mixed one.
     let new_fps = status::copy_footprints(&copy);
@@ -335,9 +398,9 @@ fn first_pass(
         symbol: Some(&old.symbol),
         footprints: &old_fps,
     };
-    let hash = if mixed.differs(&library).is_empty() {
+    let hash = if mixed.differs(&library, cx).is_empty() {
         copy.hash.clone()
-    } else if mixed.differs(&before).is_empty() {
+    } else if mixed.differs(&before, cx).is_empty() {
         old.hash.clone()
     } else {
         mixed.mixed_hash()
@@ -368,18 +431,48 @@ fn first_pass(
         ),
         (&symbol, &part.pin_map, fp_of(&mixed_fps, chosen_after)),
     ));
+    let was = Held::of(&old.part, &old_fps);
+    let now = Held::of(&copy.part, &new_fps);
+    let will = Held::of(&part, &mixed_fps);
+    let hashes = [&old.hash, &copy.hash, &hash];
+    (report.problems).extend(checked.problems(
+        cx,
+        host,
+        [&was, &now, &will],
+        hashes,
+        (&report.aspects, &report.differs),
+        unit,
+    )?);
+    if asked.contains(&Aspect::Appearance) && !asked.contains(&Aspect::Footprints) {
+        for old in &old_fps {
+            if let Some(new) = new_fps.iter().find(|f| f.uuid == old.uuid) {
+                report.problems.extend(look::needs_footprints(old, new, cx));
+            }
+        }
+    }
+    (report.problems).extend(look::gone_choices(
+        cx,
+        &unit.appearance,
+        &old_fps,
+        &mixed_fps,
+    ));
     report.blocked = report.problems.iter().any(Problem::blocks);
 
-    let hash_of = |f: Uuid| {
-        (footprints.iter())
-            .find(|(_, fp)| fp.uuid == f)
-            .map(|(h, _)| h.as_str())
-    };
-    report.lost_local_edits = lost_local_edits(
-        project,
-        placed.component,
-        chosen_after.and_then(|f| Some((f, hash_of(f)?))),
+    let after = chosen_after.and_then(|f| footprints.iter().find(|(_, fp)| fp.uuid == f));
+    let after = after.map(|(hash, footprint)| (footprint, hash.as_str()));
+    report.lost_local_edits = (host.lost_local_edits)(cx, placed.component, after);
+    report.review = review_of(
+        cx,
+        (&old_fps, unit.footprint),
+        (&mixed_fps, chosen_after),
+        &report.lost_local_edits,
     );
+    let mut bound = Fingerprint::new();
+    bound
+        .add(&before.digest())
+        .add(&library.digest())
+        .add(&hash);
+    bound.add(&unit.appearance).add(&unit.footprint);
     Ok(Some(Plan {
         report,
         units,
@@ -392,7 +485,173 @@ fn first_pass(
         footprint,
         unit_match: UnitMatch::Uuid,
         unit_map: vec![],
+        bound: bound.finish(),
     }))
+}
+
+/// What has to be looked at when a Component's Footprints and the one it has chosen become
+/// others: of each alternate that stays, and of the chosen one.
+pub(crate) fn review_of(
+    cx: &Context<'_>,
+    (old, had): (&[&Footprint], Option<Uuid>),
+    (new, has): (&[&Footprint], Option<Uuid>),
+    lost: &[LocalEdit],
+) -> Vec<Mechanical> {
+    let mut out: Vec<Mechanical> = Vec::new();
+    for after in new {
+        if let Some(before) = old.iter().find(|f| f.uuid == after.uuid) {
+            out.extend(to_review(cx, before, after, &[]));
+        }
+    }
+    if let (Some(before), Some(after)) = (fp_of(old, had), fp_of(new, has)) {
+        out.extend(to_review(cx, before, after, lost));
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// What was found of a mix, by the revisions it is of: many Components share one.
+#[derive(Default)]
+struct Checked {
+    lost: BTreeMap<String, Vec<String>>,
+    unprinted: BTreeMap<String, Vec<Problem>>,
+}
+
+impl Checked {
+    /// What stops a Component on `unit` that has the first, sees the second in the Library
+    /// and gets the third by taking `aspects`; `hashes` tells them from other Components'.
+    fn problems(
+        &mut self,
+        cx: &Context<'_>,
+        host: &UpdateHost,
+        held: [&Held<'_>; 3],
+        hashes: [&String; 3],
+        (taken, differs): (&[Aspect], &[Aspect]),
+        unit: &UnitInstance,
+    ) -> Result<Vec<Problem>, CommandError> {
+        let [old, _, mixed] = held;
+        let mut f = Fingerprint::new();
+        let key = f.add(&hashes).finish();
+        let lost = (self.lost.entry(key)).or_insert_with(|| (host.missing)(cx, old, mixed));
+        let lost = lost
+            .iter()
+            .map(|what| Problem::DependencyLost { what: what.clone() });
+        let mut out: Vec<Problem> = lost.collect();
+        // Layout and looks of one revision fit each other.
+        let one = |a: Aspect, b: Aspect| taken.contains(&a) && !taken.contains(&b);
+        let (layout, look) = (Aspect::Footprints, Aspect::Appearance);
+        let other = match () {
+            () if one(layout, look) => look,
+            () if one(look, layout) => layout,
+            () => return Ok(out),
+        };
+        if !out.is_empty() || !differs.contains(&other) {
+            return Ok(out);
+        }
+        let key = f.add(&unit.fields).finish();
+        let found = match self.unprinted.get(&key) {
+            Some(found) => found.clone(),
+            None => {
+                let found = look::print_problems(cx, host, held, &unit.fields, other)?;
+                self.unprinted.insert(key, found.clone());
+                found
+            }
+        };
+        out.extend(found);
+        Ok(out)
+    }
+}
+
+/// What a Component has that is drawn, before or after an update.
+#[derive(Clone, Debug)]
+pub struct Side {
+    pub designator: String,
+    /// `None` without a Footprint.
+    pub footprint: Option<Footprint>,
+    pub appearance: Appearance,
+    pub fields: Fields,
+}
+
+/// Something drawn before and after an update, and what the update says of it.
+#[derive(Clone, Debug)]
+pub struct Sides {
+    pub before: Side,
+    pub after: Side,
+    /// What has to be looked at first.
+    pub review: Vec<Mechanical>,
+    pub problems: Vec<Problem>,
+    pub lost_local_edits: Vec<LocalEdit>,
+}
+
+impl Sides {
+    pub(crate) fn new(before: Side, after: Side, report: Option<&ComponentUpdate>) -> Sides {
+        Sides {
+            before,
+            after,
+            review: report.map_or_else(Vec::new, |r| r.review.clone()),
+            problems: report.map_or_else(Vec::new, |r| r.problems.clone()),
+            lost_local_edits: report.map_or_else(Vec::new, |r| r.lost_local_edits.clone()),
+        }
+    }
+}
+
+/// `component` on its sheet now, and as the update `p` leaves it. The two are the same when
+/// it takes nothing.
+pub fn updated(
+    cx: &Context<'_>,
+    p: &UpdateParams,
+    component: Uuid,
+    host: &UpdateHost,
+) -> Result<Sides, CommandError> {
+    let project = cx.project()?;
+    let placed = chosen(project, Some(&[component]), "/target/of")?;
+    let placed = placed
+        .first()
+        .ok_or_else(|| corrupt("a Component is gone".into()))?;
+    let unit = placed.units[0].1;
+    let old = placed.entry;
+    let old_fps = status::entry_footprints(placed.home, old);
+    let before = side(unit, &old.part.appearance, &old_fps);
+    let only = UpdateParams {
+        components: Some(vec![component]),
+        ..p.clone()
+    };
+    let planned = without_changes(cx, &only, host)?;
+    let plan = planned.plans.first().filter(|p| p.applies());
+    let after = match plan.and_then(|plan| Some((plan, plan.content.as_ref()?))) {
+        None => before.clone(),
+        Some((plan, content)) => plan_side(plan, unit, content, &planned.settings),
+    };
+    Ok(Sides::new(before, after, plan.map(|p| &p.report)))
+}
+
+/// `unit` as `plan`, which gives it `content`, leaves it.
+pub(crate) fn plan_side(
+    plan: &Plan,
+    unit: &UnitInstance,
+    content: &EntryContent,
+    settings: &LibraryUpdateSettings,
+) -> Side {
+    let unit = plan.updated_unit(unit, unit.part, settings);
+    let footprints: Vec<_> = content.footprints.iter().map(|(_, f)| f).collect();
+    side(&unit, &content.part.appearance, &footprints)
+}
+
+/// How a Component on `unit` whose Part has this record and these Footprints is drawn.
+pub(crate) fn side(
+    unit: &UnitInstance,
+    look: &Option<ModelHash>,
+    footprints: &[&Footprint],
+) -> Side {
+    let mut appearance = unit.appearance.clone();
+    appearance.part.clone_from(look);
+    Side {
+        designator: unit.designator.clone(),
+        footprint: fp_of(footprints, unit.footprint).cloned(),
+        appearance,
+        fields: unit.fields.clone(),
+    }
 }
 
 /// The error for Project data the model's checks should have kept out.
@@ -452,7 +711,11 @@ impl PinNets for Nets {
 
 /// Adds each plan's changes: the Part's name, then the Symbol's (with Nets, worked out
 /// on a copy of the Project with every plan applied), then the Footprints'.
-pub(crate) fn add_changes(project: &Project, plans: &mut [Plan]) -> Result<(), CommandError> {
+pub(crate) fn add_changes(
+    project: &Project,
+    plans: &mut [Plan],
+    alike: &dyn Likeness,
+) -> Result<(), CommandError> {
     let symbols = plans
         .iter()
         .any(|p| p.report.aspects.contains(&Aspect::Symbol) && p.content.is_some());
@@ -494,9 +757,9 @@ pub(crate) fn add_changes(project: &Project, plans: &mut [Plan]) -> Result<(), C
                 &mut changes,
             );
         }
+        let old_fps = status::entry_footprints(home, old);
+        let new_fps: Vec<_> = content.footprints.iter().map(|(_, f)| f).collect();
         if taken(Aspect::Footprints) {
-            let old_fps = status::entry_footprints(home, old);
-            let new_fps: Vec<_> = content.footprints.iter().map(|(_, f)| f).collect();
             let before = Content {
                 part: &old.part,
                 symbol: Some(&old.symbol),
@@ -508,7 +771,12 @@ pub(crate) fn add_changes(project: &Project, plans: &mut [Plan]) -> Result<(), C
                 footprints: &new_fps,
             };
             let choice = (first.footprint, plan.footprint.unwrap_or(first.footprint));
-            diff::footprint_changes(&before, &after, choice, &mut changes);
+            diff::footprint_changes(&before, &after, choice, alike, &mut changes);
+        }
+        if taken(Aspect::Appearance) {
+            let before = Held::of(&old.part, &old_fps);
+            let after = Held::of(&content.part, &new_fps);
+            look::look_changes(&before, &after, alike, &mut changes);
         }
         plan.report.changes = changes;
     }

@@ -23,7 +23,8 @@ Text: crates/reda-text/fonts/noto-sans/OFL.txt
 
 == Inter ==
 Directory: crates/reda-ui/fonts/inter
-Used for: the window's UI text, in regular, medium and semibold. Inter-Tabular.ttf is a modified version made by REDA: Inter Regular with the glyphs of its tabular-figures feature (tnum) as the default ones in its character map, for numbers that must line up.
+Directory: crates/reda-text/fonts/inter
+Used for: the window's UI text, in regular, medium and semibold, and the letters printed on 3D parts (medium). Inter-Tabular.ttf is a modified version made by REDA: Inter Regular with the glyphs of its tabular-figures feature (tnum) as the default ones in its character map, for numbers that must line up.
 Licence: SIL Open Font License 1.1. Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)
 Text: crates/reda-ui/fonts/inter/OFL.txt
 

@@ -15,7 +15,7 @@ use rmcp::model::{
 };
 use rmcp::service::RequestContext;
 use rmcp::{ErrorData, RoleServer, ServerHandler};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use tokio::sync::mpsc;
 
 use super::search::{self, Query};
@@ -112,9 +112,18 @@ impl Server {
     async fn run(
         &self,
         id: &str,
-        params: Value,
+        mut params: Value,
         cx: &RequestContext<RoleServer>,
     ) -> CallToolResult {
+        if id == "inspection.render" && params.get("delivery").is_none_or(Value::is_null) {
+            // A client here can look at pictures, so it gets them unless it says otherwise.
+            if params.is_null() {
+                params = Value::Object(Map::new());
+            }
+            if let Value::Object(params) = &mut params {
+                params.insert("delivery".into(), "image".into());
+            }
+        }
         let cancel = CancelToken::new();
         let mut signals = Signals::new(cancel.clone());
         let mut forwarder = None;
@@ -146,23 +155,40 @@ impl Server {
             let _ = forwarder.await;
         }
         match outcome {
-            Ok(Value::Object(mut result)) => match result.remove("png") {
-                // `document.render`'s PNG goes to the model as an image, not base64 text.
-                Some(Value::String(png)) => {
-                    let mut out = CallToolResult::structured(Value::Object(result));
-                    out.content.insert(0, ContentBlock::image(png, "image/png"));
-                    out
-                }
-                Some(other) => {
-                    result.insert("png".into(), other);
-                    CallToolResult::structured(Value::Object(result))
-                }
-                None => CallToolResult::structured(Value::Object(result)),
-            },
+            Ok(Value::Object(mut result)) => {
+                let images = take_images(&mut result);
+                let mut out = CallToolResult::structured(Value::Object(result));
+                out.content.splice(0..0, images);
+                out
+            }
             Ok(result) => CallToolResult::success(vec![ContentBlock::text(result.to_string())]),
             Err(err) => failure(&err),
         }
     }
+}
+
+/// Takes the pictures out of a Command's result: they go to the model as images, not as base64
+/// text. `document.render` has one in `png`, `inspection.render` one in each of its views.
+fn take_images(result: &mut Map<String, Value>) -> Vec<ContentBlock> {
+    let mut images = Vec::new();
+    match result.remove("png") {
+        Some(Value::String(png)) => images.push(ContentBlock::image(png, "image/png")),
+        Some(other) => {
+            result.insert("png".into(), other);
+        }
+        None => {}
+    }
+    let views = result.get_mut("views").and_then(Value::as_array_mut);
+    for view in views.into_iter().flatten() {
+        let Some(image) = view.get_mut("image").and_then(Value::as_object_mut) else {
+            continue;
+        };
+        let mime = image.get("mime").and_then(Value::as_str).map(String::from);
+        if let (Some(mime), Some(Value::String(data))) = (mime, image.remove("data")) {
+            images.push(ContentBlock::image(data, mime));
+        }
+    }
+    images
 }
 
 impl ServerHandler for Server {

@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "uuid": "3a9e2d08-6886-4bbd-b955-12b5890602ba",
   "name": "Shield for Arduino Uno",
   "description": "A 68.58 x 53.34 mm shield for the Arduino Uno R3 header layout. The outline follows Arduino's CAD files, with the 45 degree chamfered right-hand profile and R1 on three corners. The male headers are on the bottom, at the Arduino positions, including the 160 mil gap between D7 and D8. The ICSP header is left out. The holes have no Keepouts, because Arduino publishes none. Arduino is a trademark of Arduino SA.",

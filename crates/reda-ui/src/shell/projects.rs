@@ -8,6 +8,8 @@ use std::time::Duration;
 use reda_engine::command::UserDirs;
 
 use super::*;
+use crate::inspection::Unopened;
+use crate::interrupted_save::InterruptedSave;
 
 /// How often the Start page looks at the recent Projects again.
 const RECENT_INTERVAL: Duration = Duration::from_secs(1);
@@ -325,7 +327,15 @@ impl Shell {
             ));
             return Ok(());
         }
-        self.run_reporting("project.open", json!({ "path": project }))?;
+        if let Err(error) = self.run_reporting("project.open", json!({ "path": project })) {
+            self.interrupted_save = InterruptedSave::from_error(path.to_owned(), &error);
+            self.unopened = Unopened::from_error(project, &error);
+            if self.interrupted_save.is_some() || self.unopened.is_some() {
+                // The dialog says it.
+                self.message = None;
+            }
+            return Err(error);
+        }
         if let Some((stem, kind)) = document {
             let uuid = self.engine.project().and_then(|p| {
                 p.documents()
@@ -361,6 +371,17 @@ impl Shell {
     pub fn new_project(&mut self, folder: &Path, name: &str) -> Result<(), CommandError> {
         self.run_reporting("project.new", json!({ "path": folder, "name": name }))?;
         Ok(())
+    }
+
+    /// What follows a `migration.apply`: after a Save As the Project is in another folder,
+    /// so its view state, its Recovery Snapshots and the recent Projects follow.
+    pub(super) fn after_format_upgrade(&mut self, out: &Value) {
+        if out["plan"]["destination"].is_string() {
+            self.recorder.opened(&self.engine);
+            self.save_view();
+            self.impedance_moved.clear();
+        }
+        self.remember_project();
     }
 
     /// Puts the open Project at the top of the recent Projects in `state.json`.
@@ -539,7 +560,7 @@ impl Shell {
         self.submit_3d();
         self.messages.clear_runs();
         self.load_fonts();
-        self.change_list = self.engine.project().and_then(reda_engine::sync::plan);
+        self.change_list = self.engine.change_list();
         self.planned_at = self.engine.history().states();
         self.notes_stale = false;
         let bytes = self.view_bytes().map(|(_, bytes)| bytes);

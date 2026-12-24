@@ -5,6 +5,7 @@
 //! [`Request`] in the engine's view state; the window takes the queue each frame with
 //! [`take_requests`] and carries the requests out.
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use reda_engine::Engine;
@@ -19,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::layout::Layout;
+use crate::model_preview::PreviewPackageParams;
 
 /// Something only the window can do, asked for by a view Command.
 #[derive(Clone, Debug, PartialEq)]
@@ -52,6 +54,15 @@ pub enum Request {
     Theme(Theme),
     /// Show the About box.
     About,
+    /// Show the Model Package window on this folder, with this STEP file beside it
+    /// and these texts printed on it.
+    ModelPackage(Box<PreviewPackageParams>),
+    /// Show the files of the design here, or of the open Project.
+    Inspect(Option<PathBuf>),
+    /// Show the Part Drafts window on this draft, or the first one.
+    Drafts(Option<Uuid>),
+    /// Show the Upgrade Backups window.
+    UpgradeBackups,
     /// Show the Preferences dialog.
     Preferences,
     /// Show a schematic dialog (Find, Re-annotate…).
@@ -72,6 +83,8 @@ pub enum Request {
     ViewMode(Uuid, crate::view3d::ViewMode),
     /// Move this board's canvas in 3D (`view.3d.projection`, `.fit`, `.look`).
     View3d(Uuid, crate::view3d::Ask),
+    /// Show Preferences on the 3D view page.
+    View3dPreferences,
 }
 
 /// The UI scale in force, in the engine's view state: the step `view.ui_scale.step`
@@ -116,6 +129,10 @@ pub fn register_all(registry: &mut Registry) {
     registry.add(SetUiScale);
     registry.add(StepUiScale);
     crate::view3d::register_all(registry);
+    crate::model_preview::register(registry);
+    crate::inspection::register(registry);
+    crate::upgrade_backups::register(registry);
+    crate::drafts::register(registry);
 }
 
 /// Adds the Commands to `engine` and gives it a request queue. The Shell does this.
@@ -165,6 +182,9 @@ pub enum Dialog {
     ChangeList,
     /// Preferences, on the Keyboard Shortcuts page.
     KeyboardShortcuts,
+    /// Preferences, on the 3D view page.
+    #[serde(rename = "view3d_preferences")]
+    View3dPreferences,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -240,6 +260,7 @@ impl Command for OpenDialog {
             Dialog::About => Request::About,
             Dialog::ChangeList => Request::ChangeList,
             Dialog::KeyboardShortcuts => Request::KeyboardShortcuts,
+            Dialog::View3dPreferences => Request::View3dPreferences,
         };
         request(cx, r)?;
         Ok(Done {})

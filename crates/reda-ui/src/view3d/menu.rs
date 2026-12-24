@@ -58,6 +58,7 @@ pub(crate) fn kind_name(kind: ShowKind) -> String {
         ShowKind::Board => tr!("view3d-show-board"),
         ShowKind::SolderMask => tr!("view3d-show-solder-mask"),
         ShowKind::HeightAreas => tr!("view3d-show-height-areas"),
+        ShowKind::MissingModels => tr!("view3d-show-missing-models"),
     }
 }
 
@@ -240,7 +241,7 @@ fn items(
 }
 
 /// The Show set's rows: a switch and an opacity slider for each kind that fades, a
-/// switch for the solder mask and one for Height Areas.
+/// switch each for the solder mask, Height Areas and Missing Models.
 fn show_rows(ui: &mut Ui, set: &Show, document: Uuid, out: &mut Vec<Invocation>) {
     widgets::form(ui.scope_id().with("view3d-show")).show(ui, |ui| {
         for kind in ShowKind::ALL {

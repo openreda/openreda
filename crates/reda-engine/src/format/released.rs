@@ -9,19 +9,28 @@ use serde_json::Value;
 
 use super::{FileKind, RELEASED};
 
-const _: () = assert!(RELEASED == 3, "add the new release's frozen schemas here");
+const _: () = assert!(RELEASED == 4, "add the new release's frozen schemas here");
 
 /// Checks `file` against the schema format `format` shipped for `kind`. Formats no release
 /// shipped, and kinds a format did not have, have nothing to check against and fail.
 pub fn check_released(format: u32, kind: FileKind, file: &Value) -> Result<(), String> {
-    let schema = match format {
+    if !(1..=RELEASED).contains(&format) {
+        return Err(format!("format {format} was never released"));
+    }
+    let schema = released_schema(format, kind)
+        .ok_or_else(|| format!("format {format} had no {} files", kind.extension()))?;
+    reda_command::check_schema(schema, file).map_err(|e| format!("{}: {}", e.pointer, e.message))
+}
+
+/// The schema format `format` shipped for `kind`, if it did.
+pub(crate) fn released_schema(format: u32, kind: FileKind) -> Option<&'static Value> {
+    match format {
         1 => v1(kind),
         2 => v2(kind),
         3 => v3(kind),
-        _ => return Err(format!("format {format} was never released")),
+        4 => v4(kind),
+        _ => None,
     }
-    .ok_or_else(|| format!("format {format} had no {} files", kind.extension()))?;
-    reda_command::check_schema(schema, file).map_err(|e| format!("{}: {}", e.pointer, e.message))
 }
 
 /// One frozen schema, parsed once and kept across all Project Documents.
@@ -83,5 +92,20 @@ fn v3(kind: FileKind) -> Option<&'static Value> {
         FileKind::FabPreset => frozen!("v3", "redafab"),
         FileKind::Rules => frozen!("v3", "redarules"),
         FileKind::BoardTemplate => frozen!("v3", "redaboard"),
+    })
+}
+
+fn v4(kind: FileKind) -> Option<&'static Value> {
+    Some(match kind {
+        FileKind::Project => frozen!("v4", "reda"),
+        FileKind::Pcb => frozen!("v4", "redapcb"),
+        FileKind::Sheet => frozen!("v4", "redasch"),
+        FileKind::Library => frozen!("v4", "redalib"),
+        FileKind::Symbol => frozen!("v4", "redasym"),
+        FileKind::Footprint => frozen!("v4", "redafp"),
+        FileKind::Part => frozen!("v4", "redapart"),
+        FileKind::FabPreset => frozen!("v4", "redafab"),
+        FileKind::Rules => frozen!("v4", "redarules"),
+        FileKind::BoardTemplate => frozen!("v4", "redaboard"),
     })
 }

@@ -330,7 +330,7 @@ impl Request<'_> {
         let call = Call {
             id: run.id,
             params: run.params,
-            source: self.agent.source,
+            agent: self.agent.clone(),
             signals,
             reply,
         };

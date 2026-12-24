@@ -3,7 +3,7 @@
 //! Layer change, so an edit in 2D shows in 3D as it commits. The canvases keep drawing
 //! the last Scene until the next arrives.
 
-use reda_engine::model::LibraryElement;
+use reda_engine::model::{LibraryElement, Side};
 
 use crate::view3d::save_image::OnScreen;
 use crate::view3d::{Ask, Scene3dHandle, View3dState, ViewMode};
@@ -29,7 +29,12 @@ struct Made {
     colours: reda_3d::Colours,
     /// Whether the Preferences show Not Fitted Components.
     show_not_fitted: bool,
+    /// Whether they show manufacturers' logos.
+    logos: bool,
 }
+
+/// What a worker is handed: the job that makes the Scene's input.
+type Job3d = Box<dyn FnOnce(&mut reda_3d::Early<'_>) -> Option<reda_3d::Input> + Send>;
 
 impl Shell {
     /// The mode `document`'s canvas is in, 2D for a Document without a tab.
@@ -149,15 +154,12 @@ impl Shell {
     }
 
     /// A Project opened, was created or closed: what the canvases drew of the last one
-    /// goes, and Save image… takes a relative path from the new one's folder, so it never
-    /// draws the last Project, or saves into its folder, before the canvases draw again.
+    /// goes, so Save image… never draws the last Project before the canvases draw again.
     /// A copied Project's board has the same UUID, so keying by board is not enough.
     pub(crate) fn forget_3d_screens(&mut self) {
         self.sync_3d_state();
-        let folder = self.engine.location().map(Path::to_path_buf);
         if let Some(state) = self.engine.view_mut().get_mut::<View3dState>() {
             state.on_screen.clear();
-            state.folder = folder;
         }
     }
 
@@ -170,12 +172,8 @@ impl Shell {
         {
             return;
         }
-        let folder = self.engine.location().map(Path::to_path_buf);
         if let Some(state) = self.engine.view_mut().get_mut::<View3dState>() {
             state.on_screen.insert(document, on_screen);
-            if state.folder != folder {
-                state.folder = folder;
-            }
         }
     }
 
@@ -210,6 +208,7 @@ impl Shell {
                 },
                 colours,
                 show_not_fitted: preferences.show_not_fitted,
+                logos: preferences.logos,
             };
             if (self.boards3d.get(&document)).and_then(|b| b.submitted.as_ref()) == Some(&key) {
                 continue;
@@ -221,35 +220,37 @@ impl Shell {
             let fonts = self.engine.fonts().clone();
             // The job finds the STEP text and meshes it: nothing is read here.
             let text = self.engine.model_reader();
-            let job: Box<dyn FnOnce() -> Option<reda_3d::Input> + Send> =
-                match self.engine.element(document) {
-                    Some(LibraryElement::Footprint(footprint)) => {
-                        let wanted = crate::view3d::models::wanted(&footprint.bodies);
-                        let models = self.models3d.prepare(&wanted, text);
-                        let footprint = footprint.clone();
-                        Box::new(crate::view3d::footprint::footprint_job(
-                            footprint, fonts, options, models,
-                        ))
-                    }
-                    Some(_) => continue,
-                    None => {
-                        let Some(project) = self.engine.project() else {
-                            continue;
-                        };
-                        let Some(pcb) = project.pcb_document(document) else {
-                            continue;
-                        };
-                        let wanted = crate::view3d::models::wanted_on_board(pcb);
-                        let models = self.models3d.prepare(&wanted, text);
-                        Box::new(crate::view3d::scene_job(
-                            project.clone(),
-                            document,
-                            fonts,
-                            options,
-                            models,
-                        ))
-                    }
-                };
+            let meshes = self.engine.mesh_cache();
+            self.meshes3d = Some(meshes.clone());
+            let job: Job3d = match self.engine.element(document) {
+                Some(LibraryElement::Footprint(footprint)) => {
+                    let wanted = crate::view3d::models::wanted(&footprint.bodies);
+                    let models = self.models3d.prepare(&wanted, text, meshes);
+                    let footprint = footprint.clone();
+                    Box::new(crate::view3d::footprint::footprint_job(
+                        footprint, fonts, options, models,
+                    ))
+                }
+                Some(_) => continue,
+                None => {
+                    let Some(project) = self.engine.project() else {
+                        continue;
+                    };
+                    let Some(pcb) = project.pcb_document(document) else {
+                        continue;
+                    };
+                    let wanted = crate::view3d::models::wanted_on_board(pcb);
+                    let mut models = self.models3d.prepare(&wanted, text, meshes);
+                    models.first = Some(self.side_seen_3d(document));
+                    Box::new(crate::view3d::scene_job(
+                        project.clone(),
+                        document,
+                        fonts,
+                        options,
+                        models,
+                    ))
+                }
+            };
             let board = self.boards3d.entry(document).or_insert_with(|| Board3d {
                 worker: reda_3d::Worker::new(),
                 scene: Scene3dHandle::default(),
@@ -264,10 +265,24 @@ impl Shell {
         }
     }
 
+    /// The side of board `document` its 3D view looks at.
+    fn side_seen_3d(&self, document: Uuid) -> Side {
+        let tab = self.document_tab(document);
+        let below = tab.is_some_and(|t| match &t.view3d {
+            // Looking up, it is under the board.
+            Some(view) => view.aimed().basis().forward[2] > 0.0,
+            None => t.mirrored(),
+        });
+        match below {
+            true => Side::Bottom,
+            false => Side::Top,
+        }
+    }
+
     /// The Models worth keeping meshed: those the open Project's boards place and those
     /// of every open Footprint, so a Model replaced or no longer placed is let go, while
     /// a board back in 2D keeps its own.
-    fn models_kept_3d(&self) -> BTreeSet<reda_engine::model::ModelHash> {
+    fn models_kept_3d(&self) -> BTreeSet<reda_engine::model::ModelUse> {
         let mut keep = BTreeSet::new();
         if let Some(project) = self.engine.project() {
             keep.extend(

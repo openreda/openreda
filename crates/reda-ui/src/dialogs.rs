@@ -6,6 +6,8 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::task::{Context, Poll, Wake, Waker};
 
+use reda_engine::collection::COLLECTION_EXTENSION;
+use reda_engine::format::FileKind;
 use reda_engine::model::{DocumentKind, Uuid};
 
 use crate::layout::SettingsWindow;
@@ -50,6 +52,24 @@ pub enum Pick {
     Relink(Uuid, DocumentKind),
     /// The STEP file Add Model Body… or Replace Model… attaches.
     AttachModel,
+    /// The folder of one of REDA's own Models to preview.
+    ModelPackage,
+    /// Where a Project's original files are copied before its format changes.
+    UpgradeBackups,
+    /// The new folder for a copy of a Project in the new format.
+    UpgradeDestination,
+    /// The file whose design is looked at without opening it.
+    Inspect,
+    /// The new folder an upgrade backup is restored to.
+    BackupRestore,
+    /// The new folder an upgrade backup is copied to.
+    BackupExport,
+    /// The photo to lay over a Part draft's Model.
+    DraftPhoto,
+    /// The script of a generator to register.
+    GeneratorScript,
+    /// Where a Part draft's definition is written.
+    DraftExport,
     /// Where Save Model As… writes a Model Body's Model.
     SaveModel,
 }
@@ -139,6 +159,17 @@ impl FileDialogs {
             Pick::SettingsFile(_, FileRequest::LoadDefaults) => rfd::AsyncFileDialog::new()
                 .set_title(tr!("defaults-load-title"))
                 .add_filter(tr!("defaults-file-filter"), &["toml"]),
+            Pick::SettingsFile(_, FileRequest::LibraryFile) => rfd::AsyncFileDialog::new()
+                .set_title(tr!("library-file-title"))
+                .add_filter(tr!("library-file-filter"), &[COLLECTION_EXTENSION]),
+            Pick::Inspect => rfd::AsyncFileDialog::new()
+                .set_title(tr!("inspection-title"))
+                .add_filter(
+                    tr!("inspection-filter"),
+                    &(FileKind::ALL.iter())
+                        .map(|kind| kind.extension())
+                        .collect::<Vec<_>>(),
+                ),
             Pick::ExportJournal => rfd::AsyncFileDialog::new()
                 .set_title(tr!("journal-export-title"))
                 .add_filter(tr!("journal-export-filter"), &["jsonl"])
@@ -197,8 +228,34 @@ impl FileDialogs {
                 .set_title(tr!("model-attach-pick-title"))
                 .add_filter(
                     tr!("step-export-filter"),
-                    &["step", "stp", "stpz", "STEP", "STP"],
+                    &["step", "stp", "stpz", "STEP", "STP", "json"],
                 ),
+            Pick::ModelPackage => {
+                rfd::AsyncFileDialog::new().set_title(tr!("model-package-pick-title"))
+            }
+            Pick::UpgradeBackups => {
+                rfd::AsyncFileDialog::new().set_title(tr!("format-upgrade-backup"))
+            }
+            Pick::BackupRestore => {
+                rfd::AsyncFileDialog::new().set_title(tr!("backups-pick-restore"))
+            }
+            Pick::BackupExport => rfd::AsyncFileDialog::new().set_title(tr!("backups-pick-export")),
+            Pick::UpgradeDestination => {
+                rfd::AsyncFileDialog::new().set_title(tr!("format-upgrade-destination"))
+            }
+            Pick::DraftPhoto => rfd::AsyncFileDialog::new()
+                .set_title(tr!("drafts-pick-photo"))
+                .add_filter(
+                    tr!("drafts-photo-filter"),
+                    &["png", "jpg", "jpeg", "PNG", "JPG", "JPEG"],
+                ),
+            Pick::GeneratorScript => {
+                rfd::AsyncFileDialog::new().set_title(tr!("drafts-pick-script"))
+            }
+            Pick::DraftExport => rfd::AsyncFileDialog::new()
+                .set_title(tr!("drafts-pick-export"))
+                .add_filter(tr!("drafts-export-filter"), &["json"])
+                .set_file_name(file_name),
             Pick::SaveModel => rfd::AsyncFileDialog::new()
                 .set_title(tr!("model-save-pick-title"))
                 .add_filter(tr!("step-export-filter"), &["step", "stp", "stpz"])
@@ -211,18 +268,27 @@ impl FileDialogs {
         std::thread::spawn(move || {
             let picked = match pick {
                 Pick::OpenProject
+                | Pick::Inspect
                 | Pick::ImportSymbol
                 | Pick::ImportFootprint
                 | Pick::ImportModel
                 | Pick::Relink(..)
                 | Pick::ImportDxf
                 | Pick::AttachModel
-                | Pick::SettingsFile(_, FileRequest::ImportRules | FileRequest::LoadDefaults) => {
-                    block_on(dialog.pick_file())
-                }
+                | Pick::DraftPhoto
+                | Pick::GeneratorScript
+                | Pick::SettingsFile(
+                    _,
+                    FileRequest::ImportRules | FileRequest::LoadDefaults | FileRequest::LibraryFile,
+                ) => block_on(dialog.pick_file()),
                 Pick::NewProjectLocation
                 | Pick::LibraryFolder
                 | Pick::SettingsFolder(_)
+                | Pick::ModelPackage
+                | Pick::UpgradeBackups
+                | Pick::UpgradeDestination
+                | Pick::BackupRestore
+                | Pick::BackupExport
                 | Pick::ImportFolder => block_on(dialog.pick_folder()),
                 Pick::ExportJournal
                 | Pick::ExportPdf
@@ -230,6 +296,7 @@ impl FileDialogs {
                 | Pick::ExportStep
                 | Pick::SaveImage
                 | Pick::SaveModel
+                | Pick::DraftExport
                 | Pick::SettingsFile(_, FileRequest::ExportRules)
                 | Pick::SettingsFile(_, FileRequest::ExportChangeList)
                 | Pick::SettingsFile(_, FileRequest::SaveDefaults) => block_on(dialog.save_file()),

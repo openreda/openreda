@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "uuid": "2e42b4dd-f1bc-4b62-88ec-0cafc1820bef",
   "name": "Eurocard",
   "description": "A Eurocard plug-in board (IEC 60297-3-101): 3U (100 mm) or 6U (233.35 mm) high, in the standard guide-rail depths. Outline only: the connector position, rail strips and board thickness are not included. Lower-left corner at the origin.",

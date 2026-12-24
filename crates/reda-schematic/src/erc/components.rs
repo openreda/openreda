@@ -131,10 +131,10 @@ fn no_footprint_choice(units: &[Placed], report: &mut Report<'_>) {
 }
 
 /// Units of one Component whose Designator, value, other fields, Footprint choice,
-/// Component Type, In BOM, In CPL or Not Fitted differ.
+/// Component Type, In BOM, In CPL, Not Fitted or chosen appearance differ.
 fn mismatch(units: &[Placed], report: &mut Report<'_>) {
     let first = units[0].unit;
-    let differs: [(&str, Differs); 8] = [
+    let differs: [(&str, Differs); 9] = [
         ("designator", |a, b| a.designator != b.designator),
         ("value", |a, b| a.fields.value != b.fields.value),
         ("fields", |a, b| other_fields(a) != other_fields(b)),
@@ -145,6 +145,7 @@ fn mismatch(units: &[Placed], report: &mut Report<'_>) {
         ("in_bom", |a, b| a.in_bom != b.in_bom),
         ("in_cpl", |a, b| a.in_cpl != b.in_cpl),
         ("not_fitted", |a, b| a.not_fitted != b.not_fitted),
+        ("appearance", |a, b| a.appearance != b.appearance),
     ];
     let found: Vec<&str> = differs
         .iter()

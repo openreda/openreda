@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "footprint": {"uuid":"ab94a12b-0b7e-4db7-accd-6c4e0f2e111e","name":"HDRV254W64P254R2L2032T508H850B","description":"Pin header, 2 × 8, 2.54 mm pitch","height":8500000},
   "generator": {"command":"library.footprint.generate.header","params":{"absent_pins":[],"chamfer":true,"description":"Pin header, 2 × 8, 2.54 mm pitch","dimensions":{"body_height":2500000,"body_length":20320000,"body_width":5080000,"height":8500000},"library":"5a7e0000-0000-4000-8000-000000000001","name":"HDRV254W64P254R2L2032T508H850B","outputs":{"assembly":true,"assembly_width":100000,"courtyard":true,"courtyard_width":50000,"silkscreen":true,"silkscreen_width":150000},"pads":{"diameter":1650000,"hole":1150000},"pins_per_row":8,"pitch":"2.54","rows":2,"socket":false,"standoff":0,"tolerances":{"courtyard_excess":250000}}},
   "pads": [

@@ -19,17 +19,19 @@ pub(crate) mod preview;
 pub mod rows;
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use egui::{Id, Role, ScrollArea, Sense, Ui, WidgetInfo};
-use reda_engine::library::{ElementKind, LibraryIndex, SearchQuery};
-use reda_engine::model::{ComponentType, DocumentKind, Part, Uuid};
+use reda_engine::library::{ElementKind, LibraryIndex, ScanProblem, SearchQuery};
+use reda_engine::model::{ComponentType, DocumentKind, Uuid};
 use serde_json::{Value, json};
 
-pub use rows::{Entry, Mode, RowStatus};
+pub use rows::{Entry, Found, Mode, RowStatus};
 
 use crate::shell::Shell;
+use crate::theme::TokensExt;
 use crate::tr;
-use crate::widgets;
+use crate::widgets::{self, Tooltip as _};
 
 /// The drag-and-drop payload of a Part dragged from the panel onto a canvas.
 #[derive(Clone, Copy, Debug)]
@@ -42,6 +44,8 @@ pub enum Action {
     Run(String, Value),
     /// Call this Command, asking for the params it lacks in a dialog.
     Call(String, Value),
+    /// Ask about bringing all files of this Library up to the current format.
+    Upgrade(Uuid),
 }
 
 /// What a click in the panel does: what the window runs after the frame, or what the
@@ -74,6 +78,9 @@ impl Do {
     }
 }
 
+/// How many problems of the Libraries the tooltip lists.
+const PROBLEMS: usize = 12;
+
 /// The panel's state between frames: the filters, the chosen row and the scanned
 /// Libraries.
 #[derive(Default)]
@@ -88,7 +95,10 @@ pub struct LibraryPanel {
     /// The alternate Footprint shown, by index.
     pub footprint: usize,
     /// The scan and the library generation it was made at.
-    index: Option<(u64, LibraryIndex)>,
+    index: Option<(u64, Arc<LibraryIndex>)>,
+    /// What the last search found, and what it was asked at which scan: typing searches
+    /// again, a frame doesn't.
+    found: Option<(Asked, Arc<Found>)>,
     /// How many scans the panel has made, so the statuses know when theirs is stale.
     scans: u64,
     /// Each Part's Library Status, and the scan and Journal length it was worked out at.
@@ -125,12 +135,15 @@ pub fn target(shell: &Shell) -> Placing {
     }
 }
 
+/// A search the panel made: the scan it was made in, the mode and the query.
+type Asked = (u64, Mode, SearchQuery);
+
 impl LibraryPanel {
     /// The scanned Libraries, scanning when the Shell says they may have changed.
-    fn index(&mut self, shell: &Shell) -> &LibraryIndex {
+    fn index(&mut self, shell: &Shell) -> &Arc<LibraryIndex> {
         let generation = shell.library_generation();
         if self.index.as_ref().is_none_or(|(g, _)| *g != generation) {
-            self.index = Some((generation, shell.engine().libraries()));
+            self.index = Some((generation, Arc::new(shell.engine().libraries())));
             self.scans += 1;
         }
         &self.index.as_ref().expect("just scanned").1
@@ -158,14 +171,24 @@ impl LibraryPanel {
         Mode::Place(target(shell))
     }
 
-    /// The rows the panel lists in `mode` for its search and filters.
-    pub fn entries(&mut self, shell: &Shell, mode: Mode) -> Vec<Entry> {
+    /// What the panel lists in `mode` for its search and filters.
+    fn found(&mut self, shell: &Shell, mode: Mode) -> Arc<Found> {
         let query = SearchQuery {
             text: self.text.clone(),
             library: self.library,
             component_type: self.component_type,
+            placeable: false,
         };
-        rows::entries(self.index(shell), mode, &query)
+        let index = self.index(shell).clone();
+        let asked = (self.scans, mode, query);
+        if let Some((last, found)) = &self.found
+            && *last == asked
+        {
+            return found.clone();
+        }
+        let found = Arc::new(rows::found(&index, mode, &asked.2));
+        self.found = Some((asked, found.clone()));
+        found
     }
 
     /// Each Part's Library Status over the open Project, worked out again only after a
@@ -175,7 +198,7 @@ impl LibraryPanel {
         let key = (self.scans, shell.engine().journal().len());
         if self.statuses.as_ref().is_none_or(|(k, _)| *k != key) {
             let index = &self.index.as_ref().expect("just scanned").1;
-            let statuses = rows::statuses(shell.engine().project(), index);
+            let statuses = rows::statuses(shell.engine(), index);
             self.statuses = Some((key, statuses));
         }
         &self.statuses.as_ref().expect("just worked out").1
@@ -186,7 +209,7 @@ impl LibraryPanel {
 /// preview shows.
 fn place(
     target: Placing,
-    part: &Part,
+    part: Uuid,
     unit: Option<String>,
     footprint: Option<Uuid>,
 ) -> Option<Action> {
@@ -195,7 +218,7 @@ fn place(
         Placing::Board(d) => d,
         Placing::Nowhere => return None,
     };
-    let mut params = json!({"document": document, "part": part.uuid});
+    let mut params = json!({"document": document, "part": part});
     if let Some(unit) = unit.filter(|_| matches!(target, Placing::Sheet(_))) {
         params["unit"] = json!(unit);
     }
@@ -299,12 +322,11 @@ fn draw(ui: &mut Ui, shell: &Shell, panel: &mut LibraryPanel) -> Vec<Do> {
     let focused = shell.panel_focused(crate::layout::PanelId::Library);
     let mode = panel.mode(shell);
     filters(ui, shell, panel, mode);
-    let entries = panel.entries(shell, mode);
+    let index = panel.index(shell).clone();
+    let found = panel.found(shell, mode);
     let statuses = panel.statuses(shell).clone();
-    if panel
-        .selected
-        .is_some_and(|s| !entries.iter().any(|e| e.uuid == s))
-    {
+    let chosen = panel.selected.and_then(|s| found.row_of(&index, s));
+    if chosen.is_none() {
         panel.selected = None;
     }
     match mode {
@@ -313,27 +335,29 @@ fn draw(ui: &mut Ui, shell: &Shell, panel: &mut LibraryPanel) -> Vec<Do> {
         Mode::Place(Placing::Board(_)) => ui.weak(tr!("library-board-parts")),
         Mode::Place(Placing::Nowhere) => ui.weak(tr!("library-no-document")),
     };
+    problems(ui, &index);
     let list_height = (ui.available_height() * 0.45).max(80.0);
     ScrollArea::vertical()
         .id_salt("library-parts")
         .max_height(list_height)
         .auto_shrink([false, true])
         .show(ui, |ui| {
-            if entries.is_empty() {
+            if found.is_empty() {
                 ui.weak(tr!("library-no-parts"));
             }
-            widgets::rows(ui, |ui| {
-                for entry in &entries {
+            widgets::long_rows(ui, found.len(), |ui, i| {
+                if let Some(entry) = found.entry(&index, i) {
                     let status = statuses.get(&entry.uuid).copied();
-                    out.extend(row(ui, panel, mode, target, entry, status, focused));
+                    out.extend(row(ui, panel, mode, target, &entry, status, focused));
                 }
             });
         });
     ui.separator();
-    let chosen = panel
-        .selected
-        .and_then(|s| entries.iter().find(|e| e.uuid == s))
-        .cloned();
+    // A click in the list may have chosen another.
+    let chosen = match (panel.selected, chosen) {
+        (Some(s), Some(entry)) if entry.uuid == s => Some(entry),
+        (s, _) => s.and_then(|s| found.row_of(&index, s)),
+    };
     // The buttons wrap where the Dock is too narrow for the three.
     ui.horizontal_wrapped(|ui| {
         // Edit opens the chosen element in its editor (a Part's links to its Symbol and
@@ -353,8 +377,13 @@ fn draw(ui: &mut Ui, shell: &Shell, panel: &mut LibraryPanel) -> Vec<Do> {
         {
             out.push(Do::open(entry.uuid));
         }
+        // Beside an element's editor the panel shows that Library, whatever the filter says.
+        let library = match mode {
+            Mode::Library(library) => Some(library),
+            Mode::Place(_) => panel.library,
+        };
         widgets::menu_button(tr!("library-new")).show(ui, |ui| {
-            out.extend(new_menu(ui, shell, panel.library).map(Do::Out));
+            out.extend(new_menu(ui, shell, library).map(Do::Out));
         });
         if ui.add(widgets::button(tr!("library-refresh"))).clicked() {
             panel.rescan();
@@ -374,9 +403,35 @@ fn draw(ui: &mut Ui, shell: &Shell, panel: &mut LibraryPanel) -> Vec<Do> {
     out
 }
 
+/// Says that something of a Library isn't in the list, and why: what couldn't be read, or
+/// the Parts of families that were never resolved.
+fn problems(ui: &mut Ui, index: &LibraryIndex) {
+    let problems = index.problems();
+    let Some(first) = problems.first() else {
+        return;
+    };
+    let say = |problem: &ScanProblem| {
+        let path = problem.path.display().to_string();
+        tr!(
+            "library-problem",
+            path = path,
+            why = problem.message.clone()
+        )
+    };
+    let name = first.path.file_name().unwrap_or(first.path.as_os_str());
+    let line = tr!(
+        "library-problems",
+        name = name.to_string_lossy().into_owned(),
+        why = first.message.clone(),
+        more = problems.len() - 1
+    );
+    let all: Vec<String> = problems.iter().take(PROBLEMS).map(say).collect();
+    crate::settings::layout::warning(ui, line).tooltip(all.join("\n"));
+}
+
 /// The New menu: a new Part, Symbol or Footprint opened in its editor, Import part, and a
 /// Footprint generator per family. Each asks for what it lacks in a dialog; `library` (the
-/// Library filter) is the one they start in.
+/// one the panel shows) is the one they start in.
 fn new_menu(ui: &mut Ui, shell: &Shell, library: Option<Uuid>) -> Option<Action> {
     let with_library = |mut params: Value| {
         if let Some(library) = library {
@@ -401,6 +456,20 @@ fn new_menu(ui: &mut Ui, shell: &Shell, library: Option<Uuid>) -> Option<Action>
         .clicked()
     {
         picked = Some(Action::Call("library.create".into(), json!({})));
+    }
+    if ui.add(widgets::menu_item(tr!("library-drafts"))).clicked() {
+        picked = Some(Action::Call(crate::drafts::COMMAND.into(), json!({})));
+    }
+    if ui.add(widgets::menu_item(tr!("library-resolve"))).clicked() {
+        let params = with_library(json!({}));
+        picked = Some(Action::Call("library.resolve".into(), params));
+    }
+    let upgrade = widgets::menu_item(tr!("library-upgrade"));
+    if (ui.add_enabled(library.is_some(), upgrade))
+        .disabled_tooltip(tr!("library-upgrade-which"))
+        .clicked()
+    {
+        picked = library.map(Action::Upgrade);
     }
     if ui
         .add(widgets::menu_item(tr!("library-make-project-library")))
@@ -504,10 +573,12 @@ fn row(
     let mut out = Vec::new();
     let chosen = panel.selected == Some(entry.uuid);
     let label = entry.label(mode);
-    // The Library Status sits at the row's trailing end, and the row takes the rest.
+    // The Library Status sits at the row's trailing end, and the row takes the rest. Without
+    // a height of its own it would take all that is left of the list.
     let across = egui::Layout::right_to_left(egui::Align::Center);
+    let size = egui::vec2(ui.available_width(), ui.tokens().row_height());
     let response = ui
-        .with_layout(across, |ui| {
+        .allocate_ui_with_layout(size, across, |ui| {
             if let Some(status) = status.filter(|s| s.placed > 0) {
                 let text = status.text();
                 let shown = ui
@@ -534,31 +605,19 @@ fn row(
     widgets::context_menu(&response, |ui| {
         out.extend(menu::show(ui, entry, target, status));
     });
-    let place_here = entry
-        .part
-        .as_ref()
-        .filter(|_| matches!(mode, Mode::Place(_)));
-    if place_here.is_some() && response.drag_started() {
+    let place_here = entry.kind == ElementKind::Part && matches!(mode, Mode::Place(_));
+    if place_here && response.drag_started() {
         response.dnd_set_drag_payload(Dragged);
     }
-    let picked = response.clicked() || (place_here.is_some() && response.drag_started());
+    let picked = response.clicked() || (place_here && response.drag_started());
     if picked && !chosen {
         panel.selected = Some(entry.uuid);
         panel.unit = 0;
         panel.footprint = 0;
     }
-    if let Some(part) = place_here
-        && picked
-    {
-        out.extend(
-            place(
-                target,
-                part,
-                None,
-                part.footprints.get(panel.footprint).copied(),
-            )
-            .map(Do::Out),
-        );
+    if place_here && picked {
+        let footprint = entry.footprints.get(panel.footprint).copied();
+        out.extend(place(target, entry.uuid, None, footprint).map(Do::Out));
     }
     let editable = entry.kind != ElementKind::BoardTemplate;
     if matches!(mode, Mode::Library(_)) && editable && response.double_clicked() {

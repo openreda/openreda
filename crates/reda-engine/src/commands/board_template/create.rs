@@ -14,12 +14,12 @@ use reda_library::board_template::{
 };
 use reda_model::geom::{Millideg, Point};
 use reda_model::{
-    BoardCutout, BoardGrid, BoardOutline, BoardTemplate, ComponentRef, Dimension, DimensionEnd,
-    DrawingKind, EdgeBevel, EdgeConnector, FootprintCopy, FootprintInstance, GraphicShape, Guide,
-    Hotspot, HotspotRef, InDocument, Keepout, KeepoutShape, KeepoutShapeKind, LayerKind, LocalGrid,
-    Object, PadNet, PartEntry, PcbGraphic, PcbText, PlatedEdge, PlatedEdges, Project, Purpose,
-    Side, TemplateCopperLayer, TemplatePart, TextJustify, TextStyle, Transaction, UnitInstance,
-    Uuid,
+    Appearance, BoardCutout, BoardGrid, BoardOutline, BoardTemplate, ComponentRef, Dimension,
+    DimensionEnd, DrawingKind, EdgeBevel, EdgeConnector, FootprintCopy, FootprintInstance,
+    GraphicShape, Guide, Hotspot, HotspotRef, InDocument, Keepout, KeepoutShape, KeepoutShapeKind,
+    LayerKind, LocalGrid, Object, PadNet, PartEntry, PcbGraphic, PcbText, PlatedEdge, PlatedEdges,
+    Project, Purpose, Side, TemplateCopperLayer, TemplatePart, TextJustify, TextStyle, Transaction,
+    UnitInstance, Uuid,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -386,6 +386,7 @@ fn write_hole(
         in_bom: entry.part.in_bom,
         in_cpl: entry.part.in_cpl,
         not_fitted: false,
+        appearance: Appearance::of(&entry.part),
         text_overrides: Vec::new(),
         pads: blank_pads(&copy),
     };
@@ -662,6 +663,7 @@ mod connectors {
                 in_bom: entry.part.in_bom,
                 in_cpl: entry.part.in_cpl,
                 not_fitted: false,
+                appearance: Default::default(),
                 visible_fields: UnitInstance::default_visible_fields(),
                 field_text: Default::default(),
                 locked_fields: Default::default(),
@@ -685,6 +687,7 @@ mod connectors {
                 in_bom: entry.part.in_bom,
                 in_cpl: entry.part.in_cpl,
                 not_fitted: false,
+                appearance: Appearance::of(&entry.part),
                 text_overrides: Vec::new(),
                 pads: blank_pads(&copy),
             };

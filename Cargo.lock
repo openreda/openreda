@@ -1701,9 +1701,9 @@ checksum = "048af31de955890c62a8506fec511335a5089e91e1c516537add16f96c507d84"
 
 [[package]]
 name = "i_triangle"
-version = "0.51.0"
+version = "0.53.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5810bd8c70d8eeb3b0cdf997d98576a244c3c4353e09aaf90ee1374cfdcff9ba"
+checksum = "b852955a7aa1662ffcec10006b78291c22c361907f92cf0d9a1218f98c707065"
 dependencies = [
  "i_key_sort",
  "i_overlay",
@@ -1850,6 +1850,8 @@ dependencies = [
  "num-traits",
  "png 0.18.1",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -2187,6 +2189,7 @@ dependencies = [
  "naga-types",
  "num-traits",
  "once_cell",
+ "pp-rs",
  "rustc-hash 1.1.0",
  "spirv",
  "thiserror 2.0.21",
@@ -2914,6 +2917,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "pp-rs"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bb458bb7f6e250e6eb79d5026badc10a3ebb8f9a15d1fff0f13d17c71f4d6dee"
+dependencies = [
+ "unicode-xid",
+]
+
+[[package]]
 name = "presser"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3022,17 +3034,21 @@ dependencies = [
 
 [[package]]
 name = "reda-3d"
-version = "0.4.0"
+version = "0.4.5"
 dependencies = [
+ "flate2",
  "i_triangle",
  "reda-model",
+ "reda-package",
  "reda-render",
  "reda-step",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
 name = "reda-app"
-version = "0.4.0"
+version = "0.4.5"
 dependencies = [
  "reda-ui",
  "winit",
@@ -3040,7 +3056,7 @@ dependencies = [
 
 [[package]]
 name = "reda-cli"
-version = "0.4.0"
+version = "0.4.5"
 dependencies = [
  "reda-control",
  "reda-engine",
@@ -3051,7 +3067,7 @@ dependencies = [
 
 [[package]]
 name = "reda-command"
-version = "0.4.0"
+version = "0.4.5"
 dependencies = [
  "reda-model",
  "regex-lite",
@@ -3062,7 +3078,7 @@ dependencies = [
 
 [[package]]
 name = "reda-control"
-version = "0.4.0"
+version = "0.4.5"
 dependencies = [
  "getrandom 0.4.3",
  "reda-engine",
@@ -3073,9 +3089,10 @@ dependencies = [
 
 [[package]]
 name = "reda-engine"
-version = "0.4.0"
+version = "0.4.5"
 dependencies = [
  "directories",
+ "flate2",
  "reda-3d",
  "reda-command",
  "reda-import-dxf",
@@ -3084,6 +3101,7 @@ dependencies = [
  "reda-library",
  "reda-model",
  "reda-output",
+ "reda-package",
  "reda-pcb",
  "reda-render",
  "reda-schematic",
@@ -3095,7 +3113,7 @@ dependencies = [
 
 [[package]]
 name = "reda-geom"
-version = "0.4.0"
+version = "0.4.5"
 dependencies = [
  "schemars",
  "serde",
@@ -3103,7 +3121,7 @@ dependencies = [
 
 [[package]]
 name = "reda-impedance"
-version = "0.4.0"
+version = "0.4.5"
 dependencies = [
  "reda-model",
  "schemars",
@@ -3112,7 +3130,7 @@ dependencies = [
 
 [[package]]
 name = "reda-import-dxf"
-version = "0.4.0"
+version = "0.4.5"
 dependencies = [
  "reda-command",
  "reda-model",
@@ -3124,7 +3142,7 @@ dependencies = [
 
 [[package]]
 name = "reda-import-easyeda"
-version = "0.4.0"
+version = "0.4.5"
 dependencies = [
  "reda-library",
  "reda-model",
@@ -3136,7 +3154,7 @@ dependencies = [
 
 [[package]]
 name = "reda-import-kicad"
-version = "0.4.0"
+version = "0.4.5"
 dependencies = [
  "reda-library",
  "reda-model",
@@ -3147,7 +3165,7 @@ dependencies = [
 
 [[package]]
 name = "reda-library"
-version = "0.4.0"
+version = "0.4.5"
 dependencies = [
  "reda-command",
  "reda-model",
@@ -3158,7 +3176,7 @@ dependencies = [
 
 [[package]]
 name = "reda-model"
-version = "0.4.0"
+version = "0.4.5"
 dependencies = [
  "reda-geom",
  "schemars",
@@ -3168,11 +3186,12 @@ dependencies = [
 
 [[package]]
 name = "reda-output"
-version = "0.4.0"
+version = "0.4.5"
 dependencies = [
  "reda-3d",
  "reda-command",
  "reda-model",
+ "reda-package",
  "reda-pcb",
  "reda-step",
  "schemars",
@@ -3182,8 +3201,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "reda-package"
+version = "0.4.5"
+dependencies = [
+ "reda-model",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "reda-pcb"
-version = "0.4.0"
+version = "0.4.5"
 dependencies = [
  "i_overlay",
  "i_triangle",
@@ -3200,9 +3228,10 @@ dependencies = [
 
 [[package]]
 name = "reda-render"
-version = "0.4.0"
+version = "0.4.5"
 dependencies = [
  "i_triangle",
+ "image",
  "png 0.18.1",
  "reda-command",
  "reda-model",
@@ -3210,19 +3239,20 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "smaa",
  "wgpu",
 ]
 
 [[package]]
 name = "reda-router"
-version = "0.4.0"
+version = "0.4.5"
 dependencies = [
  "reda-geom",
 ]
 
 [[package]]
 name = "reda-schematic"
-version = "0.4.0"
+version = "0.4.5"
 dependencies = [
  "reda-command",
  "reda-model",
@@ -3233,7 +3263,7 @@ dependencies = [
 
 [[package]]
 name = "reda-step"
-version = "0.4.0"
+version = "0.4.5"
 dependencies = [
  "flate2",
  "spade",
@@ -3241,7 +3271,7 @@ dependencies = [
 
 [[package]]
 name = "reda-text"
-version = "0.4.0"
+version = "0.4.5"
 dependencies = [
  "harfrust",
  "i_triangle",
@@ -3251,7 +3281,7 @@ dependencies = [
 
 [[package]]
 name = "reda-ui"
-version = "0.4.0"
+version = "0.4.5"
 dependencies = [
  "eframe",
  "egui",
@@ -3272,6 +3302,7 @@ dependencies = [
  "windows",
  "winit",
  "zbus",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -3722,6 +3753,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bdd58c3c93c3d278ca835519292445cb4b0d4dc59ccfdf7ceadaab3f8aeb4038"
 dependencies = [
  "version_check",
+]
+
+[[package]]
+name = "smaa"
+version = "0.21.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "70f1733b8fc96f93ad2ed99e81f6a3f1fc58a23ad1d8d764ed70016911005c27"
+dependencies = [
+ "wgpu",
 ]
 
 [[package]]
@@ -4232,6 +4272,12 @@ name = "unicode-width"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
+
+[[package]]
+name = "unicode-xid"
+version = "0.2.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ebc1c04c71510c7f702b52b7c350734c9ff1295c464a03335b00bb84fc54f853"
 
 [[package]]
 name = "url"

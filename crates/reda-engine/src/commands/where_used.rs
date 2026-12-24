@@ -74,6 +74,10 @@ impl Command for WhereUsed {
     type Params = WhereUsedParams;
     type Output = WhereUsedResult;
 
+    fn needs(&self, _params: &serde_json::Value) -> Vec<reda_command::Need> {
+        vec![reda_command::Need::own(reda_command::Permission::Read)]
+    }
+
     fn run(
         &self,
         cx: &mut Context<'_>,
@@ -101,8 +105,8 @@ impl Command for WhereUsed {
             .parts_using(p.element)
             .into_iter()
             .map(|hit| UsingPart {
-                uuid: hit.part.uuid,
-                name: hit.part.name.clone(),
+                uuid: hit.part.uuid(),
+                name: hit.part.name().to_owned(),
                 library: summary(hit.library),
             })
             .collect();

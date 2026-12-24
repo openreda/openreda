@@ -15,15 +15,21 @@ use crate::scene::Scene;
 pub struct Built {
     pub scene: Arc<Scene>,
     pub rebuilt: Rebuilt,
+    /// Whether the job goes on, and gives a Scene with more in it next.
+    pub early: bool,
     /// How long the build took, making its input included.
     pub took: Duration,
     /// The thread it ran on: the worker's, never the caller's.
     pub thread: ThreadId,
 }
 
+/// Takes what a job has so far, builds it and hands it over, while the job goes on. False once
+/// a newer job waits: what this one still makes is of no use, and it ends as soon as it can.
+pub type Early<'a> = dyn FnMut(Input) -> bool + 'a;
+
 /// What the worker builds next: a job that makes the [`Input`] on the worker's thread
 /// (`None` when there is nothing to build).
-type Job = Box<dyn FnOnce() -> Option<Input> + Send>;
+type Job = Box<dyn FnOnce(&mut Early<'_>) -> Option<Input> + Send>;
 
 /// A [`Builder`] on a thread of its own (3d-view.md#frame-time). The UI hands it each
 /// edit's [`Input`], or a job that makes it, and keeps drawing the last Scene until
@@ -67,13 +73,13 @@ impl Worker {
 
     /// Asks for a build of `input`, returning at once.
     pub fn submit(&self, input: Input) {
-        self.submit_with(move || Some(input));
+        self.submit_with(move |_| Some(input));
     }
 
     /// Asks for a build of the input `make` makes, on the worker's thread: the slow part
     /// of making one (the board's 2D Scene) stays off the caller's thread too. A job
-    /// that makes `None` builds nothing.
-    pub fn submit_with(&self, make: impl FnOnce() -> Option<Input> + Send + 'static) {
+    /// that makes `None` builds nothing. One that takes long can show what it has [`Early`].
+    pub fn submit_with(&self, make: impl FnOnce(&mut Early<'_>) -> Option<Input> + Send + 'static) {
         if let Some(inputs) = &self.inputs {
             self.outstanding.fetch_add(1, Ordering::SeqCst);
             // The thread only stops when the Worker drops.
@@ -98,9 +104,9 @@ impl Worker {
         }
     }
 
-    /// Waits for the next finished build; `None` if the thread has stopped.
+    /// Waits for the next build of all a job made; `None` if the thread has stopped.
     pub fn wait(&self) -> Option<Built> {
-        self.built.recv().ok()
+        self.built.iter().find(|b| !b.early)
     }
 }
 
@@ -115,7 +121,9 @@ impl Drop for Worker {
 
 fn run(jobs: Receiver<Job>, built: Sender<Built>, outstanding: &AtomicUsize, dropped: &AtomicBool) {
     let mut builder = Builder::new();
-    while let Ok(mut job) = jobs.recv() {
+    // Found waiting while the last job ran.
+    let mut next: Option<Job> = None;
+    while let Some(mut job) = next.take().or_else(|| jobs.recv().ok()) {
         let mut taken = 1;
         while let Ok(newer) = jobs.try_recv() {
             job = newer;
@@ -125,17 +133,28 @@ fn run(jobs: Receiver<Job>, built: Sender<Built>, outstanding: &AtomicUsize, dro
             return;
         }
         let start = Instant::now();
-        if let Some(input) = job() {
+        let mut build = |input: Input, early: bool| {
             let (scene, rebuilt) = builder.build(&input);
+            // Off the UI thread too, though only some shadow treatments read them.
+            crate::casters::warm(&scene);
             let done = Built {
                 scene: Arc::new(scene),
                 rebuilt,
+                early,
                 took: start.elapsed(),
                 thread: std::thread::current().id(),
             };
-            if built.send(done).is_err() {
-                return;
-            }
+            built.send(done).is_ok()
+        };
+        let made = job(&mut |input| {
+            next = next.take().or_else(|| jobs.try_recv().ok());
+            next.is_none() && !dropped.load(Ordering::SeqCst) && build(input, true)
+        });
+        // Superseded: the newer job's Scene comes instead.
+        if let Some(input) = made.filter(|_| next.is_none())
+            && !build(input, false)
+        {
+            return;
         }
         // After the send, so a caller that sees the worker idle finds the Scene.
         outstanding.fetch_sub(taken, Ordering::SeqCst);

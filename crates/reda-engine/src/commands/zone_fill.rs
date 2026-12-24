@@ -87,6 +87,10 @@ impl Command for ZoneFill {
     type Params = ZoneFillParams;
     type Output = ZoneFillResult;
 
+    fn needs(&self, _params: &serde_json::Value) -> Vec<reda_command::Need> {
+        vec![reda_command::Need::own(reda_command::Permission::DraftEdit)]
+    }
+
     fn available(&self, cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {
         let reason = match cx.project {
             None => NO_PROJECT,

@@ -449,6 +449,10 @@ impl Command for DocumentRevert {
     type Params = DocumentRevertParams;
     type Output = DocumentEntry;
 
+    fn needs(&self, _params: &serde_json::Value) -> Vec<reda_command::Need> {
+        vec![reda_command::Need::own(reda_command::Permission::DraftEdit)]
+    }
+
     fn available(&self, cx: &AvailabilityContext<'_>) -> Result<(), Unavailable> {
         match cx.project {
             Some(_) => Ok(()),
@@ -480,6 +484,8 @@ impl Command for DocumentRevert {
         else {
             return Err(never_saved());
         };
+        // Another REDA may have been stopped while saving this Project.
+        crate::store::transaction::settle(folder, session.trash.as_deref())?;
         let path = folder.join(file);
         let bytes = match read_bytes(&path) {
             Ok(bytes) => bytes,

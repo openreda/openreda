@@ -2,7 +2,7 @@
 //! source", "Save as user preset"), adding and deleting copies, and editing a copy or a
 //! user preset key by key (the Fab Preset pages).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use reda_command::{Command, CommandError, Context, Kind, Meta, NoParams, Registry};
 use reda_model::{FabPreset, Object, PlacementCorrection, Project, ProjectFabPreset, Uuid};
@@ -12,6 +12,7 @@ use serde_json::Value;
 
 use crate::fab_presets::{self, Available, Origin};
 use crate::state;
+use crate::upgrade::library::check_replace;
 
 pub(crate) fn register_all(registry: &mut Registry) {
     registry.add(PresetList);
@@ -67,6 +68,10 @@ impl Command for PresetList {
     };
     type Params = NoParams;
     type Output = PresetListResult;
+
+    fn needs(&self, _params: &serde_json::Value) -> Vec<reda_command::Need> {
+        vec![reda_command::Need::own(reda_command::Permission::Read)]
+    }
 
     fn run(&self, cx: &mut Context<'_>, _: NoParams) -> Result<PresetListResult, CommandError> {
         let dirs = cx.user_dirs();
@@ -197,10 +202,9 @@ impl Command for PresetSaveUser {
         if let Some(name) = p.name {
             preset.name = name.trim().to_owned();
         }
-        let dirs = cx
-            .user_dirs()
-            .ok_or_else(|| CommandError::unavailable("there is no per-user config folder"))?;
-        let path = fab_presets::save_user(dirs, &preset)?;
+        let dirs = user_dirs(cx)?.clone();
+        let session = cx.session()?;
+        let path = fab_presets::save_user(&dirs, &preset, &|file| check_replace(session, file))?;
         Ok(PresetSaveUserResult { path })
     }
 }
@@ -239,7 +243,10 @@ impl Command for PresetRenameUser {
         cx: &mut Context<'_>,
         p: PresetRenameUserParams,
     ) -> Result<PresetSaveUserResult, CommandError> {
-        let path = fab_presets::rename_user(user_dirs(cx)?, &p.name, &p.new_name)?;
+        let dirs = user_dirs(cx)?.clone();
+        let session = cx.session()?;
+        let replaces = |file: &Path| check_replace(session, file);
+        let path = fab_presets::rename_user(&dirs, &p.name, &p.new_name, &replaces)?;
         Ok(PresetSaveUserResult { path })
     }
 }
@@ -521,7 +528,10 @@ impl Command for PresetSetUser {
         cx: &mut Context<'_>,
         p: PresetSetUserParams,
     ) -> Result<PresetSaveUserResult, CommandError> {
-        let path = fab_presets::edit_user(user_dirs(cx)?, &p.name, &p.values)?;
+        let dirs = user_dirs(cx)?.clone();
+        let session = cx.session()?;
+        let replaces = |file: &Path| check_replace(session, file);
+        let path = fab_presets::edit_user(&dirs, &p.name, &p.values, &replaces)?;
         Ok(PresetSaveUserResult { path })
     }
 }

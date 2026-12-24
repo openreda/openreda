@@ -1,4 +1,5 @@
-//! `app.preferences.get`, `app.preferences.set` and `app.preferences.reset`.
+//! `app.preferences.get`, `app.preferences.set` and `app.preferences.reset`, and
+//! `app.mesh_cache.clear` beside them.
 //!
 //! Both are file Commands: they touch the user's `preferences.toml`, work headless, are
 //! never undoable and never dirty the Project. Changes apply at once: setting
@@ -15,9 +16,10 @@ pub fn register_all(registry: &mut Registry) {
     registry.add(PreferencesGet);
     registry.add(PreferencesSet);
     registry.add(PreferencesReset);
+    registry.add(MeshCacheClear);
 }
 
-fn user_dirs(cx: &mut Context<'_>) -> Result<UserDirs, CommandError> {
+pub(super) fn user_dirs(cx: &mut Context<'_>) -> Result<UserDirs, CommandError> {
     cx.session()?.user_dirs.clone().ok_or_else(|| {
         CommandError::unavailable("there is no per-user folder; set REDA_HOME to choose one")
     })
@@ -41,14 +43,20 @@ impl Command for PreferencesGet {
     const META: Meta = Meta {
         id: "app.preferences.get",
         title: "Get Preferences",
-        description: "Reads the user's Preferences: one key with its default and description, \
-                      or every value with warnings for keys in preferences.toml that were ignored.",
+        description: "Reads the user's Preferences: one key with its default and description \
+                      (and what the 3D memory limits and quality choices come to on the \
+                      window's GPU under `effective`), or every value with warnings for keys in \
+                      preferences.toml that were ignored.",
         category: "app",
         icon: "preferences",
         kind: Kind::File,
     };
     type Params = GetParams;
     type Output = Value;
+
+    fn needs(&self, _params: &serde_json::Value) -> Vec<reda_command::Need> {
+        vec![reda_command::Need::own(reda_command::Permission::Read)]
+    }
 
     fn run(&self, cx: &mut Context<'_>, p: GetParams) -> Result<Value, CommandError> {
         let loaded = preferences::load(&user_dirs(cx)?);
@@ -59,12 +67,30 @@ impl Command for PreferencesGet {
             preferences::value_of(&loaded.values, &key).ok_or_else(|| unknown_key(&key))?;
         let (_, default) =
             preferences::value_of(&Preferences::default(), key).expect("the same key");
-        Ok(json!({
+        let mut out = json!({
             "key": key,
             "value": value,
             "default": default,
             "description": preferences::describe(key),
-        }))
+        });
+        // Auto and the GPU itself decide what these come to.
+        let view3d = &loaded.values.pcb.view3d;
+        match key {
+            "pcb.view3d.memory_budget" => {
+                out["effective"] = json!({ "mib": view3d.memory_budget });
+            }
+            "pcb.view3d.max_buffer" => {
+                let (mib, device) = view3d.effective_buffer_mib();
+                out["effective"] = json!({ "mib": mib, "device_mib": device });
+            }
+            key => {
+                if let Some((value, fallback)) = view3d.effective_quality(key) {
+                    let reason = fallback.map(|f| f.reason);
+                    out["effective"] = json!({ "value": value, "reason": reason });
+                }
+            }
+        }
+        Ok(out)
     }
 }
 
@@ -195,5 +221,34 @@ impl Command for PreferencesReset {
             apply_undo_depth(cx, &dirs)?;
         }
         Ok(json!({ "reset": reset }))
+    }
+}
+
+pub struct MeshCacheClear;
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ClearParams {}
+
+impl Command for MeshCacheClear {
+    const META: Meta = Meta {
+        id: "app.mesh_cache.clear",
+        title: "Clear Mesh Cache",
+        description: "Deletes the display meshes of Models kept in the user's cache folder and \
+                      returns how many entries and bytes went. No Project or Library changes, \
+                      and what is on screen stays; the meshes are made again from the Models \
+                      the next time they are drawn.",
+        category: "app",
+        icon: "preferences",
+        kind: Kind::File,
+    };
+    type Params = ClearParams;
+    type Output = Value;
+
+    fn run(&self, cx: &mut Context<'_>, _p: ClearParams) -> Result<Value, CommandError> {
+        let dirs = user_dirs(cx)?;
+        let gone = (crate::mesh_cache::mesh_cache(Some(&dirs)).clear())
+            .map_err(|e| CommandError::internal(format!("clearing the mesh cache: {e}")))?;
+        Ok(json!({ "entries": gone.entries, "bytes": gone.bytes }))
     }
 }

@@ -3,19 +3,20 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
+use reda_model::Side;
 use reda_model::geom::Nm;
 use reda_model::geom::{Point, Vertex};
-use reda_model::{Body, BodyOutline, KeepoutShape, ModelBody, Uuid};
-use reda_model::{Side, geom::Bounds};
-use reda_render::{BoardColor, Child, ColorKey, Item, Primitive, SceneLayer};
+use reda_model::{BodyOutline, KeepoutShape, Uuid};
+use reda_render::{BoardColor, Child, ColorKey, Item, Primitive, SceneLayer, SurfaceMaterial};
 use reda_step::Transform;
 
-use crate::colour::{COPPER, HEIGHT_AREA, MASK_ALPHA, material_colour};
+use crate::colour::{COPPER, HEIGHT_AREA, exposed_metal, material_surface, solder_mask};
 use crate::flat::{self, Area, P};
-use crate::input::{Board, HeightArea, Input, Placed};
-use crate::model::Model;
+use crate::input::{Board, HeightArea, Input};
+use crate::mechanical::{TrueKind, TrueShape, rim_error};
+use crate::native::NativePart;
+use crate::placed::{BodyShape, Placed, PlacedBody};
 use crate::scene::{Mesh, Scene, SceneMesh, Source};
-use crate::stand_in;
 
 /// How far above its outer copper's surface each film of a side lies, in mm, so the
 /// films never fight for the same depth: finish, then mask, then silkscreen.
@@ -52,10 +53,7 @@ struct Entry {
 #[derive(Clone, Debug, PartialEq)]
 enum Print {
     /// A film of one object: its 2D items and the holes drilled through them.
-    Items {
-        items: Vec<Item>,
-        holes: Vec<Item>,
-    },
+    Items { items: Vec<Item>, holes: Vec<Item> },
     Board {
         outline: Option<Vec<Vertex>>,
         cutouts: Vec<Vec<Vertex>>,
@@ -73,22 +71,12 @@ enum Print {
         holes: Vec<Item>,
         thickness: u64,
     },
-    StandIn {
-        body: Bounds,
-        height: u64,
-    },
-    /// An Extruded Body's shape; its Material is only its colour.
-    Extruded {
-        outline: BodyOutline,
-        bottom: i64,
-        top: i64,
-    },
+    /// An Extruded Body's shape; its Material is only its colour, and its bottom is in its
+    /// transform.
+    Extruded { outline: BodyOutline, depth: Nm },
     /// A Height Area's area and how far out it reaches; where the board surface is, is
     /// in its transform.
-    HeightArea {
-        shape: KeepoutShape,
-        max_height: Nm,
-    },
+    HeightArea { shape: KeepoutShape, max_height: Nm },
 }
 
 /// The 2D Scene's items, sorted out by what they draw in 3D.
@@ -160,6 +148,9 @@ impl Builder {
             scene: Scene {
                 document: input.document,
                 meshes: Vec::new(),
+                missing: Vec::new(),
+                shapes: Vec::new(),
+                pending: input.pending_models(),
             },
             rebuilt: Rebuilt::default(),
         };
@@ -177,9 +168,16 @@ impl Builder {
         };
         self.board_area = Some((board_print.clone(), area.clone()));
         if !area.is_empty() {
-            let colour = input.options.colours.core;
-            let at = Slot::new(Source::Board, None, Transform::IDENTITY, colour);
+            let core = SurfaceMaterial::matte(input.options.colours.core);
+            let at = Slot::new(Source::Board, None, Transform::IDENTITY, core);
             run.mesh(at, board_print.clone(), || prism(&area, 0.0, thickness));
+            let outlines = board.outline.iter().chain(&board.cutouts);
+            run.scene.shapes.push(TrueShape {
+                source: Source::Board,
+                object: None,
+                transform: Transform::IDENTITY,
+                kind: TrueKind::Board(rim_error(outlines.map(Vec::as_slice))),
+            });
         }
 
         for side in [Side::Top, Side::Bottom] {
@@ -196,12 +194,12 @@ impl Builder {
                 for (object, items) in sorted.layers.get(&layer).into_iter().flatten() {
                     let (pads, rest): (Vec<Item>, Vec<Item>) =
                         items.iter().cloned().partition(|i| is_pad(board, i));
-                    for (source, items, colour, z) in [
-                        (Source::Copper(side), rest, COPPER, lift(0.0)),
+                    for (source, items, material, z) in [
+                        (Source::Copper(side), rest, exposed_metal(COPPER), lift(0.0)),
                         (
                             Source::Finish(side),
                             pads,
-                            input.options.colours.finish,
+                            exposed_metal(input.options.colours.finish),
                             lift(FINISH_LIFT),
                         ),
                     ] {
@@ -209,7 +207,7 @@ impl Builder {
                             continue;
                         }
                         let holes = sorted.holes_over_on(&items, layer);
-                        let at = Slot::new(source, Some(*object), z, colour);
+                        let at = Slot::new(source, Some(*object), z, material);
                         run.film(at, items, holes, side);
                     }
                 }
@@ -228,9 +226,8 @@ impl Builder {
                     board: Box::new(board_print.clone()),
                     openings: openings.clone(),
                 };
-                let mut colour = board.mask;
-                colour.0[3] = MASK_ALPHA;
-                let at = Slot::new(Source::SolderMask(side), None, lift(MASK_LIFT), colour);
+                let mask = solder_mask(board.mask);
+                let at = Slot::new(Source::SolderMask(side), None, lift(MASK_LIFT), mask);
                 run.mesh(at, print, || {
                     let mut clip = Area::new();
                     for item in &openings {
@@ -249,7 +246,7 @@ impl Builder {
                         Source::Silkscreen(side),
                         Some(*object),
                         lift(SILK_LIFT),
-                        board.silk,
+                        SurfaceMaterial::matte(board.silk),
                     );
                     run.film(at, items.clone(), Vec::new(), side);
                 }
@@ -272,16 +269,19 @@ impl Builder {
                     Source::InnerCopper(inner.layer),
                     Some(*object),
                     lift(inner.z),
-                    COPPER,
+                    exposed_metal(COPPER),
                 );
                 run.mesh(at, print, || slab(&triangles(), inner.thickness));
             }
         }
 
         for placed in &board.footprints {
-            if !bodies(&mut run, placed, thickness, input) {
-                stand_in(&mut run, placed, thickness);
+            bodies(&mut run, placed, input);
+            let mut missing = placed.missing(input);
+            if let Some(why) = input.dressed.lost.get(&placed.instance) {
+                missing.push(placed.lost_print(why));
             }
+            run.scene.missing.extend(missing);
         }
 
         for area in &board.height_areas {
@@ -294,77 +294,49 @@ impl Builder {
 }
 
 /// A Footprint's Bodies, in order, each placed as the Footprint is: a bottom-side
-/// Footprint's turned over with it. Whether any drew something: a Footprint with no
-/// Body, or only Model Bodies whose Models draw nothing or are missing, gets its
-/// Stand-in Body instead.
-fn bodies(run: &mut Run, placed: &Placed, thickness: f64, input: &Input) -> bool {
-    let transform = stand_in::placement(placed, thickness);
-    let models = &input.models;
-    let mut drew = false;
+/// Footprint's turned over with it. A Model Body whose Model draws nothing or is missing
+/// adds nothing.
+fn bodies(run: &mut Run, placed: &Placed, input: &Input) {
     for body in &placed.bodies {
-        // What a click on the Body selects (Options::select_bodies).
-        let object = match input.options.select_bodies {
-            true => Some(body.uuid()),
-            false => Some(placed.instance),
+        let slot = |own| {
+            Slot::new(
+                Source::Body(body.body),
+                Some(body.selects),
+                body.transform,
+                body.surface(own),
+            )
         };
-        match body {
-            Body::Model(b) => {
-                let Some(model) = models.get(&b.model) else {
+        match &body.shape {
+            BodyShape::Model { model, .. } => {
+                let used = model;
+                let Some(model) = input.models.get(used) else {
                     continue;
                 };
-                let at = transform.compose(&model_placement(b));
+                let dressed = input.dressed.bodies.get(&(placed.instance, body.body));
+                let native = dressed.map(|n| &**n).or(model.native.as_ref());
+                for part in native.iter().flat_map(|n| &n.parts) {
+                    run.shared_native(body, part);
+                }
                 for (colour, mesh) in &model.meshes {
-                    let colour = Model::colour(*colour, b.material);
-                    run.shared(
-                        Slot::new(Source::Body(b.uuid), object, at, colour),
-                        mesh.clone(),
-                    );
-                    drew = true;
+                    run.shared(slot(*colour), mesh.clone());
+                }
+                if let Some(kind) = TrueKind::of_model(used, model.package.as_ref()) {
+                    run.shape(body, kind);
                 }
             }
-            Body::Extruded(b) => {
+            BodyShape::Extruded(b) => {
                 let print = Print::Extruded {
                     outline: b.outline.clone(),
-                    bottom: b.bottom.0,
-                    top: b.top.0,
+                    depth: b.top - b.bottom,
                 };
-                let colour = material_colour(b.material);
-                let at = Slot::new(Source::Body(b.uuid), object, transform, colour);
-                run.mesh(at, print, || crate::body::extruded(b));
-                drew = true;
+                // One without a solid is listed by `Placed::missing`.
+                run.mesh(slot(None), print, || {
+                    crate::body::extruded(b).unwrap_or_default()
+                });
+                run.shape(body, TrueKind::Extruded(Box::new(b.clone())));
             }
         }
     }
-    drew
-}
-
-/// Where a Model Body puts its Model in the Footprint's frame: its rotation, in KiCad's
-/// order, then its offset.
-fn model_placement(body: &ModelBody) -> Transform {
-    Transform {
-        rotation: body.rotation_matrix(),
-        translation: body.translation(),
-    }
-}
-
-/// The Stand-in Body of a Footprint with no Body, when it has a body box.
-fn stand_in(run: &mut Run, placed: &Placed, thickness: f64) {
-    let Some(body) = placed.body_box else {
-        return;
-    };
-    let height = stand_in::height(placed.height);
-    let print = Print::StandIn {
-        body,
-        height: height.to_bits(),
-    };
-    let transform = stand_in::placement(placed, thickness);
-    let at = Slot::new(
-        Source::StandIn,
-        Some(placed.instance),
-        transform,
-        crate::colour::STAND_IN,
-    );
-    run.mesh(at, print, || stand_in::mesh(body, height));
 }
 
 /// A Height Area's prism, from the board surface on its side out to its `max_height`.
@@ -383,7 +355,7 @@ fn height_area(run: &mut Run, area: &HeightArea, thickness: f64) {
         Source::HeightArea(area.side),
         Some(area.keepout),
         lift(base),
-        HEIGHT_AREA,
+        SurfaceMaterial::matte(HEIGHT_AREA),
     );
     run.mesh(at, print, move || {
         let area = match &shape {
@@ -404,7 +376,7 @@ struct Slot {
     source: Source,
     object: Option<Uuid>,
     transform: Transform,
-    colour: reda_render::Rgba,
+    material: SurfaceMaterial,
 }
 
 impl Slot {
@@ -412,13 +384,13 @@ impl Slot {
         source: Source,
         object: Option<Uuid>,
         transform: Transform,
-        colour: reda_render::Rgba,
+        material: SurfaceMaterial,
     ) -> Slot {
         Slot {
             source,
             object,
             transform,
-            colour,
+            material,
         }
     }
 
@@ -427,7 +399,9 @@ impl Slot {
             source: self.source,
             object: self.object,
             transform: self.transform,
-            colour: self.colour,
+            materials: Arc::new([self.material]),
+            prints: Arc::default(),
+            textures: Arc::default(),
             mesh,
         }
     }
@@ -443,7 +417,7 @@ struct Run {
 impl Run {
     /// Adds the mesh of `at`'s source and object: the last build's when its print is the
     /// same, else a new one from `make`. An empty mesh is left out.
-    fn mesh(&mut self, at: Slot, print: Print, make: impl FnOnce() -> Mesh) {
+    fn mesh<M: Into<Arc<Mesh>>>(&mut self, at: Slot, print: Print, make: impl FnOnce() -> M) {
         let key = (at.source, at.object);
         let mesh = match self.old.remove(&key) {
             Some(entry) if entry.print == print => {
@@ -452,7 +426,7 @@ impl Run {
             }
             _ => {
                 self.rebuilt.built.push(key);
-                Arc::new(make())
+                make().into()
             }
         };
         let empty = mesh.is_empty();
@@ -473,6 +447,32 @@ impl Run {
     fn shared(&mut self, at: Slot, mesh: Arc<Mesh>) {
         self.rebuilt.reused += 1;
         self.scene.meshes.push(at.holding(mesh));
+    }
+
+    /// Keeps the true shape of `body`.
+    fn shape(&mut self, body: &PlacedBody, kind: TrueKind) {
+        self.scene.shapes.push(TrueShape {
+            source: Source::Body(body.body),
+            object: Some(body.selects),
+            transform: body.transform,
+            kind,
+        });
+    }
+
+    /// Adds one surface of a native Model that `body` places, with its print. The Body's
+    /// Material, when it has one, is the finish of every surface; the print stays.
+    fn shared_native(&mut self, body: &PlacedBody, part: &NativePart) {
+        self.rebuilt.reused += 1;
+        let mut mesh = part.scene_mesh(&body.transform);
+        mesh.source = Source::Body(body.body);
+        mesh.object = Some(body.selects);
+        if let Some(material) = body.material {
+            let inks = mesh.materials.iter().skip(1).copied();
+            mesh.materials = std::iter::once(material_surface(material))
+                .chain(inks)
+                .collect();
+        }
+        self.scene.meshes.push(mesh);
     }
 
     /// A flat film of one object's `items`, `holes` cut out.

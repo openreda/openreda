@@ -46,6 +46,11 @@ impl Command for ProjectLibraryAdd {
     type Params = LibraryPathParams;
     type Output = LibraryPathResult;
 
+    /// Its `path` is kept as it is given, from the Project folder.
+    fn paths(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     fn run(
         &self,
         cx: &mut Context<'_>,
@@ -81,6 +86,11 @@ impl Command for ProjectLibraryRemove {
     };
     type Params = LibraryPathParams;
     type Output = LibraryPathResult;
+
+    /// Its `path` is kept as it is given, from the Project folder.
+    fn paths(&self) -> &'static [&'static str] {
+        &[]
+    }
 
     fn run(
         &self,

@@ -341,7 +341,7 @@ fn build<F: FootprintFamily>(
         .description
         .unwrap_or_else(|| pattern.description.clone());
     let resolved = F::resolve_package(&sections.named(name.clone(), description.clone()))?;
-    let mut footprint = pattern.into_footprint(name, new_id);
+    let mut footprint = pattern.into_footprint(name, new_id)?;
     footprint.description = description;
     footprint.generator = Some(Box::new(generator_of::<F>(&resolved)?));
     Ok((footprint, warnings))

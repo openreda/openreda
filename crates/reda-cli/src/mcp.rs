@@ -74,6 +74,7 @@ pub fn execute(args: McpArgs) -> ExitCode {
         None => writer::spawn(|| {
             Engine::builder()
                 .source(Source::Mcp)
+                .agent(reda_control::client::agent_name(Source::Mcp))
                 .trash(reda_control::OsTrash)
                 .build()
         }),

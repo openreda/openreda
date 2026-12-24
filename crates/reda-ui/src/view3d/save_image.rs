@@ -8,7 +8,8 @@
 //! ([`OnScreen`], in [`View3dState::on_screen`](super::View3dState)), so the Command sees
 //! the camera from any front end. Called with no `path`, as the menu does, it opens
 //! [`SaveImageDialog`]: the size in pixels (2048 by default), the background (theme or
-//! transparent), then where to save.
+//! transparent), then where to save. The dialog's run is detached from the window
+//! ([`super::saving`]).
 
 use std::any::Any;
 use std::collections::BTreeSet;
@@ -16,10 +17,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use egui::{Id, Role, WidgetInfo};
-use reda_engine::board_image::Framed;
-use reda_engine::command::{Command, CommandError, Context, Kind, Meta, Registry};
+use reda_engine::board_image::{self, Framed};
+use reda_engine::command::{Command, CommandError, Context, Kind, Meta, Need, Registry};
 use reda_engine::model::{RenderBackground, Uuid};
-use reda_engine::render::{RenderProjection, RenderedCamera, Rgba};
+use reda_engine::preferences;
+use reda_engine::render::{
+    Antialiasing, QualityFallback, RenderProjection, RenderedCamera, Rgba, Shadows,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -84,6 +88,7 @@ pub fn frame(
         } else {
             on_screen.background
         },
+        lighting: Default::default(),
     })
 }
 
@@ -118,6 +123,13 @@ pub struct SaveImageResult {
     height: u32,
     /// The on-screen camera the image was drawn from, as `document.render` takes it.
     camera: RenderedCamera,
+    /// How its edges were smoothed, and the shadows it was drawn with.
+    antialiasing: Antialiasing,
+    shadows: Shadows,
+    /// Each quality setting this GPU can't draw as the Preferences ask, with what was drawn
+    /// instead.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    fallbacks: Vec<QualityFallback>,
 }
 
 struct SaveImage;
@@ -128,16 +140,25 @@ impl Command for SaveImage {
         title: "Save Image",
         description: "Saves what a board's canvas shows in 3D as a PNG, drawn as \
                       `document.render` in 3D draws: the on-screen camera angles, projection, \
-                      Show set and framing (centre and zoom), without the selection's \
-                      highlight. The image's longer side is `size` pixels and it keeps the \
-                      canvas's shape. Needs a GPU or software renderer (`unavailable`, \
-                      `details.cause: no_renderer`, without one).",
+                      Show set, framing (centre and zoom) and quality at rest, even while the \
+                      view moves, without the selection's highlight. A quality level this \
+                      GPU can't draw falls back as on screen and is listed in `fallbacks`. \
+                      The image's longer side is `size` pixels and it keeps the canvas's \
+                      shape. Needs a GPU or software renderer (`unavailable`, \
+                      `details.cause: no_renderer`, without one) that can draw it whole \
+                      within the 3D memory Preferences (`unavailable` with the cause and \
+                      limits otherwise); no file is written then.",
         category: "view",
         icon: "view_3d",
         kind: Kind::View,
     };
     type Params = SaveImageParams;
     type Output = SaveImageResult;
+
+    /// It writes a file, unlike other view Commands.
+    fn needs(&self, params: &Value) -> Vec<Need> {
+        Need::writes(params, &["path"])
+    }
 
     fn run(
         &self,
@@ -157,19 +178,16 @@ impl Command for SaveImage {
             ));
         }
         let state = cx.view::<View3dState>()?;
-        let path = match &state.folder {
-            Some(folder) if p.path.is_relative() => folder.join(&p.path),
-            None if p.path.is_relative() => {
-                return Err(CommandError::rejected(
-                    "the Project has no folder yet: give an absolute path",
-                ));
-            }
-            _ => p.path.clone(),
-        };
+        let path = p.path.clone();
         let show = state.show.get(&document).copied().unwrap_or_default();
-        let framed = state
-            .on_screen
-            .get(&document)
+        let on_screen = state.on_screen.get(&document);
+        let pending = (on_screen.and_then(|on| on.scene.as_ref())).map_or(0, |s| s.pending);
+        if pending > 0 {
+            return Err(CommandError::unavailable(format!(
+                "{pending} Models of the board are still loading: try again"
+            )));
+        }
+        let framed = on_screen
             .and_then(|on| {
                 frame(
                     on,
@@ -182,7 +200,9 @@ impl Command for SaveImage {
                 CommandError::unavailable("the board's 3D view has not drawn yet: try again")
             })?;
         cx.check_cancelled()?;
-        let png = reda_engine::board_image::draw(&framed)?;
+        let asked = preferences::current(cx.user_dirs()).pcb.view3d.quality();
+        let (quality, fallbacks) = board_image::nearest_quality(asked)?;
+        let png = board_image::draw(&framed, &board_image::memory_limits(cx), quality)?;
         let failed = |e: std::io::Error| {
             CommandError::internal(format!("could not write {}: {e}", path.display()))
         };
@@ -205,6 +225,9 @@ impl Command for SaveImage {
                     Projection::Perspective => RenderProjection::Perspective,
                 },
             },
+            antialiasing: quality.antialiasing,
+            shadows: quality.shadows,
+            fallbacks,
         })
     }
 }
@@ -297,7 +320,7 @@ impl ParamsDialog for SaveImageDialog {
         COMMAND
     }
 
-    fn show(&mut self, ctx: &egui::Context, _shell: &mut Shell) -> Outcome {
+    fn show(&mut self, ctx: &egui::Context, shell: &mut Shell) -> Outcome {
         if self.picking {
             match self.files.poll() {
                 Some((Pick::SaveImage, path)) => {
@@ -310,6 +333,9 @@ impl ParamsDialog for SaveImageDialog {
             }
         }
         let mut outcome = Outcome::Open;
+        // What the window's GPU lacks, said before saving: the image falls back alike.
+        let asked = shell.preferences().pcb.view3d.quality();
+        let (_, fallbacks) = preferences::window_support().resolve(asked);
         let modal = crate::modal::Dialog::new(Id::NULL.with("save-image"), tr!("save-image-title"))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
@@ -337,6 +363,10 @@ impl ParamsDialog for SaveImageDialog {
                         }
                     }
                 });
+                for fallback in &fallbacks {
+                    let line = super::gpu_notice::fallback(fallback);
+                    crate::settings::layout::caption_warning(ui, 0.0, line);
+                }
                 ui.add_space(ui.tokens().space.stack);
                 if let Some(error) = &self.error {
                     crate::settings::layout::error(ui, error);

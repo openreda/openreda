@@ -183,6 +183,7 @@ pub fn import(
         fields: mapped.fields,
         pin_map,
         provenance: Some(Box::new(provenance)),
+        appearance: None,
     };
     Ok(Imported {
         symbol,

@@ -8,8 +8,8 @@ use serde_json::json;
 
 use super::{Cx, Outcome, label_width};
 use crate::preferences_dialog::{
-    KICAD_3D_MODELS_DIR, LIBRARY_PATHS, LIBRARY_SEVERITIES, LIBRARY_STARTER_ACTIVE, PageId,
-    PreferencesDialog, Setting,
+    KICAD_3D_MODELS_DIR, LIBRARY_COLLECTION_ACTIVE, LIBRARY_PATHS, LIBRARY_SEVERITIES,
+    LIBRARY_STARTER_ACTIVE, PageId, PreferencesDialog, Setting,
 };
 use crate::settings::layout;
 use crate::settings::{Problem, field};
@@ -63,6 +63,7 @@ impl PreferencesDialog {
             }
             layout::text(ui, starter);
         });
+        self.library_file(ui, cx, libraries.collection_active);
         ui.horizontal(|ui| {
             let mut text = std::mem::take(&mut self.new_library_path);
             let problem = self
@@ -89,6 +90,37 @@ impl PreferencesDialog {
         });
         self.kicad_models_dir(ui, cx);
         self.library_severities(ui, cx);
+    }
+
+    /// The Library collection: the one that ships with REDA, or the user's own in its place.
+    fn library_file(&mut self, ui: &mut Ui, cx: &mut Cx<'_>, active: bool) {
+        let own = cx.shell.has_own_library_file();
+        let name = match own {
+            true => tr!("pref-library-file-own"),
+            false => tr!("pref-library-file"),
+        };
+        let checking = (cx.shell.library_install.file()).map(|f| f.display().to_string());
+        ui.horizontal(|ui| {
+            if active_checkbox(ui, active, &name) {
+                let _ = self.set(cx.shell, LIBRARY_COLLECTION_ACTIVE, json!(!active));
+            }
+            layout::text(ui, name);
+            let free = checking.is_none();
+            let choose = widgets::button(tr!("pref-library-file-choose"));
+            if ui.add_enabled(free, choose).clicked() {
+                cx.outcome = Outcome::PickFile(crate::settings::FileRequest::LibraryFile);
+            }
+            let built_in = widgets::button(tr!("pref-library-file-built-in")).flat();
+            if own && ui.add_enabled(free, built_in).clicked() {
+                cx.shell.use_built_in_library_file();
+            }
+        });
+        if let Some(file) = checking {
+            layout::muted(ui, tr!("pref-library-file-checking", file = file));
+        }
+        if let Some(why) = &cx.shell.library_install.problem {
+            layout::error(ui, tr!("pref-library-file-problem", why = why.as_str()));
+        }
     }
 
     /// The KiCad 3D models folder Import part resolves KiCad's model path variables to.
@@ -127,7 +159,7 @@ impl PreferencesDialog {
     }
 
     /// The bridge switch, the agents connected now and the agents allowed in, each with
-    /// Forget.
+    /// Forget, then what agents may do.
     pub(super) fn agents(&mut self, ui: &mut Ui, cx: &mut Cx<'_>) {
         self.setting_rows(ui, cx, &PageId::AGENTS.settings());
         if let Some(error) = cx.bridge.error() {
@@ -157,6 +189,7 @@ impl PreferencesDialog {
                 }
             });
         }
+        crate::permissions::page(ui, cx.shell);
     }
 
     /// The user's Fab Presets, each renamed in its name field (Enter), deleted, or opened

@@ -9,6 +9,13 @@ Bundled under permissive font licences. Each font's licence text sits next to it
 - **SHA-256:** `8718fb129c0f6bce89c84fe41bc467e39534d215a6f7c3220cc5789a8a7d8618`
 - **Licence:** the Hershey font terms in `hershey/LICENSE.txt`, copied verbatim from `hershey.txt` of the original distribution. Any use is allowed provided the acknowledgements to Dr. A. V. Hershey and James Hurt ship with the data, and the data is never converted to the NTIS format.
 
+## Inter Medium: `inter/Inter-Medium.ttf`
+
+- **What:** Inter Medium, a static TTF. The letters printed on devices, and the window's medium weight (its other weights are in `crates/reda-ui/fonts/inter/`).
+- **From:** The Inter Project Authors, <https://github.com/rsms/inter>. Moved here unmodified from `crates/reda-ui/fonts/inter/` on 2026-12-23.
+- **SHA-256:** `97ad806f526e41546d46365bb3a393145f75b7b1568913db74549ad8b8dba872`
+- **Licence:** SIL Open Font License 1.1, in `inter/OFL.txt`.
+
 ## Noto Sans Regular: `noto-sans/NotoSans-Regular.ttf`
 
 - **What:** Noto Sans Regular, version 2.015, unhinted static TTF (Latin, Greek and Cyrillic).

@@ -42,9 +42,9 @@ impl Command for ElementDelete {
         title: "Delete from Library",
         description: "Deletes a Symbol, Footprint, Part or Board Template from its writable \
                       Library by removing its file. It can't be undone. Refuses the Starter \
-                      Library, an element open in its editor, and a Symbol or Footprint a \
-                      Part of a registered Library still uses. Placed copies in Projects \
-                      are unchanged. Models no other Footprint of the Library places are \
+                      Library, a Part that a family makes, an element open in its editor, \
+                      and a Symbol or Footprint a Part of a registered Library still \
+                      uses. Placed copies in Projects are unchanged. Models no other Footprint of the Library places are \
                       deleted with it.",
         category: "library",
         icon: "delete",
@@ -67,6 +67,12 @@ impl Command for ElementDelete {
         let element = index.element(p.element).ok_or_else(not_found)?;
         let (kind, name) = (ElementKind::of(&element), element.name().to_owned());
         let library = writable_library(&index, held.info.uuid, kind)?;
+        if let Some(why) = index.read_only(p.element) {
+            return Err(CommandError::rejected(format!(
+                "{} {name} can't be deleted: {why}",
+                kind.name()
+            )));
+        }
         if session
             .elements_mut()
             .is_some_and(|e| e.element(p.element).is_some())
@@ -78,7 +84,9 @@ impl Command for ElementDelete {
         }
         if matches!(kind, ElementKind::Symbol | ElementKind::Footprint) {
             let users: Vec<String> = (index.parts_using(p.element).into_iter())
-                .map(|hit| hit.part.name.clone())
+                // One in a Library collection has its own copy.
+                .filter(|hit| hit.library.packed.is_none())
+                .map(|hit| hit.part.name().to_owned())
                 .collect();
             if !users.is_empty() {
                 return Err(CommandError::rejected(format!(

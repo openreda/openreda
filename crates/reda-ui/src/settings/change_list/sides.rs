@@ -60,6 +60,11 @@ pub fn sides(project: &Project, change: &Change) -> Sides {
             component,
             instance,
             ..
+        }
+        | ChangeKind::Appearance {
+            component,
+            instance,
+            ..
         } => Sides {
             board: on_board(*instance).into_iter().collect(),
             sheet: units(project, component.uuid),

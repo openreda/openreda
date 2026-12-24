@@ -14,6 +14,7 @@ mod placement;
 pub use placement::CONNECTION_GRID;
 
 use reda_command::{Command, CommandError, Context, Kind, Meta, Registry};
+use reda_model::look::Likeness;
 use reda_model::{
     Cell, ErcCheck, ErcSettings, MatrixType, Object, Project, Severity, Uuid, Violation, Waiver,
     apply_waivers, ran_fully,
@@ -33,7 +34,11 @@ pub(crate) fn register_all(registry: &mut Registry, user_name: reda_command::Use
 /// Runs every ERC check that is not Off over the Project's Schematic Sheets, ignoring
 /// Waivers. Violations come in the order of the ERC table. `library` reads the registered
 /// Libraries for `library_out_of_date`; it is only called when that check is not Off.
-pub fn check(project: &Project, library: crate::PartsOf<'_>) -> Vec<Violation> {
+pub fn check(
+    project: &Project,
+    library: crate::PartsOf<'_>,
+    alike: &dyn Likeness,
+) -> Vec<Violation> {
     let mut report = Report {
         settings: &project.props().erc,
         found: vec![],
@@ -42,14 +47,8 @@ pub fn check(project: &Project, library: crate::PartsOf<'_>) -> Vec<Violation> {
     components::check(project, &mut report);
     placement::check(project, &mut report);
     if !report.is_off(ErcCheck::LibraryOutOfDate) {
-        for found in crate::update::library_differs(project, library) {
-            let aspects: Vec<&str> = (found.aspects.iter())
-                .map(|a| match a {
-                    crate::Aspect::Symbol => "symbol",
-                    crate::Aspect::Fields => "fields",
-                    crate::Aspect::Footprints => "footprints",
-                })
-                .collect();
+        for found in crate::update::library_differs(project, library, alike) {
+            let aspects: Vec<&str> = found.aspects.iter().map(|a| a.name()).collect();
             report.add(ErcCheck::LibraryOutOfDate, |v| {
                 v.arg("designator", found.designator.as_str())
                     .arg("aspects", aspects.join(", "))
@@ -201,7 +200,7 @@ impl Command for ErcRun {
 
     fn run(&self, cx: &mut Context<'_>, p: ErcRunParams) -> Result<ErcRunResult, CommandError> {
         let library = |uuids: &[Uuid]| cx.library_parts(uuids);
-        run(cx.project()?, &library, &p)
+        run(cx.project()?, &library, cx, &p)
     }
 }
 
@@ -210,6 +209,7 @@ impl Command for ErcRun {
 pub fn run(
     project: &Project,
     library: crate::PartsOf<'_>,
+    alike: &dyn Likeness,
     p: &ErcRunParams,
 ) -> Result<ErcRunResult, CommandError> {
     for (i, document) in p.documents.iter().flatten().enumerate() {
@@ -235,7 +235,7 @@ pub fn run(
             .is_none_or(|objects| v.objects.iter().any(|o| objects.contains(o)));
         on_documents && of_objects
     };
-    let found: Vec<Violation> = check(project, library)
+    let found: Vec<Violation> = check(project, library, alike)
         .into_iter()
         .filter(|v| {
             (ErcCheck::ALL.iter())
@@ -449,7 +449,7 @@ impl Command for ErcWaive {
 impl reda_command::WaiveChecks for ErcWaive {
     fn violations(&self, cx: &Context<'_>) -> Result<Vec<Violation>, CommandError> {
         let library = |uuids: &[Uuid]| cx.library_parts(uuids);
-        Ok(check(cx.project()?, &library))
+        Ok(check(cx.project()?, &library, cx))
     }
 
     fn waivers<'p>(&self, project: &'p Project) -> impl Iterator<Item = &'p Waiver> {

@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "part": {"uuid":"712a6f72-c199-49e4-9b2a-7ad0e80f4345","name":"Diode_Schottky","component_type":"standard","in_bom":true,"in_cpl":true,"symbol":"1dc9e0a2-8cd0-429f-aa80-97bcb550679c"},
   "footprints": [
     "994846c1-6dfb-48a2-babf-ae60f86398b2",

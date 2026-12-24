@@ -12,14 +12,15 @@ use crate::search::SearchHit;
 impl LibraryIndex {
     /// The Parts of every scanned Library that name `element` as their Symbol or as one of
     /// their alternate Footprints, sorted by name and then UUID. A Part uses nothing else.
+    /// One in a Library collection has its own copy in that file, whatever happens to
+    /// `element`.
     pub fn parts_using(&self, element: Uuid) -> Vec<SearchHit<'_>> {
-        let mut hits: Vec<SearchHit<'_>> = self
-            .parts()
-            .filter(|(_, part)| part.symbol == Some(element) || part.footprints.contains(&element))
-            .map(|(library, part)| SearchHit { library, part })
-            .collect();
-        hits.sort_by(|a, b| (&a.part.name, a.part.uuid).cmp(&(&b.part.name, b.part.uuid)));
-        hits
+        let found = self.matches(
+            |_| true,
+            |part| part.symbol == Some(element) || part.footprints.contains(&element),
+            |packed| packed.listing().using(element, &|i| packed.page(i)),
+        );
+        found.some(self, 0, found.len()).collect()
     }
 }
 

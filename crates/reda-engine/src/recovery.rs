@@ -10,20 +10,22 @@
 //!
 //! A snapshot that names a Model whose STEP text only the session holds (attached, or
 //! placed from a since-changed Library, and never saved) keeps that text too, as
-//! [`MODELS`]`/<hash>.stpz` in the recovery folder; a restore loads those texts back into
+//! [`MODELS`]`/` in the recovery folder; a restore loads those texts back into
 //! the session's Models first, so the restored element or board shows and saves them.
 //!
 //! Every write goes through a temp file and a rename. Nothing here touches the real files.
 
 mod restore;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use reda_command::Session;
 use reda_library::{ElementKind, LibraryIndex, scan as scan_libraries};
-use reda_model::{DocumentEntry, DocumentKind, LibraryElement, Project, Scope, Uuid};
+use reda_model::{
+    DocumentEntry, DocumentKind, Footprint, LibraryElement, ModelHash, Project, Scope, Uuid,
+};
 use serde::{Deserialize, Serialize};
 
 pub(crate) use restore::{restore, restore_elements};
@@ -44,7 +46,8 @@ use crate::format::{
 };
 use crate::fs::write_atomic;
 use crate::library::{ContentHash, DiskLibraryFiles, DiskParts};
-use crate::store;
+use crate::models::Wanted;
+use crate::store::{self, transaction::Change};
 
 /// The manifest file in a recovery folder.
 pub const MANIFEST: &str = "manifest.json";
@@ -186,6 +189,7 @@ impl View {
             return Ok(());
         };
         let mut index: Option<LibraryIndex> = None;
+        in_place(dir)?;
         let mut manifest = read_manifest(dir).unwrap_or_default();
         std::fs::create_dir_all(dir)?;
         for scope in scopes {
@@ -213,22 +217,42 @@ impl View {
     /// Writes into `dir`'s [`MODELS`] the text of each Model `scope` names that only the
     /// session holds: not yet in `dir`, nor in the Project folder's `models/`.
     fn keep_models(&self, dir: &Path, project: &Project, scope: Scope) -> std::io::Result<()> {
-        let hashes: Vec<&str> = match scope {
-            Scope::Document(uuid) => store::document_models(project, uuid).into_iter().collect(),
+        let footprints: Vec<&Footprint> = match scope {
+            Scope::Document(uuid) => store::document_footprints(project, uuid),
             Scope::Element(uuid) => match project.element(uuid) {
-                Some(LibraryElement::Footprint(f)) => f.models_str(),
+                Some(LibraryElement::Footprint(f)) => vec![f],
                 _ => Vec::new(),
             },
             Scope::Project => Vec::new(),
         };
-        let on_disk = |hash: &str| {
-            crate::models::file(dir, hash).is_file()
-                || (self.folder.as_deref()).is_some_and(|f| crate::models::file(f, hash).is_file())
+        let find = |hash: &str| {
+            let disk = || {
+                let folders = [self.folder.as_deref(), Some(dir)];
+                crate::models::find_in(folders.into_iter().flatten(), hash)
+            };
+            self.models.text(hash).or_else(disk)
         };
-        let wanted: Vec<&str> = (hashes.into_iter())
-            .filter(|h| !on_disk(h) && self.models.text(h).is_some())
+        let looks: Vec<&ModelHash> = match scope {
+            Scope::Document(uuid) => store::document_looks(project, uuid),
+            Scope::Element(uuid) => match project.element(uuid) {
+                Some(LibraryElement::Part(p)) => p.appearance.iter().collect(),
+                _ => Vec::new(),
+            },
+            Scope::Project => Vec::new(),
+        };
+        let mut wanted = Wanted::of(footprints, &find).with_looks(looks, &find);
+        // One that is damaged is no reason to go without the rest of the snapshot.
+        let kept = |hash: &str| self.models.text(hash);
+        let keep: BTreeSet<String> = (wanted.files())
+            .filter(|(hash, path)| {
+                let saved = |folder: &Path| folder.join(path).is_file();
+                !self.folder.as_deref().is_some_and(saved)
+                    && crate::models::whole(hash, path, &kept).is_some()
+            })
+            .map(|(hash, _)| hash.to_owned())
             .collect();
-        crate::models::embed(dir, wanted, &|h| self.models.text(h))
+        wanted.retain(|h| keep.contains(h));
+        crate::models::embed(dir, &wanted, &find)
             .map(|_| ())
             .map_err(|e| std::io::Error::other(e.message))
     }
@@ -339,20 +363,53 @@ struct Content {
     path: PathBuf,
 }
 
+/// The snapshot file `name` in `dir`. One that names a file elsewhere is refused.
+fn own(dir: &Path, name: &str) -> Result<PathBuf, String> {
+    match name.contains('/') {
+        true => Err(format!("{name:?} isn't a file in the recovery folder")),
+        false => crate::resolve::files::below(dir, name),
+    }
+}
+
+/// Refuses the recovery folder `dir` of a Project when its `.reda/` or it is a link: what
+/// is written and cleared there would be elsewhere.
+fn in_place(dir: &Path) -> std::io::Result<()> {
+    let state = dir.parent().filter(|state| state.ends_with(".reda"));
+    match (state.into_iter().chain([dir])).find(|p| crate::resolve::files::is_link(p)) {
+        Some(link) if state.is_some() => Err(std::io::Error::other(format!(
+            "{} is a link, which isn't followed",
+            link.display()
+        ))),
+        _ => Ok(()),
+    }
+}
+
 /// The manifest in `dir`: the default when there is none, `Err` with the
 /// reason when it cannot be read.
 fn read_manifest(dir: &Path) -> Result<Manifest, String> {
     match std::fs::read(dir.join(MANIFEST)) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| format!("the manifest: {e}")),
+        Ok(bytes) => {
+            let manifest: Manifest =
+                serde_json::from_slice(&bytes).map_err(|e| format!("the manifest: {e}"))?;
+            // A Project may have come from anyone, and these are read and deleted.
+            let named = (manifest.snapshots.iter()).try_for_each(|s| own(dir, &s.file).map(drop));
+            named
+                .map(|()| manifest)
+                .map_err(|e| format!("the manifest: {e}"))
+        }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Manifest::default()),
         Err(e) => Err(format!("reading the manifest: {e}")),
     }
 }
 
-fn write_manifest(dir: &Path, manifest: &Manifest) -> std::io::Result<()> {
+fn manifest_text(manifest: &Manifest) -> std::io::Result<Vec<u8>> {
     let mut bytes = serde_json::to_vec_pretty(manifest).map_err(std::io::Error::other)?;
     bytes.push(b'\n');
-    write_atomic(&dir.join(MANIFEST), &bytes)
+    Ok(bytes)
+}
+
+fn write_manifest(dir: &Path, manifest: &Manifest) -> std::io::Result<()> {
+    write_atomic(&dir.join(MANIFEST), &manifest_text(manifest)?)
 }
 
 /// Whether `name` is a file the recovery folder keeps besides snapshots.
@@ -475,6 +532,37 @@ pub(crate) fn parse_snapshot(dir: &Path, snapshot: &Snapshot) -> Result<Parsed, 
     })
 }
 
+/// The manifest in the recovery folder of the Project in `folder` after a save that makes
+/// `changes` and leaves the edits of `unsaved` unsaved, as one more change of that save;
+/// `None` when it stays as it is.
+///
+/// The save rewrites files under edits that stay unsaved: a format upgrade every one, and a
+/// Document saved alone sometimes the Project file. Their snapshots still belong to those
+/// files, so they are not offered as older than what is on disk.
+pub(crate) fn rebased(folder: &Path, changes: &[Change], unsaved: &[Scope]) -> Option<Change> {
+    let dir = project_dir(folder);
+    let mut manifest = read_manifest(&dir).ok()?;
+    let mut moved = false;
+    for row in &mut manifest.snapshots {
+        if !(row.target.scope()).is_some_and(|scope| unsaved.contains(&scope)) {
+            continue;
+        }
+        let change = (changes.iter()).find(|c| Path::new(&c.path) == row.path);
+        let Some(new) = change.and_then(|c| c.new.as_deref()) else {
+            continue;
+        };
+        let new = Some(hash(new));
+        if row.disk_hash == file_hash(&folder.join(&row.path)) && row.disk_hash != new {
+            row.disk_hash = new;
+            moved = true;
+        }
+    }
+    moved.then(|| Change {
+        path: format!(".reda/recovery/{MANIFEST}"),
+        new: manifest_text(&manifest).ok(),
+    })
+}
+
 /// Deletes the snapshots of `scopes` and their manifest rows: after a save, or when a
 /// Document closes without saving.
 pub fn remove(dir: &Path, scopes: &[Scope]) -> std::io::Result<()> {
@@ -493,8 +581,10 @@ pub fn discard(dir: &Path, files: &[String]) -> std::io::Result<()> {
     if files.is_empty() || !dir.exists() {
         return Ok(());
     }
+    in_place(dir)?;
     for file in files {
-        match std::fs::remove_file(dir.join(file)) {
+        let path = own(dir, file).map_err(std::io::Error::other)?;
+        match std::fs::remove_file(path) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(e),
@@ -509,6 +599,7 @@ pub fn discard(dir: &Path, files: &[String]) -> std::io::Result<()> {
 
 /// Deletes the whole recovery folder: the Project closed cleanly.
 pub fn clear(dir: &Path) -> std::io::Result<()> {
+    in_place(dir)?;
     match std::fs::remove_dir_all(dir) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
@@ -517,6 +608,7 @@ pub fn clear(dir: &Path) -> std::io::Result<()> {
 
 /// Appends `lines` (JSON lines, each ending in a newline) to the Journal mirror in `dir`.
 pub fn append_journal(dir: &Path, lines: &str) -> std::io::Result<()> {
+    in_place(dir)?;
     std::fs::create_dir_all(dir)?;
     let mut file = std::fs::OpenOptions::new()
         .create(true)
@@ -527,26 +619,9 @@ pub fn append_journal(dir: &Path, lines: &str) -> std::io::Result<()> {
 }
 
 /// Keeps every Model text in `dir`'s [`MODELS`] in `models`, for the snapshots restored
-/// from `dir`. A file that cannot be read is left out: the Model shows as a Stand-in.
+/// from `dir`. A file that cannot be read is left out: the Model is reported missing.
 pub(crate) fn load_models(dir: &Path, models: &reda_command::Models) {
-    let entries = std::fs::read_dir(dir.join(MODELS))
-        .into_iter()
-        .flatten()
-        .flatten();
-    for entry in entries {
-        let name = entry.file_name();
-        let Some(hash) = (name.to_str())
-            .and_then(|n| n.strip_suffix(&format!(".{}", crate::models::EXTENSION)))
-            .filter(|h| reda_model::is_model_hash(h))
-        else {
-            continue;
-        };
-        if models.text(hash).is_none()
-            && let Some(text) = crate::models::read_file(dir, hash)
-        {
-            models.keep_text(hash, text);
-        }
-    }
+    crate::models::keep_all(dir, models);
 }
 
 /// Every snapshot row of the manifest in `dir`, by file name.
